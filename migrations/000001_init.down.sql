@@ -31,5 +31,6 @@ DROP TABLE IF EXISTS
     user_clients,
     clients,
     user_roles,
+    login_failures,
     users
 CASCADE;

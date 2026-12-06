@@ -26,13 +26,24 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash       text,                 -- пусто, если вход только по ссылке (FR-AS-4)
     full_name           text NOT NULL,
     is_active           boolean NOT NULL DEFAULT true,
-    failed_login_count  integer NOT NULL DEFAULT 0,  -- FR-AU-4
-    locked_until        timestamptz,
     last_login_at       timestamptz,
     created_at          timestamptz NOT NULL DEFAULT now(),
     updated_at          timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_login_uq ON users (lower(login));  -- логин уникален во всей системе (FR-CL-7)
+
+-- Неудачные входы по паре «логин + IP» (FR-AU-4). Учётная запись целиком не блокируется.
+-- login — введённый логин в нижнем регистре, в том числе несуществующий. Успешный вход удаляет строку,
+-- старые строки удаляет фоновая задача.
+CREATE TABLE IF NOT EXISTS login_failures (
+    login           text NOT NULL,
+    ip              inet NOT NULL,
+    failures        integer NOT NULL CHECK (failures > 0),
+    last_failed_at  timestamptz NOT NULL DEFAULT now(),
+    locked_until    timestamptz,
+    PRIMARY KEY (login, ip)
+);
+CREATE INDEX IF NOT EXISTS login_failures_last_idx ON login_failures (last_failed_at);
 
 CREATE TABLE IF NOT EXISTS user_roles (
     user_id  bigint NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -581,6 +592,10 @@ INSERT INTO settings (key, value) VALUES
     ('deadline_grace_seconds',     '2'),                 -- FR-AC-3
     ('session_idle_minutes',       '480'),               -- FR-AU-2: без активности
     ('session_max_hours',          '168'),               -- FR-AU-2: абсолютный срок
+    ('password_min_length',        '10'),                -- FR-AU-1
+    ('generated_password_length',  '10'),                -- FR-CL-7
+    ('login_max_failures',         '5'),                 -- FR-AU-4: после скольких неудач блокировка
+    ('login_lock_minutes_max',     '15'),                -- FR-AU-4: блокировка 1, 2, 4, 8, 15 минут
     ('event_log_retention_years',  '3'),                 -- FR-AC-12
     ('import_file_retention_days', '90'),                -- FR-IMP-7
     ('export_retention_hours',     '24'),                -- FR-RE-4

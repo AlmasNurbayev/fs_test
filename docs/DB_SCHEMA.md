@@ -28,7 +28,7 @@
 ## 2. Состав
 
 ```
-Пользователи и доступ   users, user_roles, user_clients, auth_sessions
+Пользователи и доступ   users, user_roles, user_clients, auth_sessions, login_failures
 Клиенты и сотрудники    clients, examinees, examinee_job_history
 Проекты                 projects
 Справочник ПО           software, software_versions
@@ -217,5 +217,5 @@ WHERE (q.owner_client_id IS NULL OR q.owner_client_id = $2)          -- $2 — �
 - Связь ссылки и попытки — `attempts.access_link_id` вместо `access_links.attempt_id`.
 - «Период доступности» теста из FR-T-1 не хранится в тесте: сроки задаются в назначении (FR-AS-2).
 - Добавлены служебные столбцы для составных ключей: `owner_key` (темы, вопросы, картинки, `question_images`, `test_rules`), `client_id` (тесты, правила, назначения).
-- Добавлены служебные таблицы: `auth_sessions` (серверные сессии входа по паролю и по ссылке, с выборочным отзывом — FR-AU-2, FR-AU-7), `certificate_counters`, `report_access_log`, `settings` с начальными значениями.
+- Добавлены служебные таблицы: `auth_sessions` (серверные сессии входа по паролю и по ссылке, с выборочным отзывом — FR-AU-2, FR-AU-7), `login_failures` (неудачные входы по паре «логин + IP» — FR-AU-4; вместо счётчика в `users`), `certificate_counters`, `report_access_log`, `settings` с начальными значениями.
 - Часовой пояс по умолчанию в настройках — `Asia/Almaty` (UTC+5).
