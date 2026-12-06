@@ -17,6 +17,7 @@ import {
   SelectValue,
   Switch,
   Text,
+  TextArea,
   TextField,
   type Key,
 } from 'react-aria-components'
@@ -63,7 +64,7 @@ export interface TextInputProps extends FieldBase {
   onBlur?: () => void
   inputRef?: Ref<HTMLInputElement>
   autoComplete?: string
-  type?: 'text' | 'email'
+  type?: 'text' | 'email' | 'date'
 }
 
 export function TextInput({ label, hint, error, required, name, value, onChange, onBlur, inputRef, autoComplete, type }: TextInputProps) {
@@ -82,6 +83,32 @@ export function TextInput({ label, hint, error, required, name, value, onChange,
     >
       <Caption label={label} required={required} />
       <Input ref={inputRef} className="ui-input" />
+      <Help hint={hint} error={error} />
+    </TextField>
+  )
+}
+
+/** Многострочный текст, например список ФИО по строке на человека. */
+export function TextAreaInput({ label, hint, error, required, name, value, onChange, onBlur, rows = 8 }: FieldBase & {
+  name: string
+  value: string
+  onChange: (v: string) => void
+  onBlur?: () => void
+  rows?: number
+}) {
+  return (
+    <TextField
+      className="ui-field"
+      name={name}
+      value={value}
+      onChange={onChange}
+      onBlur={onBlur}
+      isInvalid={!!error}
+      isRequired={required}
+      validationBehavior="aria"
+    >
+      <Caption label={label} required={required} />
+      <TextArea className="ui-input ui-textarea" rows={rows} />
       <Help hint={hint} error={error} />
     </TextField>
   )

@@ -161,7 +161,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Список пользователей (администратор) */
+        /**
+         * Список пользователей (администратор)
+         * @description Без тестируемых — они на странице сотрудников клиентов (`/examinees`).
+         */
         get: operations["listUsers"];
         put?: never;
         /**
@@ -329,6 +332,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/examinees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /** Сотрудники клиента (FR-CL-4) */
+        get: operations["listExaminees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/examinees/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Создать сотрудников по списку ФИО (FR-CL-7)
+         * @description Логины — транслитерацией ФИО (фамилия и инициалы), при совпадении — числовой суффикс;
+         *     логины уникальны во всей системе. Пароли случайные, возвращаются один раз, в базе —
+         *     только хеши. Менять выданный пароль сотрудник не обязан (решение 66).
+         */
+        post: operations["generateExaminees"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/examinees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Сотрудники всех клиентов (FR-CL-4)
+         * @description Администратор — всех клиентов, менеджер — своих (FR-ROLE-2).
+         */
+        get: operations["listAllExaminees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/examinees/{examineeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        /** Сотрудник и история должностей (FR-CL-8) */
+        get: operations["getExaminee"];
+        /**
+         * Изменить или заблокировать сотрудника
+         * @description Блокировка (`is_active false`) отзывает все сессии сотрудника (FR-AU-7).
+         */
+        put: operations["updateExaminee"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/examinees/{examineeId}/job-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Новая должность или подразделение (FR-CL-8)
+         * @description Запись истории не редактируется — ошибку исправляют новой записью. Текущими
+         *     становятся значения записи с самой поздней датой начала.
+         */
+        post: operations["addExamineeJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/examinees/{examineeId}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Выдать сотруднику новый пароль
+         * @description Пароль генерируется и возвращается один раз; все сессии сотрудника завершаются.
+         */
+        put: operations["resetExamineePassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/openapi.yaml": {
         parameters: {
             query?: never;
@@ -482,6 +616,75 @@ export interface components {
         ClientUpdate: components["schemas"]["ClientFields"] & {
             is_active: boolean;
         };
+        Examinee: {
+            id: components["schemas"]["Id"];
+            client_id: components["schemas"]["Id"];
+            client_name: string;
+            user_id: components["schemas"]["Id"];
+            login: string;
+            full_name: string;
+            email: string | null;
+            /** @description Текущая должность — из истории (FR-CL-8) */
+            position: string | null;
+            department: string | null;
+            personnel_no: string | null;
+            /** @description false — заблокирован */
+            is_active: boolean;
+            /** Format: date-time */
+            last_login_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ExamineeList: {
+            items: components["schemas"]["Examinee"][];
+            total: number;
+        };
+        ExamineeGenerate: {
+            full_names: string[];
+            position?: string | null;
+            department?: string | null;
+        };
+        ExamineesGenerated: {
+            items: {
+                examinee: components["schemas"]["Examinee"];
+                /** @description Показывается один раз */
+                password: string;
+            }[];
+        };
+        ExamineeUpdate: {
+            full_name: string;
+            email?: string | null;
+            personnel_no?: string | null;
+            is_active: boolean;
+        };
+        JobRecord: {
+            id: components["schemas"]["Id"];
+            position: string | null;
+            department: string | null;
+            /** Format: date */
+            valid_from: string;
+            /** @description ФИО того, кто внёс запись */
+            created_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description Нужна должность или подразделение (или оба). */
+        JobRecordCreate: {
+            position?: string | null;
+            department?: string | null;
+            /**
+             * Format: date
+             * @description С какой даты действует; по умолчанию — сегодня
+             */
+            valid_from?: string;
+        };
+        ExamineeCard: {
+            examinee: components["schemas"]["Examinee"];
+            /** @description Новые сверху */
+            history: components["schemas"]["JobRecord"][];
+        };
         User: {
             id: components["schemas"]["Id"];
             login: string;
@@ -558,6 +761,7 @@ export interface components {
         XRequestedWith: string;
         UserId: components["schemas"]["Id"];
         ClientId: components["schemas"]["Id"];
+        ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
         Limit: number;
         Offset: number;
@@ -1169,6 +1373,230 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listExaminees: {
+        parameters: {
+            query?: {
+                /** @description Поиск по ФИО, логину, табельному номеру, должности и подразделению */
+                q?: string;
+                is_active?: boolean;
+                /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
+                sort?: "full_name" | "-full_name" | "login" | "-login" | "created_at" | "-created_at" | "client" | "-client";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница списка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamineeList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    generateExaminees: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamineeGenerate"];
+            };
+        };
+        responses: {
+            /** @description Сотрудники созданы */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamineesGenerated"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listAllExaminees: {
+        parameters: {
+            query?: {
+                /** @description Поиск по ФИО, логину, табельному номеру, должности и подразделению */
+                q?: string;
+                is_active?: boolean;
+                /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
+                sort?: "full_name" | "-full_name" | "login" | "-login" | "created_at" | "-created_at" | "client" | "-client";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница списка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamineeList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getExaminee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Карточка сотрудника */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamineeCard"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateExaminee: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamineeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Сотрудник изменён */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Examinee"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    addExamineeJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobRecordCreate"];
+            };
+        };
+        responses: {
+            /** @description Запись добавлена */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamineeCard"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    resetExamineePassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Новый пароль */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getOpenAPISpec: {

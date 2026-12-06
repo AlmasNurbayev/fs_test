@@ -6,7 +6,7 @@ import { useController, type Control, type FieldPath, type FieldValues } from 'r
 import { fieldText } from '@shared/i18n/errors'
 
 import { useI18n } from '../i18n'
-import { CheckboxGroupInput, PasswordInput, SwitchInput, TextInput } from '../ui/inputs'
+import { CheckboxGroupInput, PasswordInput, SwitchInput, TextAreaInput, TextInput } from '../ui/inputs'
 
 interface FieldProps<T extends FieldValues> {
   control: Control<T>
@@ -25,7 +25,7 @@ function useField<T extends FieldValues>(control: Control<T>, name: FieldPath<T>
 
 export function TextField<T extends FieldValues>({ control, name, label, hint, required, autoComplete, type }: FieldProps<T> & {
   autoComplete?: string
-  type?: 'text' | 'email'
+  type?: 'text' | 'email' | 'date'
 }) {
   const { field, error } = useField(control, name)
   return (
@@ -85,4 +85,21 @@ export function CheckboxGroupField<T extends FieldValues>({ control, name, label
 export function SwitchField<T extends FieldValues>({ control, name, label, hint, disabled }: FieldProps<T> & { disabled?: boolean }) {
   const { field } = useField(control, name)
   return <SwitchInput label={label} hint={hint} value={!!field.value} onChange={field.onChange} disabled={disabled} />
+}
+
+export function TextAreaField<T extends FieldValues>({ control, name, label, hint, required, rows }: FieldProps<T> & { rows?: number }) {
+  const { field, error } = useField(control, name)
+  return (
+    <TextAreaInput
+      label={label}
+      hint={hint}
+      error={error}
+      required={required}
+      name={field.name}
+      value={(field.value as string | undefined) ?? ''}
+      onChange={field.onChange}
+      onBlur={field.onBlur}
+      rows={rows}
+    />
+  )
 }

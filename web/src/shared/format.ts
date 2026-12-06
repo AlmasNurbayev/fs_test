@@ -9,6 +9,12 @@ export function formatDateTime(iso: string | null | undefined, lang: 'ru' | 'kk'
   return new Intl.DateTimeFormat(locales[lang], { dateStyle: 'short', timeStyle: 'short' }).format(d)
 }
 
+/** Дата без времени «ГГГГ-ММ-ДД» → «ДД.ММ.ГГГГ»; часовой пояс не влияет. */
+export function formatDate(date: string | null | undefined): string {
+  const m = date ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : '—'
+}
+
 /** Браузер и ОС из User-Agent (FR-AU-7) — для списка сессий, без внешних библиотек. */
 export function describeUserAgent(ua: string | null | undefined): string {
   if (!ua) return '—'

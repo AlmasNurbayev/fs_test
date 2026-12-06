@@ -61,7 +61,7 @@ export default function UsersPage() {
     >
       <div className="fs-filters">
         <SearchInput label={t('common.search')} placeholder={t('users.search')} onSubmit={filter(setQ)} />
-        <Select<Role> label={t('users.filterRole')} allLabel={t('common.all')} value={role} onChange={filter(setRole)} options={roleOptions(tryT, true)} />
+        <Select<Role> label={t('users.filterRole')} allLabel={t('common.all')} value={role} onChange={filter(setRole)} options={roleOptions(tryT)} />
         <Select<'active' | 'blocked'>
           label={t('users.filterStatus')}
           allLabel={t('common.all')}

@@ -20,6 +20,8 @@ const UsersPage = lazy(() => import('./pages/users/UsersPage'))
 const UserPage = lazy(() => import('./pages/users/UserPage'))
 const ClientsPage = lazy(() => import('./pages/clients/ClientsPage'))
 const ClientPage = lazy(() => import('./pages/clients/ClientPage'))
+const ExamineesPage = lazy(() => import('./pages/examinees/ExamineesPage'))
+const ExamineePage = lazy(() => import('./pages/examinees/ExamineePage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage'))
 
@@ -45,6 +47,10 @@ export function App() {
           {canReadClients(user) && <Route path="/clients" component={ClientsPage} />}
           {canReadClients(user) && (
             <Route path="/clients/:id">{(p) => (/^\d+$/.test(p.id) ? <ClientPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
+          )}
+          {can(user, 'clients.manage') && <Route path="/examinees" component={ExamineesPage} />}
+          {can(user, 'clients.manage') && (
+            <Route path="/examinees/:id">{(p) => (/^\d+$/.test(p.id) ? <ExamineePage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
           )}
           {can(user, 'users.manage') && <Route path="/users" component={UsersPage} />}
           {can(user, 'users.manage') && (

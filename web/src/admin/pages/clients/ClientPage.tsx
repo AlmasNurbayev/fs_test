@@ -44,6 +44,14 @@ export default function ClientPage({ id }: { id: number }) {
         <p className="ui-muted">
           {t('client.createdAt', { at: formatDateTime(c.created_at) })} ·{' '}
           {c.is_active ? <Tag tone="success">{t('clients.active')}</Tag> : <Tag>{t('clients.archived')}</Tag>}
+          {manage && (
+            <>
+              {' · '}
+              <Link href={`/examinees?client=${c.id}`} className="ui-link">
+                {t('client.examinees')}
+              </Link>
+            </>
+          )}
         </p>
         {manage ? <EditClientForm key={c.updated_at} client={c} /> : <ClientDetails client={c} />}
       </Card>

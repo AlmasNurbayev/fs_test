@@ -25,6 +25,8 @@ tags:
     description: Профиль текущего пользователя
   - name: users
     description: Пользователи и роли (FR-AU-5, FR-ROLE-1, FR-ROLE-2), сессии пользователей (FR-AU-7)
+  - name: examinees
+    description: Сотрудники клиентов (тестируемые), автогенерация и история должностей (FR-CL-4, FR-CL-7, FR-CL-8)
   - name: clients
     description: Справочник клиентов (FR-CL-1…3), область видимости менеджера (FR-ROLE-2)
   - name: system
@@ -221,6 +223,7 @@ paths:
       tags: [users]
       operationId: listUsers
       summary: Список пользователей (администратор)
+      description: Без тестируемых — они на странице сотрудников клиентов (`/examinees`).
       parameters:
         - name: q
           in: query
@@ -604,6 +607,245 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
 
+  /clients/{clientId}/examinees:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    get:
+      tags: [examinees]
+      operationId: listExaminees
+      summary: Сотрудники клиента (FR-CL-4)
+      parameters:
+        - name: q
+          in: query
+          description: Поиск по ФИО, логину, табельному номеру, должности и подразделению
+          schema:
+            type: string
+            maxLength: 200
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: Поле сортировки, с минусом — по убыванию (NFR-P-5)
+          schema:
+            type: string
+            enum: [full_name, -full_name, login, -login, created_at, -created_at, client, -client]
+            default: full_name
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamineeList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /clients/{clientId}/examinees/generate:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    post:
+      tags: [examinees]
+      operationId: generateExaminees
+      summary: Создать сотрудников по списку ФИО (FR-CL-7)
+      description: |
+        Логины — транслитерацией ФИО (фамилия и инициалы), при совпадении — числовой суффикс;
+        логины уникальны во всей системе. Пароли случайные, возвращаются один раз, в базе —
+        только хеши. Менять выданный пароль сотрудник не обязан (решение 66).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExamineeGenerate'
+      responses:
+        '201':
+          description: Сотрудники созданы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamineesGenerated'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /examinees:
+    get:
+      tags: [examinees]
+      operationId: listAllExaminees
+      summary: Сотрудники всех клиентов (FR-CL-4)
+      description: Администратор — всех клиентов, менеджер — своих (FR-ROLE-2).
+      parameters:
+        - name: q
+          in: query
+          description: Поиск по ФИО, логину, табельному номеру, должности и подразделению
+          schema:
+            type: string
+            maxLength: 200
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: Поле сортировки, с минусом — по убыванию (NFR-P-5)
+          schema:
+            type: string
+            enum: [full_name, -full_name, login, -login, created_at, -created_at, client, -client]
+            default: full_name
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamineeList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /examinees/{examineeId}:
+    parameters:
+      - $ref: '#/components/parameters/ExamineeId'
+    get:
+      tags: [examinees]
+      operationId: getExaminee
+      summary: Сотрудник и история должностей (FR-CL-8)
+      responses:
+        '200':
+          description: Карточка сотрудника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamineeCard'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [examinees]
+      operationId: updateExaminee
+      summary: Изменить или заблокировать сотрудника
+      description: Блокировка (`is_active false`) отзывает все сессии сотрудника (FR-AU-7).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExamineeUpdate'
+      responses:
+        '200':
+          description: Сотрудник изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Examinee'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /examinees/{examineeId}/job-history:
+    parameters:
+      - $ref: '#/components/parameters/ExamineeId'
+    post:
+      tags: [examinees]
+      operationId: addExamineeJob
+      summary: Новая должность или подразделение (FR-CL-8)
+      description: |
+        Запись истории не редактируется — ошибку исправляют новой записью. Текущими
+        становятся значения записи с самой поздней датой начала.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobRecordCreate'
+      responses:
+        '201':
+          description: Запись добавлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamineeCard'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /examinees/{examineeId}/password:
+    parameters:
+      - $ref: '#/components/parameters/ExamineeId'
+    put:
+      tags: [examinees]
+      operationId: resetExamineePassword
+      summary: Выдать сотруднику новый пароль
+      description: Пароль генерируется и возвращается один раз; все сессии сотрудника завершаются.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Новый пароль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
   /openapi.yaml:
     get:
       tags: [system]
@@ -648,6 +890,12 @@ components:
         $ref: '#/components/schemas/Id'
     ClientId:
       name: clientId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    ExamineeId:
+      name: examineeId
       in: path
       required: true
       schema:
@@ -963,6 +1211,174 @@ components:
           properties:
             is_active:
               type: boolean
+
+    Examinee:
+      type: object
+      required: [id, client_id, client_name, user_id, login, full_name, email, position, department, personnel_no, is_active, last_login_at, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        client_id:
+          $ref: '#/components/schemas/Id'
+        client_name:
+          type: string
+        user_id:
+          $ref: '#/components/schemas/Id'
+        login:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+          nullable: true
+        position:
+          type: string
+          nullable: true
+          description: Текущая должность — из истории (FR-CL-8)
+        department:
+          type: string
+          nullable: true
+        personnel_no:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+          description: false — заблокирован
+        last_login_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    ExamineeList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Examinee'
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    ExamineeGenerate:
+      type: object
+      required: [full_names]
+      properties:
+        full_names:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 200
+        position:
+          type: string
+          nullable: true
+          maxLength: 200
+        department:
+          type: string
+          nullable: true
+          maxLength: 200
+
+    ExamineesGenerated:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [examinee, password]
+            properties:
+              examinee:
+                $ref: '#/components/schemas/Examinee'
+              password:
+                type: string
+                description: Показывается один раз
+            additionalProperties: false
+      additionalProperties: false
+
+    ExamineeUpdate:
+      type: object
+      required: [full_name, is_active]
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        email:
+          type: string
+          nullable: true
+          maxLength: 254
+        personnel_no:
+          type: string
+          nullable: true
+          maxLength: 50
+        is_active:
+          type: boolean
+
+    JobRecord:
+      type: object
+      required: [id, position, department, valid_from, created_by, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        position:
+          type: string
+          nullable: true
+        department:
+          type: string
+          nullable: true
+        valid_from:
+          type: string
+          format: date
+        created_by:
+          type: string
+          nullable: true
+          description: ФИО того, кто внёс запись
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    JobRecordCreate:
+      type: object
+      description: Нужна должность или подразделение (или оба).
+      properties:
+        position:
+          type: string
+          nullable: true
+          maxLength: 200
+        department:
+          type: string
+          nullable: true
+          maxLength: 200
+        valid_from:
+          type: string
+          format: date
+          description: С какой даты действует; по умолчанию — сегодня
+
+    ExamineeCard:
+      type: object
+      required: [examinee, history]
+      properties:
+        examinee:
+          $ref: '#/components/schemas/Examinee'
+        history:
+          type: array
+          description: Новые сверху
+          items:
+            $ref: '#/components/schemas/JobRecord'
+      additionalProperties: false
 
     User:
       type: object

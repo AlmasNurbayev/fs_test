@@ -105,6 +105,7 @@ func (s *Users) List(ctx context.Context, p *auth.Principal, f repo.UserFilter) 
 	}
 	f.Offset = max(f.Offset, 0)
 	f.Query = strings.TrimSpace(f.Query)
+	f.WithoutExaminees = true // тестируемые — на странице сотрудников клиентов
 	return repo.ListUsers(ctx, s.auth.pool, f)
 }
 

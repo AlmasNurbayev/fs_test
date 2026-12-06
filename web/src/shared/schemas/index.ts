@@ -72,6 +72,45 @@ export const clientSchema = z.object({
 })
 export type ClientForm = z.infer<typeof clientSchema>
 
+/** Автогенерация сотрудников (FR-CL-7): ФИО — по строке на человека, не больше 200. */
+export const examineeGenerateSchema = z.object({
+  full_names: z.string().check(
+    z.refine((v) => v.trim() !== '', required),
+    z.refine((v) => splitLines(v).length <= 200, 'field.too_many'),
+    z.refine((v) => splitLines(v).every((n) => n.length <= 200), tooLong),
+  ),
+  position: optionalText(200),
+  department: optionalText(200),
+})
+export type ExamineeGenerateForm = z.infer<typeof examineeGenerateSchema>
+
+/** Непустые строки текста без пробелов по краям. */
+export function splitLines(v: string): string[] {
+  return v
+    .split('\n')
+    .map((s) => s.trim())
+    .filter((s) => s !== '')
+}
+
+/** Сотрудник клиента (FR-CL-4). */
+export const examineeSchema = z.object({
+  full_name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(200, tooLong)),
+  email: userFields.email,
+  personnel_no: optionalText(50),
+  is_active: z.boolean(),
+})
+export type ExamineeForm = z.infer<typeof examineeSchema>
+
+/** Новая запись истории должностей (FR-CL-8): нужна должность или подразделение. */
+export const jobSchema = z
+  .object({
+    position: optionalText(200),
+    department: optionalText(200),
+    valid_from: z.string(),
+  })
+  .check(z.refine((v) => v.position.trim() !== '' || v.department.trim() !== '', { path: ['position'], message: 'field.position_or_department' }))
+export type JobForm = z.infer<typeof jobSchema>
+
 /** Пустая строка формы → null в API. */
 export function textOrNull(v: string): string | null {
   const s = v.trim()

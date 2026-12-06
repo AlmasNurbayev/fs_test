@@ -105,8 +105,10 @@ type UserFilter struct {
 	Query    string
 	Role     auth.Role
 	IsActive *bool
-	Limit    int
-	Offset   int
+	// WithoutExaminees — без тестируемых: они ведутся на странице сотрудников клиентов.
+	WithoutExaminees bool
+	Limit            int
+	Offset           int
 }
 
 // ListUsers — страница пользователей по логину и общее число подходящих.
@@ -128,6 +130,9 @@ func ListUsers(ctx context.Context, q db.DBTX, f UserFilter) ([]User, int, error
 	}
 	if f.IsActive != nil {
 		where = append(where, "u.is_active = "+arg(*f.IsActive))
+	}
+	if f.WithoutExaminees {
+		where = append(where, "NOT EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'examinee')")
 	}
 	cond := ""
 	if len(where) > 0 {

@@ -28,9 +28,10 @@ type Deps struct {
 	DB      Pinger
 	Version string
 
-	Auth    *service.Auth
-	Users   *service.Users
-	Clients *service.Clients
+	Auth      *service.Auth
+	Users     *service.Users
+	Clients   *service.Clients
+	Examinees *service.Examinees
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -53,6 +54,7 @@ func NewRouter(d Deps) http.Handler {
 	ah := &authHandlers{svc: d.Auth, cookie: cookie, limiter: newRateLimiter(loginRateLimit, loginRateWindow, d.Now)}
 	uh := &userHandlers{users: d.Users, auth: d.Auth}
 	ch := &clientHandlers{clients: d.Clients}
+	eh := &examineeHandlers{svc: d.Examinees}
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
@@ -108,6 +110,14 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/clients/{clientId}", ch.get)
 			a.Put("/clients/{clientId}", ch.update)
 			a.Delete("/clients/{clientId}", ch.remove)
+			// Сотрудники клиентов (FR-CL-4, FR-CL-7, FR-CL-8).
+			a.Get("/clients/{clientId}/examinees", eh.list)
+			a.Post("/clients/{clientId}/examinees/generate", eh.generate)
+			a.Get("/examinees", eh.listAll)
+			a.Get("/examinees/{examineeId}", eh.get)
+			a.Put("/examinees/{examineeId}", eh.update)
+			a.Post("/examinees/{examineeId}/job-history", eh.addJob)
+			a.Put("/examinees/{examineeId}/password", eh.resetPassword)
 
 			a.With(RequirePerm(auth.PermAPISpec)).Get("/openapi.yaml", openapiSpec)
 		})

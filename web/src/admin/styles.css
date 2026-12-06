@@ -170,6 +170,10 @@ body {
   max-width: 560px;
 }
 
+.fs-mono {
+  font-family: ui-monospace, monospace;
+}
+
 .fs-details {
   display: grid;
   gap: var(--fs-space-sm);

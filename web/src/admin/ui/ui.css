@@ -296,6 +296,13 @@ html:has(.ui-modal-overlay) * {
   outline: none;
 }
 
+.ui-textarea {
+  height: auto;
+  min-height: calc(var(--fs-control-height) * 3);
+  padding-block: var(--fs-space-sm);
+  resize: vertical;
+}
+
 .ui-input[data-focused] {
   border-color: var(--fs-color-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--fs-color-primary) 25%, transparent);
@@ -440,6 +447,41 @@ html:has(.ui-modal-overlay) * {
 
 .ui-search[data-empty] .ui-search__clear {
   display: none;
+}
+
+.ui-combobox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fs-space-xs);
+  width: min(100%, 480px);
+}
+
+.ui-combobox__group {
+  position: relative;
+}
+
+.ui-combobox__group .ui-input {
+  width: 100%;
+  padding-right: 36px;
+}
+
+.ui-combobox__button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--fs-color-text-secondary);
+  cursor: pointer;
+}
+
+.ui-listbox__empty {
+  padding: var(--fs-space-sm);
+  color: var(--fs-color-text-secondary);
 }
 
 .ui-popover {
@@ -614,6 +656,24 @@ html:has(.ui-modal-overlay) * {
 .ui-pagination__total {
   margin-right: auto;
   color: var(--fs-color-text-secondary);
+}
+
+.ui-pagination__size {
+  display: flex;
+  align-items: center;
+  gap: var(--fs-space-xs);
+  margin-right: var(--fs-space-md);
+  color: var(--fs-color-text-secondary);
+}
+
+.ui-native-select {
+  min-height: calc(var(--fs-control-height) - 8px);
+  padding: 0 var(--fs-space-xs);
+  border: 1px solid var(--fs-color-border);
+  border-radius: var(--fs-radius-sm);
+  background: var(--fs-color-surface);
+  color: var(--fs-color-text);
+  font: inherit;
 }
 
 /* --- Уведомления --- */
