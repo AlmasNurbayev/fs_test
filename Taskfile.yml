@@ -1,0 +1,72 @@
+# Команды разработки. Список: task (или task --list).
+# Документация Task: https://taskfile.dev
+version: "3"
+
+vars:
+  # Файл с переменными окружения. Другой файл: task dev ENV_FILE=.env.test
+  ENV_FILE: '{{.ENV_FILE | default ".env"}}'
+  COMPOSE: docker compose --env-file {{.ENV_FILE}}
+
+tasks:
+  default:
+    desc: список задач
+    silent: true
+    cmds:
+      - task --list
+
+  lint:
+    desc: golangci-lint
+    cmds:
+      - golangci-lint run ./...
+
+  test:
+    desc: unit-тесты Go
+    cmds:
+      - go test ./...
+
+  check-migrations:
+    desc: "миграции на PostgreSQL 19 в Docker: up, повтор, проверки ограничений, down, up"
+    cmds:
+      - scripts/check-migrations.sh
+
+  env-file:
+    internal: true
+    preconditions:
+      - sh: test -f "{{.ENV_FILE}}"
+        msg: "нет {{.ENV_FILE}}: выполните cp .env.example .env и замените пароли"
+
+  db-up:
+    desc: поднять postgres в Docker и применить миграции
+    deps: [env-file]
+    cmds:
+      - "{{.COMPOSE}} up -d --wait postgres"
+      - "{{.COMPOSE}} run --rm --build migrate"
+
+  dev:
+    desc: postgres и миграции в Docker, api на хосте через go run с переменными из .env
+    deps: [db-up]
+    dotenv: ["{{.ENV_FILE}}"]
+    cmds:
+      # Адрес базы — под хост: 127.0.0.1 и проброшенный порт вместо имени сервиса postgres.
+      - >-
+        DATABASE_URL="postgres://ts_app:${TS_APP_PASSWORD}@127.0.0.1:${POSTGRES_PORT:-5432}/fs_test?sslmode=disable"
+        HTTP_ADDR="127.0.0.1:${API_PORT:-8080}"
+        go run ./cmd/api
+
+  up:
+    desc: поднять postgres, migrate и api в Docker
+    deps: [env-file]
+    cmds:
+      - "{{.COMPOSE}} up -d --build --wait"
+
+  down:
+    desc: остановить контейнеры (данные в томе pgdata сохраняются)
+    deps: [env-file]
+    cmds:
+      - "{{.COMPOSE}} down"
+
+  logs:
+    desc: логи api
+    deps: [env-file]
+    cmds:
+      - "{{.COMPOSE}} logs -f api"

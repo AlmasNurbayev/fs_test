@@ -604,3 +604,28 @@ INSERT INTO settings (key, value) VALUES
     ('certificate_number_format',  '"{year}-{seq:06}"'), -- FR-RE-6
     ('organizer_requisites',       '{}')                 -- FR-RE-7: название, реквизиты, ID картинки логотипа
 ON CONFLICT (key) DO NOTHING;   -- повторный запуск не затирает изменённые настройки
+
+-- =====================================================================
+-- Права роли API (DB_SCHEMA.md, разд. 6)
+-- =====================================================================
+-- Роли ts_owner и ts_app создаются при развёртывании (deploy/postgres/init-roles.sh), не миграцией.
+-- Миграции выполняются под ts_owner. Каждая следующая миграция, создающая таблицу, выдаёт права сама.
+-- GRANT идемпотентен: повторная выдача ничего не меняет (NFR-M-2b).
+
+-- Чтение — всех таблиц, включая schema_migrations (API сверяет версию схемы при старте).
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO ts_app;
+
+-- Рабочие таблицы: полный набор DML.
+GRANT INSERT, UPDATE, DELETE ON
+    users, login_failures, user_roles, clients, user_clients, examinees, projects,
+    software, software_versions, topics, imports, questions, answer_options,
+    images, image_blobs, question_images, client_question_exclusions,
+    tests, test_rules, assignments, access_links, auth_sessions,
+    attempts, attempt_questions, certificates, certificate_counters, settings
+TO ts_app;
+
+-- Журналы: только добавление. Так «только добавление» обеспечено без триггеров (FR-AC-9).
+GRANT INSERT ON
+    attempt_events, attempt_annulments, examinee_job_history, audit_log, report_access_log
+TO ts_app;
+GRANT USAGE ON SEQUENCE attempt_events_id_seq TO ts_app;

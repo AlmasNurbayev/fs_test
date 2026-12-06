@@ -1,0 +1,119 @@
+-- Проверка ограничений схемы на тестовых данных: каждое нарушение ловится по SQLSTATE и имени ограничения.
+-- Запускается scripts/check-migrations.sh на чистой базе под ts_owner. Временная функция pg_temp живёт до конца сеанса.
+\set ON_ERROR_STOP 1
+
+CREATE FUNCTION pg_temp.expect_error(stmt text, code text, cname text DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    got_constraint text;
+BEGIN
+    EXECUTE stmt;
+    RAISE EXCEPTION 'FAIL: ожидалась ошибка % для: %', code, stmt;
+EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS got_constraint = CONSTRAINT_NAME;
+    IF SQLERRM LIKE 'FAIL:%' THEN
+        RAISE;
+    ELSIF SQLSTATE = code AND (cname IS NULL OR got_constraint = cname) THEN
+        RAISE NOTICE 'ok % %: %', code, coalesce(got_constraint, ''), left(stmt, 60);
+    ELSE
+        RAISE EXCEPTION 'FAIL: ожидалась % %, получена % % (%) для: %', code, cname, SQLSTATE, got_constraint, SQLERRM, stmt;
+    END IF;
+END $$;
+
+-- ---------- данные
+INSERT INTO users (login, full_name) VALUES ('admin', 'Админ'), ('ivanov', 'Иванов И.И.'), ('petrov', 'Петров П.П.');
+INSERT INTO clients (code, name) VALUES ('A', 'Клиент А'), ('B', 'Клиент Б');
+INSERT INTO examinees (client_id, user_id, full_name) VALUES (1, 2, 'Иванов И.И.'), (2, 3, 'Петров П.П.');
+INSERT INTO projects (client_id, code, name) VALUES (1, 'ZUP', 'Миграция ЗУП 2 → 3'), (2, 'ZUP', 'ЗУП у Б');
+INSERT INTO software (name, short_name) VALUES ('1С:Зарплата и управление персоналом', 'ЗУП');
+INSERT INTO software_versions (software_id, major, minor) VALUES (1, 3, 1), (1, 3, 2);
+
+-- темы: 1 — библиотека, 2 — подтема библиотеки, 3 — материал клиента А
+INSERT INTO topics (name) VALUES ('Расчёт отпускных');
+INSERT INTO topics (name, parent_id) VALUES ('TCP/IP', 1);
+INSERT INTO topics (name, owner_client_id) VALUES ('Авторский тест А', 1);
+
+SELECT pg_temp.expect_error($$INSERT INTO users (login, full_name) VALUES ('ADMIN', 'дубль')$$, '23505');
+SELECT pg_temp.expect_error($$INSERT INTO topics (name, parent_id, owner_client_id) VALUES ('x', 1, 1)$$, '23503', 'topics_parent_owner_fk');
+SELECT pg_temp.expect_error($$UPDATE topics SET owner_client_id = 2 WHERE id = 1$$, '23503', 'topics_parent_owner_fk');
+SELECT pg_temp.expect_error($$INSERT INTO topics (name) VALUES ('расчёт ОТПУСКНЫХ')$$, '23505', 'topics_sibling_name_uq');
+
+SELECT pg_temp.expect_error($$INSERT INTO imports (mode, topic_id, file_name, file_size, uploaded_by) VALUES ('add', 3, 'f.xlsx', 1, 1)$$, '23503', 'imports_topic_owner_fk');
+INSERT INTO imports (mode, owner_client_id, topic_id, file_name, file_size, uploaded_by) VALUES ('add', 1, 3, 'f.xlsx', 1, 1);
+
+-- вопросы
+INSERT INTO questions (topic_id, software_id, version_from_id, type, text)
+    VALUES (1, 1, 1, 'single', 'Какой документ рассчитывает отпускные?');
+INSERT INTO questions (topic_id, software_id, version_from_id, type, text)
+    VALUES (2, 1, 1, 'single', 'Второй вопрос библиотеки');
+INSERT INTO questions (topic_id, owner_client_id, type, text) VALUES (3, 1, 'single', 'Вопрос из материала клиента А');
+SELECT pg_temp.expect_error($$INSERT INTO questions (topic_id, type, text) VALUES (3, 'single', 'владелец не совпал')$$, '23503', 'questions_topic_owner_fk');
+SELECT pg_temp.expect_error($$INSERT INTO questions (topic_id, version_from_id, type, text) VALUES (1, 1, 'single', 'x')$$, '23514', 'questions_software_versions_ck');
+SELECT pg_temp.expect_error($$UPDATE questions SET topic_id = 3 WHERE id = 1$$, '23503', 'questions_topic_owner_fk');
+
+INSERT INTO answer_options (question_id, position, text, is_correct) VALUES
+    (1, 1, 'Отпуск', true), (1, 2, 'Начисление зарплаты', false),
+    (2, 1, 'Да', true), (2, 2, 'Нет', false),
+    (3, 1, 'А', true), (3, 2, 'Б', false);
+
+INSERT INTO images (owner_client_id, mime, size_bytes, width, height, sha256)
+    VALUES (NULL, 'image/png', 10, 1, 1, sha256('a')), (1, 'image/png', 10, 1, 1, sha256('a'));
+SELECT pg_temp.expect_error($$INSERT INTO images (mime, size_bytes, width, height, sha256) VALUES ('image/png', 10, 1, 1, sha256('a'))$$, '23505', 'images_owner_sha256_uq');
+SELECT pg_temp.expect_error($$INSERT INTO question_images (question_id, image_id, owner_key, position) VALUES (1, 2, 0, 1)$$, '23503', 'question_images_image_owner_fk');
+SELECT pg_temp.expect_error($$INSERT INTO question_images (question_id, image_id, owner_key, position) VALUES (1, 2, 1, 1)$$, '23503', 'question_images_question_owner_fk');
+INSERT INTO question_images (question_id, image_id, owner_key, position) VALUES (1, 1, 0, 1);
+
+-- тесты
+SELECT pg_temp.expect_error($$INSERT INTO tests (project_id, client_id, name, pass_score) VALUES (2, 1, 'чужой клиент', 70)$$, '23503', 'tests_project_client_fk');
+INSERT INTO tests (project_id, client_id, name, pass_score) VALUES (2, 2, 'Тест Б', 70) RETURNING id AS tb \gset
+SELECT pg_temp.expect_error(format($f$INSERT INTO test_rules (test_id, client_id, topic_id, owner_key, question_count) VALUES (%s, 2, 3, 1, 1)$f$, :tb), '23514', 'test_rules_owner_allowed_ck');
+SELECT pg_temp.expect_error(format($f$INSERT INTO test_rules (test_id, client_id, topic_id, owner_key, question_count) VALUES (%s, 2, 3, 0, 1)$f$, :tb), '23503', 'test_rules_topic_owner_fk');
+SELECT pg_temp.expect_error(format($f$INSERT INTO test_rules (test_id, client_id, topic_id, owner_key, question_count) VALUES (%s, 1, 3, 1, 1)$f$, :tb), '23503', 'test_rules_test_client_fk');
+INSERT INTO test_rules (test_id, client_id, topic_id, owner_key, question_count) VALUES (:tb, 2, 1, 0, 2);
+
+INSERT INTO tests (project_id, client_id, name, pass_score, status) VALUES (1, 1, 'Тест А', 70, 'published') RETURNING id AS ta \gset
+INSERT INTO test_rules (test_id, client_id, topic_id, owner_key, question_count) VALUES (:ta, 1, 1, 0, 1), (:ta, 1, 3, 1, 1);
+
+-- назначения: сотрудник и тест одного клиента
+SELECT pg_temp.expect_error(format($f$INSERT INTO assignments (test_id, examinee_id, client_id, ends_at, time_zone, access_method, max_attempts) VALUES (%s, 2, 1, now() + interval '7 days', 'Europe/Moscow', 'password', 1)$f$, :ta), '23503', 'assignments_examinee_client_fk');
+SELECT pg_temp.expect_error(format($f$INSERT INTO assignments (test_id, examinee_id, client_id, ends_at, time_zone, access_method, max_attempts) VALUES (%s, 2, 2, now() + interval '7 days', 'Europe/Moscow', 'password', 1)$f$, :ta), '23503', 'assignments_test_client_fk');
+INSERT INTO assignments (test_id, examinee_id, client_id, ends_at, time_zone, access_method, max_attempts, training_group)
+    VALUES (:ta, 1, 1, now() + interval '7 days', 'Europe/Moscow', 'link', 1, 'Группа 2: расчётчики')
+    RETURNING id AS a1 \gset
+
+-- ссылка и попытка
+INSERT INTO access_links (assignment_id, token_hash) VALUES (:a1, sha256('token')) RETURNING id AS l1 \gset
+INSERT INTO attempts (assignment_id, number, access_link_id, deadline_at)
+    VALUES (:a1, 1, :l1, now() + interval '1 hour') RETURNING id AS t1 \gset
+SELECT pg_temp.expect_error(format($f$INSERT INTO attempts (assignment_id, number, deadline_at) VALUES (%s, 2, now() + interval '1 hour')$f$, :a1), '23505', 'attempts_one_active_uq');
+SELECT pg_temp.expect_error(format($f$UPDATE attempts SET annulled_at = now(), annulled_by = 1, annul_reason = 'x' WHERE id = %s$f$, :t1), '23514', 'attempts_annul_ck');
+
+INSERT INTO attempt_questions (attempt_id, position, question_id, option_order, option_keys)
+    VALUES (:t1, 1, 1, ARRAY[2, 1]::bigint[], ARRAY['k7', 'q2']),
+           (:t1, 2, 3, ARRAY[5, 6]::bigint[], ARRAY['x1', 'y9']);
+SELECT pg_temp.expect_error(format($f$INSERT INTO attempt_questions (attempt_id, position, question_id, option_order, option_keys) VALUES (%s, 3, 1, ARRAY[1,2]::bigint[], ARRAY['a','b'])$f$, :t1), '23505', 'attempt_questions_no_repeat_uq');
+SELECT pg_temp.expect_error(format($f$UPDATE attempt_questions SET status = 'answered', issued_at = now(), answered_at = now(), selected_option_ids = ARRAY[99]::bigint[] WHERE attempt_id = %s AND position = 1$f$, :t1), '23514', 'attempt_questions_selected_ck');
+UPDATE attempt_questions SET status = 'answered', issued_at = now(), answered_at = now(),
+       selected_option_ids = ARRAY[1]::bigint[], last_seq = 1 WHERE attempt_id = :t1 AND position = 1;
+
+-- журнал событий
+INSERT INTO attempt_events (attempt_id, type, seq) VALUES (:t1, 'answer', 1);
+SELECT tableoid::regclass AS event_partition FROM attempt_events;
+
+-- завершение
+SELECT pg_temp.expect_error(format($f$UPDATE attempts SET status = 'finished' WHERE id = %s$f$, :t1), '23514', 'attempts_status_ck');
+UPDATE attempts SET status = 'finished', finished_at = now(), finish_reason = 'user',
+       score = 1, max_score = 2, percent = 50, passed = false WHERE id = :t1;
+SELECT pg_temp.expect_error(format($f$UPDATE attempts SET annulled_at = now(), annulled_by = 1 WHERE id = %s$f$, :t1), '23514', 'attempts_annul_ck');
+UPDATE attempts SET annulled_at = now(), annulled_by = 1, annul_reason = 'ответы за 2 секунды' WHERE id = :t1;
+
+-- сессии
+INSERT INTO auth_sessions (user_id, token_hash, expires_at) VALUES (1, sha256('s1'), now() + interval '7 days');
+SELECT pg_temp.expect_error($$UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = sha256('s1')$$, '23514', 'auth_sessions_revoke_ck');
+SELECT pg_temp.expect_error($$UPDATE auth_sessions SET revoked_at = now(), revoke_reason = 'whatever' WHERE token_hash = sha256('s1')$$, '23514', 'auth_sessions_revoke_ck');
+UPDATE auth_sessions SET revoked_at = now(), revoked_by = 1, revoke_reason = 'admin' WHERE token_hash = sha256('s1');
+INSERT INTO attempts (assignment_id, number, deadline_at) VALUES (:a1, 2, now() + interval '1 hour');
+
+-- поиск
+SELECT count(*) = 1 AS fts_works FROM questions WHERE search @@ plainto_tsquery('russian', 'отпускные документ');
+
+\echo ALL_CHECKS_PASSED

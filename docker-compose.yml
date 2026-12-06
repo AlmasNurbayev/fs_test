@@ -1,0 +1,82 @@
+# Локальная разработка и простой продакшен (разд. 7.4 требований).
+#   cp .env.example .env    # и заменить пароли
+#   docker compose up -d --build
+# pdf (Gotenberg) и mailpit понадобятся на этапах 6 и v1.1: docker compose --profile full up -d
+
+name: fs_test
+
+x-backend: &backend
+  build:
+    context: .
+    args:
+      VERSION: ${VERSION:-dev}
+  image: almasnurbayev/fs_test_backend:${VERSION:-dev}
+
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_DB: fs_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      TS_OWNER_PASSWORD: ${TS_OWNER_PASSWORD:?задайте TS_OWNER_PASSWORD в .env}
+      TS_APP_PASSWORD: ${TS_APP_PASSWORD:?задайте TS_APP_PASSWORD в .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "fs_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Одноразовый запуск миграций перед api (NFR-M-2).
+  migrate:
+    <<: *backend
+    entrypoint: ["/usr/local/bin/migrate", "up"]
+    environment:
+      DATABASE_URL: postgres://ts_owner:${TS_OWNER_PASSWORD}@postgres:5432/fs_test?sslmode=disable
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    environment:
+      DATABASE_URL: postgres://ts_app:${TS_APP_PASSWORD}@postgres:5432/fs_test?sslmode=disable
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/api", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # HTML → PDF (FR-RE-*). Доступен только из внутренней сети.
+  pdf:
+    image: gotenberg/gotenberg:8
+    profiles: [full]
+    restart: unless-stopped
+
+  # Перехват почты в разработке (FR-AS-3): веб-интерфейс на http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: [full]
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  pgdata:

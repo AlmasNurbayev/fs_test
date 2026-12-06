@@ -1,0 +1,16 @@
+# Секреты и локальные настройки (NFR-S-10)
+.env
+*.local
+
+# Сборка
+/bin/
+dist/
+coverage.out
+
+# Фронтенд
+node_modules/
+
+# Редакторы
+.idea/
+.vscode/
+*.swp

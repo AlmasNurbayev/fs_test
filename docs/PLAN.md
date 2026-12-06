@@ -30,12 +30,14 @@
 
 ## Этап 0. Каркас
 
+**Ход работ (06.12.2026).** Сделано: Go-модуль, конфигурация из окружения, `slog` с request-id, ошибки API и перевод ошибок БД, `/healthz`, бинарник `migrate`, проверка версии схемы при старте API, роли PostgreSQL и права `ts_app`, Dockerfile, docker-compose, CI (линтер, тесты, проверка миграций, образ в Docker Hub), Taskfile. Осталось: OpenAPI и Swagger, фронтенд, дизайн-система, CSP и заголовки, вход и сессии, пользователи и роли, команда создания администратора.
+
 **Состав:**
 - Окружение разработчика: Go 1.27, Node текущей LTS-версии (Vite 8 требует Node `^20.19` или `>=22.12`), Docker. Версии закреплены в `go.mod`, `.nvmrc` или `engines`, в Dockerfile и CI.
 - Структура репозитория: модуль `github.com/AlmasNurbayev/fs_test`; `cmd/api`, `cmd/migrate`, `cmd/eventlog` (обслуживание журнала, наполняется на этапе 4), `internal/…` со слоями `handler → service → repository`, `api/openapi.yaml`; `web/` — npm workspaces: админка, интерфейс тестируемого и общий пакет (схемы Zod, API-клиент, токены).
 - Бинарник миграций на `golang-migrate/migrate`: SQL встроен через `embed`, команды up, down N, goto, version, force (7.2).
 - `docker-compose`: postgres, migrate, api, web, pdf, mailpit. nginx в `web` отдаёт статику и проксирует `/api`: фронтенд и API на одном адресе, без CORS. Конфигурация и секреты — из переменных окружения, пример — `.env.example`.
-- CI на GitHub Actions: `golangci-lint`, ESLint, тесты Go и фронтенда, проверка миграций (дважды up, дважды down на PostgreSQL 19), проверка актуальности TS-типов из спецификации, сборка образов в GitHub Container Registry.
+- CI на GitHub Actions: `golangci-lint`, ESLint, тесты Go и фронтенда, проверка миграций (дважды up, дважды down на PostgreSQL 19), проверка актуальности TS-типов из спецификации, сборка образа и публикация в Docker Hub при пуше в main (секрет — только `DOCKERHUB_TOKEN`).
 - Общий код API: префикс `/api/v1`, формат ошибок `{ code, message, details }`, перевод ошибок БД по имени ограничения (DB_SCHEMA.md, разд. 4), `slog` в JSON с request-id (NFR-M-3), `/healthz` для compose.
 - API при старте проверяет версию схемы БД и не запускается при несовпадении или пометке dirty (NFR-M-2).
 - Заголовки безопасности и CSP (NFR-S-4). Проверить, как Ant Design 6 работает со строгой CSP: режим статического CSS или nonce для стилей.

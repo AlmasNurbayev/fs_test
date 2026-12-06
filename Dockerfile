@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+# Образ бэкенда: бинарники api и migrate. В docker-compose migrate запускается тем же образом.
+
+FROM golang:1.27.4-trixie AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+ARG VERSION=dev
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api && \
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/migrate ./cmd/migrate
+
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /out/api /out/migrate /usr/local/bin/
+USER nonroot:nonroot
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/api"]

@@ -1,0 +1,124 @@
+// Команда api — HTTP-сервер системы тестирования.
+//
+// Настройки — из переменных окружения (internal/config). Перед стартом сверяет
+// версию схемы БД и не запускается при несовпадении (NFR-M-2).
+//
+//	api               запустить сервер
+//	api healthcheck   проверить /healthz запущенного сервера (для healthcheck в Docker)
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/AlmasNurbayev/fs_test/internal/config"
+	"github.com/AlmasNurbayev/fs_test/internal/db"
+	"github.com/AlmasNurbayev/fs_test/internal/httpapi"
+	"github.com/AlmasNurbayev/fs_test/internal/logging"
+	"github.com/AlmasNurbayev/fs_test/migrations"
+)
+
+// version задаётся при сборке: -ldflags "-X main.version=..."
+var version = "dev"
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "api:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.LoadAPI(os.Getenv)
+	if err != nil {
+		return err
+	}
+	log := logging.New(os.Stdout, cfg.LogLevel)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	want, err := migrations.Latest()
+	if err != nil {
+		return err
+	}
+	if err := db.CheckSchema(ctx, pool, want); err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           httpapi.NewRouter(httpapi.Deps{Logger: log, DB: pool, Version: version}),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       5 * time.Minute, // загрузка ZIP до 200 МБ (FR-IMP-8)
+		WriteTimeout:      5 * time.Minute, // выгрузка отчётов
+		IdleTimeout:       2 * time.Minute,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("api запущен", "addr", cfg.HTTPAddr, "version", version, "schema", want)
+		errc <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errc:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		log.Info("остановка api")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("остановка сервера: %w", err)
+		}
+	}
+	return nil
+}
+
+// healthcheck обращается к /healthz на локальном адресе. В образе нет curl, поэтому так.
+func healthcheck() int {
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "healthcheck:", err)
+		return 1
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	client := http.Client{Timeout: 3 * time.Second}
+	// Адрес — собственный HTTP_ADDR процесса, а не ввод пользователя.
+	resp, err := client.Get("http://" + net.JoinHostPort(host, port) + "/healthz") //nolint:gosec,noctx // G704: локальный адрес из конфигурации
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "healthcheck:", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "healthcheck: статус", resp.StatusCode)
+		return 1
+	}
+	return 0
+}

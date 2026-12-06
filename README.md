@@ -6,7 +6,7 @@
 
 ## Состояние
 
-Кода приложения ещё нет. Готовы требования и схема БД:
+Идёт этап 0 (каркас): готовы бэкенд-основа (`api`, `migrate`), docker-compose и CI. Фронтенда и входа в систему пока нет.
 
 | Документ | Что в нём |
 |---|---|
@@ -49,7 +49,49 @@
 - **Фронтенд:** React 19.3, Vite + TypeScript, Ant Design 6 в админке (тема под свою дизайн-систему), свои лёгкие компоненты в интерфейсе тестируемого, TanStack Query, wouter, React Hook Form + Zod; API-клиент генерируется из OpenAPI 3.
 - **Инфраструктура:** Docker, `docker-compose` (api, migrate, web, postgres, pdf, mailpit); CI — `golangci-lint`, ESLint, тесты, сборка образов.
 
-Команды сборки, запуска и тестов появятся вместе с кодом.
+## Запуск и разработка
+
+Нужны Docker с Compose, Go 1.27, `golangci-lint` 2.x и [Task](https://taskfile.dev) 3.x. Команды описаны в [Taskfile.yml](Taskfile.yml), список — `task`.
+
+```bash
+cp .env.example .env
+```
+
+В `.env` замените пароли (только буквы и цифры: они входят в адрес подключения). Затем:
+
+```bash
+task up
+```
+
+API будет на `http://localhost:8080`, проверка — `http://localhost:8080/healthz`. Остальные команды: `task lint`, `task test`, `task check-migrations`, `task logs`, `task down`.
+
+Для разработки бэкенда удобнее `task dev`: PostgreSQL и миграции — в Docker, а API — на хосте через `go run`, перезапуск за секунды. Одновременно с `task up` не запускать: оба API займут один порт.
+
+**Как передаются переменные из `.env`:**
+
+- `task up` и `task db-up`: Docker Compose читает `.env` (`--env-file`) и подставляет значения в `docker-compose.yml`. В контейнеры попадает только то, что перечислено в их `environment`; `DATABASE_URL` для `api` и `migrate` собирается там из паролей ролей.
+- `task dev`: Task загружает `.env` в окружение команды (`dotenv`) и запускает `go run ./cmd/api`. `DATABASE_URL` собирается из `TS_APP_PASSWORD` и `POSTGRES_PORT` с адресом `127.0.0.1`, `HTTP_ADDR` — из `API_PORT`. В `.env` — строки `КЛЮЧ=значение`.
+- Другой файл: `task dev ENV_FILE=.env.test`.
+
+### Переменные окружения
+
+В окружении — только то, что зависит от места установки, и секреты. Бизнес-настройки (сроки, лимиты, политика паролей) хранятся в таблице `settings` и меняются в админке. Для секретов можно передать путь к файлу через переменную с суффиксом `_FILE` (Docker secrets).
+
+| Переменная | Где | Обязательна | Назначение |
+|---|---|---|---|
+| `DATABASE_URL` | api, migrate | да, секрет | Подключение к PostgreSQL: api — роль `ts_app`, migrate — `ts_owner` |
+| `PUBLIC_URL` | api | да | Адрес системы: ссылки для тестируемых, проверка `Origin` (защита от CSRF) |
+| `HTTP_ADDR` | api | нет, `:8080` | Адрес HTTP-сервера |
+| `COOKIE_SECURE` | api | нет, `true` | Cookie только по HTTPS; `false` — только для локальной разработки |
+| `TRUSTED_PROXIES` | api | нет | Сети reverse proxy, которым доверяем `X-Forwarded-For` |
+| `LOG_LEVEL` | api, migrate | нет, `info` | `debug`, `info`, `warn`, `error` |
+| `POSTGRES_PASSWORD`, `TS_OWNER_PASSWORD`, `TS_APP_PASSWORD` | postgres | да, секреты | Пароли суперпользователя и ролей при первом запуске базы |
+
+По мере этапов добавятся адрес Gotenberg, каталог временных файлов и SMTP.
+
+### CI
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): линтер, тесты, проверка миграций на PostgreSQL 19, сборка образа. При пуше в `main` образ `almasnurbayev/fs_test_backend` публикуется в Docker Hub с тегами `sha-…` и `latest`; в pull request только собирается. В настройках репозитория (Settings → Secrets and variables → Actions) нужен один секрет — `DOCKERHUB_TOKEN`: access token Docker Hub с правом Read & Write (или пароль).
 
 ## Защита прохождения теста
 
@@ -72,20 +114,25 @@
 
 ### Миграции
 
-- Пары `NNNNNN_name.up.sql` / `NNNNNN_name.down.sql` в `migrations/`.
+- Пары `NNNNNN_name.up.sql` / `NNNNNN_name.down.sql` в `migrations/`, встроены в бинарник `migrate` через `embed`.
 - До первой выкатки MVP можно править `000001_init`. После выкатки — только новые инкрементные миграции; выкаченные не редактируются и не удаляются (NFR-M-2a).
 - Каждая миграция идемпотентна (NFR-M-2b): `CREATE ... IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, ограничения — `DROP CONSTRAINT IF EXISTS` + `ADD CONSTRAINT`, удаление — `DROP ... IF EXISTS`, данные — `ON CONFLICT DO NOTHING`.
-- Перед коммитом миграция проверяется на реальном PostgreSQL 19: дважды подряд накатить и дважды откатить без ошибок.
+- Миграция, создающая таблицу, сама выдаёт права роли `ts_app`: рабочим таблицам — `SELECT, INSERT, UPDATE, DELETE`, журналам — только `SELECT, INSERT`.
+- Перед коммитом миграции проверяются на PostgreSQL 19 командой `task check-migrations`: накат, повторный накат SQL, проверки ограничений ([test/sql/schema_check.sql](test/sql/schema_check.sql)), откат, повторный откат и накат после отката. То же выполняет CI.
+- API при старте сверяет версию схемы с последней встроенной миграцией и не запускается при несовпадении или пометке dirty (NFR-M-2).
 
-Пока бинарника миграций нет, проверить можно так:
-
-```bash
-docker run -d --name ts-pg -e POSTGRES_PASSWORD=postgres postgres:19
-```
+Команды бинарника: `migrate up`, `migrate down N`, `migrate goto V`, `migrate version`, `migrate force V`. В Docker:
 
 ```bash
-for f in up up down down; do docker exec -i ts-pg psql -U postgres -v ON_ERROR_STOP=1 -q < migrations/000001_init.$f.sql || break; done
+docker compose run --rm --entrypoint /usr/local/bin/migrate migrate version
 ```
+
+### Роли PostgreSQL
+
+- `ts_owner` — владелец базы и схемы, под ним работают миграции.
+- `ts_app` — API: без права создавать объекты; журналы — только чтение и добавление.
+
+Роли создаёт [deploy/postgres/init-roles.sh](deploy/postgres/init-roles.sh): в docker-compose — автоматически при первом запуске PostgreSQL, на своём сервере — вручную под суперпользователем.
 
 ## Соглашения
 

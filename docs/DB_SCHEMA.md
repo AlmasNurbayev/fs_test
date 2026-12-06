@@ -183,7 +183,7 @@ WHERE (q.owner_client_id IS NULL OR q.owner_client_id = $2)          -- $2 — �
 
 ## 6. Роли PostgreSQL
 
-Создаются при развёртывании, не миграцией:
+Роли создаются при развёртывании, не миграцией, — скриптом `deploy/postgres/init-roles.sh` (он же передаёт базу во владение `ts_owner` и запрещает `ts_app` создавать объекты). Права `ts_app` на таблицы выдают сами миграции: каждая, создающая таблицу, содержит `GRANT` (идемпотентен).
 
 - **`ts_owner`** — владелец схемы. Под ним работают бинарник миграций и утилита обслуживания журнала (DDL секций).
 - **`ts_app`** — API. `SELECT, INSERT, UPDATE, DELETE` на рабочие таблицы; на журналы (`attempt_events`, `attempt_annulments`, `examinee_job_history`, `audit_log`, `report_access_log`) — только `SELECT, INSERT`. Так «только добавление» обеспечено без триггеров.
