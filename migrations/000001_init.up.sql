@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS users (
     email               text,
     password_hash       text,                 -- пусто, если вход только по ссылке (FR-AS-4)
     full_name           text NOT NULL,
+    -- язык интерфейса тестируемого и вопросов по умолчанию (FR-LANG-6, FR-LANG-8)
+    preferred_lang      text NOT NULL DEFAULT 'ru' CHECK (preferred_lang IN ('ru', 'kk')),
     is_active           boolean NOT NULL DEFAULT true,
     last_login_at       timestamptz,
     created_at          timestamptz NOT NULL DEFAULT now(),
@@ -212,14 +214,19 @@ CREATE TABLE IF NOT EXISTS questions (
     version_to_id    bigint,                       -- NULL — по последнюю версию
     type             text NOT NULL CHECK (type IN ('single', 'multi')),
     text             text NOT NULL CHECK (btrim(text) <> ''),
+    -- казахский перевод (4.3.2): NULL — перевода нет. Полноту (тексты всех вариантов) проверяет сервис (FR-LANG-2).
+    text_kk          text CONSTRAINT questions_text_kk_ck CHECK (text_kk IS NULL OR btrim(text_kk) <> ''),
     weight           numeric(6,2) NOT NULL DEFAULT 1 CHECK (weight > 0),
     difficulty       smallint CHECK (difficulty BETWEEN 1 AND 3),
     explanation      text,
+    explanation_kk   text,
     no_shuffle       boolean NOT NULL DEFAULT false,  -- FR-Q-9
     is_active        boolean NOT NULL DEFAULT true,   -- отключение для всех (методист)
     first_used_at    timestamptz,                     -- первое попадание в попытку (FR-Q-7)
     import_id        bigint REFERENCES imports,
-    search           tsvector GENERATED ALWAYS AS (to_tsvector('russian', text)) STORED,  -- FR-Q-5
+    -- FR-Q-5: русский текст — с русской морфологией, казахский — без (словаря для казахского в PostgreSQL нет)
+    search           tsvector GENERATED ALWAYS AS (
+                         to_tsvector('russian', text) || to_tsvector('simple', coalesce(text_kk, ''))) STORED,
     created_by       bigint REFERENCES users,
     created_at       timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
@@ -234,7 +241,10 @@ CREATE TABLE IF NOT EXISTS questions (
     CONSTRAINT questions_software_versions_ck CHECK (
         (software_id IS NULL AND version_from_id IS NULL AND version_to_id IS NULL)
         OR (software_id IS NOT NULL AND version_from_id IS NOT NULL)
-    )
+    ),
+    -- казахское пояснение — только у переведённого вопроса
+    CONSTRAINT questions_explanation_kk_ck CHECK (
+        explanation_kk IS NULL OR (text_kk IS NOT NULL AND btrim(explanation_kk) <> ''))
 );
 CREATE INDEX IF NOT EXISTS questions_topic_idx ON questions (topic_id) WHERE is_active;
 CREATE INDEX IF NOT EXISTS questions_owner_idx ON questions (owner_client_id);
@@ -247,6 +257,7 @@ CREATE TABLE IF NOT EXISTS answer_options (
     question_id  bigint NOT NULL REFERENCES questions ON DELETE CASCADE,
     position     smallint NOT NULL CHECK (position BETWEEN 1 AND 10),
     text         text NOT NULL CHECK (btrim(text) <> ''),
+    text_kk      text CONSTRAINT answer_options_text_kk_ck CHECK (text_kk IS NULL OR btrim(text_kk) <> ''),  -- FR-LANG-1
     is_correct   boolean NOT NULL DEFAULT false,
     UNIQUE (question_id, position)
 );
@@ -310,7 +321,9 @@ CREATE TABLE IF NOT EXISTS tests (
     client_id           bigint NOT NULL,           -- клиент проекта; совпадение гарантирует tests_project_client_fk
     software_version_id bigint REFERENCES software_versions,   -- FR-T-15
     name                text NOT NULL CHECK (name <> ''),
+    name_kk             text CONSTRAINT tests_name_kk_ck CHECK (name_kk IS NULL OR btrim(name_kk) <> ''),  -- FR-LANG-1
     description         text,
+    description_kk      text,
     time_limit_sec      integer CHECK (time_limit_sec > 0),
     pass_mode           text NOT NULL DEFAULT 'percent' CHECK (pass_mode IN ('percent', 'points')),
     pass_score          numeric(8,2) NOT NULL CHECK (pass_score >= 0),
@@ -480,12 +493,14 @@ CREATE TABLE IF NOT EXISTS attempt_questions (
     last_seq             integer NOT NULL DEFAULT 0,   -- FR-AC-5
     selected_option_ids  bigint[],
     answered_at          timestamptz,
+    answer_lang          text CHECK (answer_lang IN ('ru', 'kk')),   -- на каком языке был показан вопрос при ответе (FR-LANG-7)
     score                numeric(8,2),
     UNIQUE (attempt_id, position),
     CONSTRAINT attempt_questions_no_repeat_uq UNIQUE (attempt_id, question_id),   -- FR-T-5
     CHECK (cardinality(option_order) >= 2 AND cardinality(option_order) = cardinality(option_keys)),
     CHECK (status = 'not_issued' OR issued_at IS NOT NULL),
-    CHECK (status <> 'answered' OR (selected_option_ids IS NOT NULL AND answered_at IS NOT NULL)),
+    CONSTRAINT attempt_questions_answered_ck CHECK (status <> 'answered'
+        OR (selected_option_ids IS NOT NULL AND answered_at IS NOT NULL AND answer_lang IS NOT NULL)),
     CONSTRAINT attempt_questions_selected_ck CHECK (selected_option_ids IS NULL OR selected_option_ids <@ option_order)
 );
 CREATE INDEX IF NOT EXISTS attempt_questions_question_idx ON attempt_questions (question_id);

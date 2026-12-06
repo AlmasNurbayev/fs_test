@@ -38,8 +38,8 @@ jobs:
 
   # Образ almasnurbayev/fs_test_backend публикуется в Docker Hub при пуше в main;
   # в pull request только собирается. Нужен один секрет репозитория (Settings → Secrets and
-  # variables → Actions): DOCKERHUB_TOKEN — пароль или, лучше, access token Docker Hub
-  # с правом Read & Write.
+  # variables → Actions): DOCKERHUB_PASSWORD — пароль Docker Hub. Если на аккаунте включена
+  # двухфакторная аутентификация, вместо пароля — access token с правом Read & Write.
   image:
     name: Образ бэкенда
     needs: [go, migrations]
@@ -61,7 +61,7 @@ jobs:
         uses: docker/login-action@v4
         with:
           username: ${{ env.DOCKERHUB_USER }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          password: ${{ secrets.DOCKERHUB_PASSWORD }}
       - uses: docker/build-push-action@v7
         with:
           context: .

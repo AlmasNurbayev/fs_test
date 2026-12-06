@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Проверка миграций на реальном PostgreSQL 19 (NFR-M-2, NFR-M-2b):
-#   1) migrate up на чистой базе с ролями из deploy/postgres/init-roles.sh;
+#   1) migrate up на чистой базе с ролями из deploy/postgres/init-roles.sh
+#      и настройками сервера из deploy/postgres/postgresql.conf;
 #   2) повторный накат SQL up — идемпотентность;
 #   3) проверки ограничений (test/sql/schema_check.sql);
 #   4) migrate down до нуля, повторный SQL down — идемпотентность;
@@ -17,7 +18,9 @@ docker run -d --rm --name "$NAME" \
     -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=fs_test \
     -e TS_OWNER_PASSWORD=owner -e TS_APP_PASSWORD=app \
     -v "$PWD/deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro" \
-    -p "127.0.0.1:${PORT}:5432" postgres:19 >/dev/null
+    -v "$PWD/deploy/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro" \
+    --shm-size=256m -p "127.0.0.1:${PORT}:5432" \
+    postgres:19 postgres -c config_file=/etc/postgresql/postgresql.conf >/dev/null
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
 
 # Во время инициализации сервер слушает только сокет, поэтому готовность проверяем по TCP.

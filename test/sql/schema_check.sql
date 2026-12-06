@@ -46,6 +46,11 @@ INSERT INTO questions (topic_id, software_id, version_from_id, type, text)
 INSERT INTO questions (topic_id, software_id, version_from_id, type, text)
     VALUES (2, 1, 1, 'single', 'Второй вопрос библиотеки');
 INSERT INTO questions (topic_id, owner_client_id, type, text) VALUES (3, 1, 'single', 'Вопрос из материала клиента А');
+-- казахский перевод (4.3.2)
+UPDATE questions SET text_kk = 'Жыл сайынғы демалысты қандай құжат есептейді?' WHERE id = 1;
+SELECT pg_temp.expect_error($$UPDATE questions SET text_kk = '   ' WHERE id = 2$$, '23514', 'questions_text_kk_ck');
+SELECT pg_temp.expect_error($$UPDATE questions SET explanation_kk = 'түсініктеме' WHERE id = 2$$, '23514', 'questions_explanation_kk_ck');
+UPDATE questions SET explanation_kk = 'түсініктеме' WHERE id = 1;
 SELECT pg_temp.expect_error($$INSERT INTO questions (topic_id, type, text) VALUES (3, 'single', 'владелец не совпал')$$, '23503', 'questions_topic_owner_fk');
 SELECT pg_temp.expect_error($$INSERT INTO questions (topic_id, version_from_id, type, text) VALUES (1, 1, 'single', 'x')$$, '23514', 'questions_software_versions_ck');
 SELECT pg_temp.expect_error($$UPDATE questions SET topic_id = 3 WHERE id = 1$$, '23503', 'questions_topic_owner_fk');
@@ -57,6 +62,9 @@ INSERT INTO answer_options (question_id, position, text, is_correct) VALUES
 
 INSERT INTO images (owner_client_id, mime, size_bytes, width, height, sha256)
     VALUES (NULL, 'image/png', 10, 1, 1, sha256('a')), (1, 'image/png', 10, 1, 1, sha256('a'));
+UPDATE answer_options SET text_kk = 'Демалыс' WHERE question_id = 1 AND position = 1;
+SELECT pg_temp.expect_error($$UPDATE answer_options SET text_kk = '' WHERE question_id = 1 AND position = 2$$, '23514', 'answer_options_text_kk_ck');
+
 SELECT pg_temp.expect_error($$INSERT INTO images (mime, size_bytes, width, height, sha256) VALUES ('image/png', 10, 1, 1, sha256('a'))$$, '23505', 'images_owner_sha256_uq');
 SELECT pg_temp.expect_error($$INSERT INTO question_images (question_id, image_id, owner_key, position) VALUES (1, 2, 0, 1)$$, '23503', 'question_images_image_owner_fk');
 SELECT pg_temp.expect_error($$INSERT INTO question_images (question_id, image_id, owner_key, position) VALUES (1, 2, 1, 1)$$, '23503', 'question_images_question_owner_fk');
@@ -91,8 +99,9 @@ INSERT INTO attempt_questions (attempt_id, position, question_id, option_order, 
     VALUES (:t1, 1, 1, ARRAY[2, 1]::bigint[], ARRAY['k7', 'q2']),
            (:t1, 2, 3, ARRAY[5, 6]::bigint[], ARRAY['x1', 'y9']);
 SELECT pg_temp.expect_error(format($f$INSERT INTO attempt_questions (attempt_id, position, question_id, option_order, option_keys) VALUES (%s, 3, 1, ARRAY[1,2]::bigint[], ARRAY['a','b'])$f$, :t1), '23505', 'attempt_questions_no_repeat_uq');
-SELECT pg_temp.expect_error(format($f$UPDATE attempt_questions SET status = 'answered', issued_at = now(), answered_at = now(), selected_option_ids = ARRAY[99]::bigint[] WHERE attempt_id = %s AND position = 1$f$, :t1), '23514', 'attempt_questions_selected_ck');
-UPDATE attempt_questions SET status = 'answered', issued_at = now(), answered_at = now(),
+SELECT pg_temp.expect_error(format($f$UPDATE attempt_questions SET status = 'answered', issued_at = now(), answered_at = now(), answer_lang = 'ru', selected_option_ids = ARRAY[99]::bigint[] WHERE attempt_id = %s AND position = 1$f$, :t1), '23514', 'attempt_questions_selected_ck');
+SELECT pg_temp.expect_error(format($f$UPDATE attempt_questions SET status = 'answered', issued_at = now(), answered_at = now(), selected_option_ids = ARRAY[1]::bigint[] WHERE attempt_id = %s AND position = 1$f$, :t1), '23514', 'attempt_questions_answered_ck');
+UPDATE attempt_questions SET status = 'answered', issued_at = now(), answered_at = now(), answer_lang = 'kk',
        selected_option_ids = ARRAY[1]::bigint[], last_seq = 1 WHERE attempt_id = :t1 AND position = 1;
 
 -- журнал событий
@@ -115,5 +124,6 @@ INSERT INTO attempts (assignment_id, number, deadline_at) VALUES (:a1, 2, now() 
 
 -- поиск
 SELECT count(*) = 1 AS fts_works FROM questions WHERE search @@ plainto_tsquery('russian', 'отпускные документ');
+SELECT count(*) = 1 AS fts_kk_works FROM questions WHERE search @@ plainto_tsquery('simple', 'демалысты');
 
 \echo ALL_CHECKS_PASSED
