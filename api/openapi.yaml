@@ -25,6 +25,8 @@ tags:
     description: Профиль текущего пользователя
   - name: users
     description: Пользователи и роли (FR-AU-5, FR-ROLE-1, FR-ROLE-2), сессии пользователей (FR-AU-7)
+  - name: clients
+    description: Справочник клиентов (FR-CL-1…3), область видимости менеджера (FR-ROLE-2)
   - name: system
     description: Служебное
 
@@ -446,6 +448,162 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
 
+  /clients:
+    get:
+      tags: [clients]
+      operationId: listClients
+      summary: Список клиентов (FR-CL-2)
+      description: |
+        Администратор и методист видят всех клиентов, менеджер — своих (FR-ROLE-2).
+        Методист только читает список: он нужен для выбора владельца материала.
+      parameters:
+        - name: q
+          in: query
+          description: Поиск по названию и коду (подстрока, без учёта регистра)
+          schema:
+            type: string
+            maxLength: 200
+        - name: is_active
+          in: query
+          description: false — архив
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: Поле сортировки, с минусом — по убыванию (NFR-P-5)
+          schema:
+            type: string
+            enum: [name, -name, code, -code, created_at, -created_at]
+            default: name
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [clients]
+      operationId: createClient
+      summary: Создать клиента (FR-CL-1)
+      description: |
+        Администратор и менеджер. Менеджеру, ограниченному списком клиентов,
+        новый клиент добавляется в его список (FR-ROLE-2).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientFields'
+      responses:
+        '201':
+          description: Клиент создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /clients/{clientId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    get:
+      tags: [clients]
+      operationId: getClient
+      summary: Клиент
+      description: Клиент вне области видимости пользователя — 404.
+      responses:
+        '200':
+          description: Клиент
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [clients]
+      operationId: updateClient
+      summary: Изменить или архивировать клиента (FR-CL-1, FR-CL-3)
+      description: |
+        `is_active: false` — архивация: вместе с клиентом архивируются его проекты,
+        темы и вопросы (FR-CL-3, FR-OWN-6). Возврат клиента из архива их не восстанавливает.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientUpdate'
+      responses:
+        '200':
+          description: Клиент изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [clients]
+      operationId: deleteClient
+      summary: Удалить клиента без связанных данных (FR-CL-3)
+      description: |
+        Удаляется только клиент, у которого нет сотрудников, проектов и материалов и который
+        не единственный клиент какого-либо менеджера; иначе `409 client_in_use` — клиента
+        можно только архивировать.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Клиент удалён
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
   /openapi.yaml:
     get:
       tags: [system]
@@ -484,6 +642,12 @@ components:
         minLength: 1
     UserId:
       name: userId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    ClientId:
+      name: clientId
       in: path
       required: true
       schema:
@@ -705,6 +869,100 @@ components:
           type: integer
           minimum: 0
       additionalProperties: false
+
+    Client:
+      type: object
+      required: [id, code, name, inn, contact_name, email, phone, note, is_active, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        inn:
+          type: string
+          nullable: true
+          description: ИНН или реквизиты
+        contact_name:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+          description: false — в архиве
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    ClientList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Client'
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    ClientFields:
+      type: object
+      required: [code, name]
+      description: Пустые необязательные поля сохраняются как null.
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Уникален без учёта регистра
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        inn:
+          type: string
+          nullable: true
+          maxLength: 100
+        contact_name:
+          type: string
+          nullable: true
+          maxLength: 200
+        email:
+          type: string
+          nullable: true
+          maxLength: 254
+        phone:
+          type: string
+          nullable: true
+          maxLength: 50
+        note:
+          type: string
+          nullable: true
+          maxLength: 2000
+
+    ClientUpdate:
+      allOf:
+        - $ref: '#/components/schemas/ClientFields'
+        - type: object
+          required: [is_active]
+          properties:
+            is_active:
+              type: boolean
 
     User:
       type: object

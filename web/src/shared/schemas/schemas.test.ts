@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { changePasswordSchema, emailOrNull, userCreateSchema } from './index'
+import { changePasswordSchema, clientSchema, emailOrNull, textOrNull, userCreateSchema } from './index'
 
 describe('changePasswordSchema', () => {
   it('новый пароль и повтор должны совпадать', () => {
@@ -35,5 +35,24 @@ describe('userCreateSchema', () => {
   it('пустой e-mail — null', () => {
     expect(emailOrNull('  ')).toBeNull()
     expect(emailOrNull(' a@b.kz ')).toBe('a@b.kz')
+  })
+})
+
+// FR-CL-1: обязательны код и название, остальные поля — по ограничениям API.
+describe('clientSchema', () => {
+  const base = { code: 'alpha', name: 'Альфа', inn: '', contact_name: '', email: '', phone: '', note: '' }
+
+  it('принимает клиента только с кодом и названием', () => {
+    expect(clientSchema.safeParse(base).success).toBe(true)
+  })
+
+  it('проверяет обязательные поля, e-mail и длину', () => {
+    const r = clientSchema.safeParse({ ...base, code: '  ', email: 'нет', phone: '1'.repeat(51) })
+    expect(r.error?.issues.map((i) => i.message).sort()).toEqual(['field.email', 'field.required', 'field.too_long'])
+  })
+
+  it('пустая строка — null', () => {
+    expect(textOrNull(' ')).toBeNull()
+    expect(textOrNull(' ИНН 1 ')).toBe('ИНН 1')
   })
 })

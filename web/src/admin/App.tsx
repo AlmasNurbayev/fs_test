@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Route, Switch } from 'wouter'
 
-import { can, isStaff } from '@shared/api'
+import { can, canReadClients, isStaff } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
 import { useMe } from '@shared/session'
 
@@ -18,6 +18,8 @@ import { Result } from './ui/Card'
 // Разделы грузятся лениво (7.3): у каждого свой чанк.
 const UsersPage = lazy(() => import('./pages/users/UsersPage'))
 const UserPage = lazy(() => import('./pages/users/UserPage'))
+const ClientsPage = lazy(() => import('./pages/clients/ClientsPage'))
+const ClientPage = lazy(() => import('./pages/clients/ClientPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage'))
 
@@ -40,6 +42,10 @@ export function App() {
           <Route path="/">
             <HomePage me={user} />
           </Route>
+          {canReadClients(user) && <Route path="/clients" component={ClientsPage} />}
+          {canReadClients(user) && (
+            <Route path="/clients/:id">{(p) => (/^\d+$/.test(p.id) ? <ClientPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
+          )}
           {can(user, 'users.manage') && <Route path="/users" component={UsersPage} />}
           {can(user, 'users.manage') && (
             <Route path="/users/:id">{(p) => (/^\d+$/.test(p.id) ? <UserPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>

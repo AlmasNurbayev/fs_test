@@ -170,6 +170,33 @@ body {
   max-width: 560px;
 }
 
+.fs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-sm);
+}
+
+.fs-details {
+  display: grid;
+  gap: var(--fs-space-sm);
+  margin: 0;
+}
+
+.fs-details > div {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+  gap: var(--fs-space-md);
+}
+
+.fs-details dt {
+  color: var(--fs-color-text-secondary);
+}
+
+.fs-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .fs-filters {
   display: flex;
   flex-wrap: wrap;

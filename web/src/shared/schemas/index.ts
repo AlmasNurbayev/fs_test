@@ -55,6 +55,27 @@ export const userUpdateSchema = z.object({
 })
 export type UserUpdateForm = z.infer<typeof userUpdateSchema>
 
+/** Необязательная строка формы не длиннее max символов. */
+const optionalText = (max: number) => z.string().check(z.trim(), z.maxLength(max, tooLong))
+
+/** Клиент (FR-CL-1): ограничения — как в api/openapi.yaml (ClientFields). */
+export const clientSchema = z.object({
+  code: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(50, tooLong)),
+  name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(200, tooLong)),
+  inn: optionalText(100),
+  contact_name: optionalText(200),
+  email: userFields.email,
+  phone: optionalText(50),
+  note: optionalText(2000),
+})
+export type ClientForm = z.infer<typeof clientSchema>
+
+/** Пустая строка формы → null в API. */
+export function textOrNull(v: string): string | null {
+  const s = v.trim()
+  return s === '' ? null : s
+}
+
 /** Пустой e-mail формы → null в API. */
 export function emailOrNull(v: string): string | null {
   const s = v.trim()

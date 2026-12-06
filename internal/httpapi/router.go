@@ -28,8 +28,9 @@ type Deps struct {
 	DB      Pinger
 	Version string
 
-	Auth  *service.Auth
-	Users *service.Users
+	Auth    *service.Auth
+	Users   *service.Users
+	Clients *service.Clients
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -51,6 +52,7 @@ func NewRouter(d Deps) http.Handler {
 	cookie := newSessionCookie(d.CookieSecure)
 	ah := &authHandlers{svc: d.Auth, cookie: cookie, limiter: newRateLimiter(loginRateLimit, loginRateWindow, d.Now)}
 	uh := &userHandlers{users: d.Users, auth: d.Auth}
+	ch := &clientHandlers{clients: d.Clients}
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
@@ -98,6 +100,14 @@ func NewRouter(d Deps) http.Handler {
 				adm.Put("/users/{userId}", uh.update)
 				adm.Put("/users/{userId}/password", uh.resetPassword)
 			})
+
+			// Клиенты (FR-CL-1…3): права и область видимости проверяет сервис —
+			// читать может и методист, менеджер видит только своих клиентов.
+			a.Get("/clients", ch.list)
+			a.Post("/clients", ch.create)
+			a.Get("/clients/{clientId}", ch.get)
+			a.Put("/clients/{clientId}", ch.update)
+			a.Delete("/clients/{clientId}", ch.remove)
 
 			a.With(RequirePerm(auth.PermAPISpec)).Get("/openapi.yaml", openapiSpec)
 		})

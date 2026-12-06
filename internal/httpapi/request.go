@@ -6,10 +6,12 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/AlmasNurbayev/fs_test/internal/apierr"
+	"github.com/AlmasNurbayev/fs_test/internal/repo"
 )
 
 // maxJSONBody — предел тела JSON-запроса; файлы идут отдельными multipart-запросами.
@@ -65,4 +67,38 @@ func queryBool(r *http.Request, name string) (*bool, error) {
 		return nil, apierr.ErrBadRequest.WithDetails(map[string]any{"param": name})
 	}
 	return &b, nil
+}
+
+// querySort — сортировка списка (NFR-P-5): `sort=поле` или `sort=-поле` (по убыванию).
+// Поле — только из allowed; пустой параметр — def по возрастанию.
+func querySort(r *http.Request, allowed map[string]string, def string) (repo.Sort, error) {
+	s := r.URL.Query().Get("sort")
+	if s == "" {
+		return repo.Sort{Field: def}, nil
+	}
+	desc := strings.HasPrefix(s, "-")
+	field := strings.TrimPrefix(s, "-")
+	if _, ok := allowed[field]; !ok {
+		return repo.Sort{}, apierr.ErrBadRequest.WithDetails(map[string]any{"param": "sort"})
+	}
+	return repo.Sort{Field: field, Desc: desc}, nil
+}
+
+// queryPage — limit и offset списка (NFR-P-5).
+func queryPage(r *http.Request) (repo.Page, error) {
+	limit, err := queryInt(r, "limit", 50, 1, 200)
+	if err != nil {
+		return repo.Page{}, err
+	}
+	offset, err := queryInt(r, "offset", 0, 0, 1<<30)
+	return repo.Page{Limit: limit, Offset: offset}, err
+}
+
+// querySearch — строка поиска не длиннее 200 символов.
+func querySearch(r *http.Request) (string, error) {
+	q := r.URL.Query().Get("q")
+	if len([]rune(q)) > 200 {
+		return "", apierr.ErrBadRequest.WithDetails(map[string]any{"param": "q"})
+	}
+	return q, nil
 }

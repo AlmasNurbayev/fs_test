@@ -10,6 +10,7 @@ export type User = Schemas['User']
 export type UserList = Schemas['UserList']
 export type UserCreate = Schemas['UserCreate']
 export type UserUpdate = Schemas['UserUpdate']
+export type Client = Schemas['Client']
 export type Session = Schemas['Session']
 export type Role = Schemas['Role']
 export type StaffRole = Schemas['StaffRole']
@@ -18,10 +19,21 @@ export type Lang = Schemas['Lang']
 export const STAFF_ROLES: readonly StaffRole[] = ['admin', 'author', 'manager']
 
 /** Права из матрицы в коде (internal/auth/roles.go); фронтенд только скрывает недоступное. */
-export type Permission = 'users.manage' | 'api.spec' | 'sessions.any' | 'sessions.examinees'
+export type Permission =
+  | 'users.manage'
+  | 'api.spec'
+  | 'sessions.any'
+  | 'sessions.examinees'
+  | 'clients.manage'
+  | 'catalog.manage'
 
 export function can(me: Me | null | undefined, perm: Permission): boolean {
   return !!me && me.permissions.includes(perm)
+}
+
+/** Читать список клиентов может и методист: ему нужен выбор владельца материала (FR-CL-2). */
+export function canReadClients(me: Me | null | undefined): boolean {
+  return can(me, 'clients.manage') || can(me, 'catalog.manage')
 }
 
 export function isStaff(me: Me): boolean {

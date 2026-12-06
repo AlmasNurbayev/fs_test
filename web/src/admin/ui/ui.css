@@ -560,6 +560,21 @@ html:has(.ui-modal-overlay) * {
   white-space: nowrap;
 }
 
+/* Сортируемые колонки (NFR-P-5): стрелка показывает направление. */
+.ui-table th[data-allows-sorting] {
+  cursor: pointer;
+}
+
+.ui-table th[data-sort-direction='ascending']::after {
+  content: ' ▲';
+  font-size: 0.75em;
+}
+
+.ui-table th[data-sort-direction='descending']::after {
+  content: ' ▼';
+  font-size: 0.75em;
+}
+
 .ui-table tr[data-href],
 .ui-table tr[data-action] {
   cursor: pointer;

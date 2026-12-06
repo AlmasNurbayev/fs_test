@@ -270,6 +270,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список клиентов (FR-CL-2)
+         * @description Администратор и методист видят всех клиентов, менеджер — своих (FR-ROLE-2).
+         *     Методист только читает список: он нужен для выбора владельца материала.
+         */
+        get: operations["listClients"];
+        put?: never;
+        /**
+         * Создать клиента (FR-CL-1)
+         * @description Администратор и менеджер. Менеджеру, ограниченному списком клиентов,
+         *     новый клиент добавляется в его список (FR-ROLE-2).
+         */
+        post: operations["createClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Клиент
+         * @description Клиент вне области видимости пользователя — 404.
+         */
+        get: operations["getClient"];
+        /**
+         * Изменить или архивировать клиента (FR-CL-1, FR-CL-3)
+         * @description `is_active: false` — архивация: вместе с клиентом архивируются его проекты,
+         *     темы и вопросы (FR-CL-3, FR-OWN-6). Возврат клиента из архива их не восстанавливает.
+         */
+        put: operations["updateClient"];
+        post?: never;
+        /**
+         * Удалить клиента без связанных данных (FR-CL-3)
+         * @description Удаляется только клиент, у которого нет сотрудников, проектов и материалов и который
+         *     не единственный клиент какого-либо менеджера; иначе `409 client_in_use` — клиента
+         *     можно только архивировать.
+         */
+        delete: operations["deleteClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/openapi.yaml": {
         parameters: {
             query?: never;
@@ -388,6 +447,41 @@ export interface components {
         RevokedCount: {
             revoked: number;
         };
+        Client: {
+            id: components["schemas"]["Id"];
+            code: string;
+            name: string;
+            /** @description ИНН или реквизиты */
+            inn: string | null;
+            contact_name: string | null;
+            email: string | null;
+            phone: string | null;
+            note: string | null;
+            /** @description false — в архиве */
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ClientList: {
+            items: components["schemas"]["Client"][];
+            total: number;
+        };
+        /** @description Пустые необязательные поля сохраняются как null. */
+        ClientFields: {
+            /** @description Уникален без учёта регистра */
+            code: string;
+            name: string;
+            inn?: string | null;
+            contact_name?: string | null;
+            email?: string | null;
+            phone?: string | null;
+            note?: string | null;
+        };
+        ClientUpdate: components["schemas"]["ClientFields"] & {
+            is_active: boolean;
+        };
         User: {
             id: components["schemas"]["Id"];
             login: string;
@@ -463,6 +557,7 @@ export interface components {
         /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
         XRequestedWith: string;
         UserId: components["schemas"]["Id"];
+        ClientId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
         Limit: number;
         Offset: number;
@@ -921,6 +1016,159 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listClients: {
+        parameters: {
+            query?: {
+                /** @description Поиск по названию и коду (подстрока, без учёта регистра) */
+                q?: string;
+                /** @description false — архив */
+                is_active?: boolean;
+                /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
+                sort?: "name" | "-name" | "code" | "-code" | "created_at" | "-created_at";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница списка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createClient: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientFields"];
+            };
+        };
+        responses: {
+            /** @description Клиент создан */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Клиент */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateClient: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientUpdate"];
+            };
+        };
+        responses: {
+            /** @description Клиент изменён */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteClient: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Клиент удалён */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getOpenAPISpec: {
