@@ -67,6 +67,7 @@ attempts ──< attempt_events, attempt_annulments;   attempts ──○ certif
 |---|---|
 | Подтема того же владельца, что родитель | `topics_parent_owner_fk`: `(parent_id, owner_key) → topics (id, owner_key)` |
 | Вопрос того же владельца, что тема | `questions_topic_owner_fk`: `(topic_id, owner_key) → topics (id, owner_key)` |
+| Тема импорта того же владельца, что выбран в форме (FR-IMP-1) | `imports_topic_owner_fk`: `(topic_id, owner_key) → topics (id, owner_key)` |
 | Владелец непустой темы не меняется | те же ключи: смена владельца ломает ссылки подтем и вопросов |
 | Картинка того же владельца, что вопрос | `question_images` хранит `owner_key`, оба ключа (`→ questions`, `→ images`) идут через него |
 | Дубли картинок — только внутри владельца | `images_owner_sha256_uq`: `UNIQUE (owner_key, sha256)` |
@@ -142,7 +143,7 @@ attempts ──< attempt_events, attempt_annulments;   attempts ──○ certif
 
 | Ограничение | Код | Ошибка для пользователя |
 |---|---|---|
-| `questions_topic_owner_fk`, `topics_parent_owner_fk`, `question_images_*_owner_fk`, `test_rules_owner_allowed_ck`, `test_rules_topic_owner_fk` | 23503 / 23514 | материал другого владельца (FR-OWN-*) |
+| `questions_topic_owner_fk`, `topics_parent_owner_fk`, `imports_topic_owner_fk`, `question_images_*_owner_fk`, `test_rules_owner_allowed_ck`, `test_rules_topic_owner_fk` | 23503 / 23514 | материал другого владельца (FR-OWN-*) |
 | `tests_project_client_fk`, `assignments_*_client_fk` | 23503 | тест, проект и сотрудник относятся к разным клиентам |
 | `attempts_one_active_uq`, `attempts_number_uq` | 23505 | попытка уже начата — вернуть существующую (FR-AC-7) |
 | `attempt_questions_selected_ck` | 23514 | выбранный вариант не относится к вопросу |

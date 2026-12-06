@@ -167,10 +167,11 @@ CREATE TABLE IF NOT EXISTS imports (
                      CHECK (status IN ('preview', 'committed', 'cancelled', 'failed')),
     mode             text NOT NULL CHECK (mode IN ('add', 'add_update')),
     owner_client_id  bigint REFERENCES clients,     -- авторские права (FR-IMP-1); NULL — библиотека
+    owner_key        bigint GENERATED ALWAYS AS (coalesce(owner_client_id, 0)) STORED,
+    topic_id         bigint NOT NULL,               -- одна тема на весь файл (FR-IMP-1), того же владельца
     software_id      bigint REFERENCES software,
     version_from_id  bigint,
     version_to_id    bigint,
-    topic_separator  text NOT NULL DEFAULT '|' CHECK (char_length(topic_separator) = 1),
     file_name        text NOT NULL,
     file_path        text,                          -- на локальном диске; NULL после чистки по сроку
     file_size        bigint NOT NULL CHECK (file_size > 0),
@@ -183,6 +184,7 @@ CREATE TABLE IF NOT EXISTS imports (
     uploaded_by      bigint NOT NULL REFERENCES users,
     created_at       timestamptz NOT NULL DEFAULT now(),
     committed_at     timestamptz,
+    CONSTRAINT imports_topic_owner_fk FOREIGN KEY (topic_id, owner_key) REFERENCES topics (id, owner_key),
     FOREIGN KEY (version_from_id, software_id) REFERENCES software_versions (id, software_id),
     FOREIGN KEY (version_to_id, software_id) REFERENCES software_versions (id, software_id),
     CHECK (software_id IS NOT NULL OR (version_from_id IS NULL AND version_to_id IS NULL))
