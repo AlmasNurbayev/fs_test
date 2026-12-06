@@ -65,7 +65,7 @@ tasks:
       - "{{.COMPOSE}} up -d --build --wait"
 
   down:
-    desc: остановить контейнеры (данные в томе pgdata сохраняются)
+    desc: остановить контейнеры (данные в папке _volume_pg сохраняются)
     deps: [env-file]
     cmds:
       - "{{.COMPOSE}} down"

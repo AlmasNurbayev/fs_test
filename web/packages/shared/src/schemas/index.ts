@@ -1,0 +1,62 @@
+// Схемы форм Zod (решение 49) — общий модуль, отдельно от компонентов. Тексты ошибок — ключи
+// словаря field.*: схемы не зависят ни от языка, ни от UI-кита. Окончательную проверку
+// делает сервер (минимальная длина пароля — настройка password_min_length).
+import * as z from 'zod/mini'
+
+// zod/mini — ради размера сборки интерфейса тестируемого (около 6 КБ gzip против 25 КБ).
+
+const required = 'field.required'
+const tooLong = 'field.too_long'
+
+export const loginSchema = z.object({
+  login: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(254, tooLong)),
+  password: z.string().check(z.minLength(1, required), z.maxLength(256, tooLong)),
+})
+export type LoginForm = z.infer<typeof loginSchema>
+
+export const changePasswordSchema = z
+  .object({
+    current_password: z.string().check(z.minLength(1, required)),
+    new_password: z.string().check(z.minLength(1, required), z.maxLength(256, tooLong)),
+    confirm: z.string().check(z.minLength(1, required)),
+  })
+  .check(
+    z.refine((v) => v.new_password === v.confirm, { path: ['confirm'], message: 'field.mismatch' }),
+    z.refine((v) => v.new_password !== v.current_password, { path: ['new_password'], message: 'field.same_password' }),
+  )
+export type ChangePasswordForm = z.infer<typeof changePasswordSchema>
+
+const staffRole = z.enum(['admin', 'author', 'manager'])
+const emailFormat = z.email()
+
+const userFields = {
+  full_name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(200, tooLong)),
+  email: z
+    .string()
+    .check(
+      z.trim(),
+      z.maxLength(254, tooLong),
+      z.refine((v) => v === '' || z.safeParse(emailFormat, v).success, 'field.email'),
+    ),
+  roles: z.array(staffRole).check(z.minLength(1, required)),
+}
+
+export const userCreateSchema = z.object({
+  login: z.string().check(z.trim(), z.regex(/^[A-Za-z0-9._@-]{3,64}$/, 'field.login_format')),
+  ...userFields,
+  /** Пустой — пароль сгенерирует сервер и покажет один раз. */
+  password: z.string().check(z.maxLength(256, tooLong)),
+})
+export type UserCreateForm = z.infer<typeof userCreateSchema>
+
+export const userUpdateSchema = z.object({
+  ...userFields,
+  is_active: z.boolean(),
+})
+export type UserUpdateForm = z.infer<typeof userUpdateSchema>
+
+/** Пустой e-mail формы → null в API. */
+export function emailOrNull(v: string): string | null {
+  const s = v.trim()
+  return s === '' ? null : s
+}

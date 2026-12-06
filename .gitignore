@@ -2,6 +2,9 @@
 .env
 *.local
 
+# Данные PostgreSQL из docker-compose
+/_volume_pg/
+
 # Сборка
 /bin/
 dist/

@@ -6,3 +6,4 @@ web
 **/node_modules
 **/dist
 *.md
+_volume_pg

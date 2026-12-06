@@ -66,6 +66,8 @@ task up
 
 API будет на `http://localhost:8080`, проверка — `http://localhost:8080/healthz`.
 
+Данные PostgreSQL лежат в папке `_volume_pg` в корне репозитория (bind mount, в `.gitignore`); `task down` их не трогает. Чтобы начать с пустой базы — `task down` и удалить папку: `sudo rm -rf _volume_pg` (файлы создаёт контейнер, они принадлежат root и пользователю postgres из образа).
+
 **Первый администратор** создаётся при старте API из `INITIAL_ADMIN_LOGIN`, `INITIAL_ADMIN_NAME` и `INITIAL_ADMIN_PASSWORD` в `.env` — только если в базе нет ни одного активного администратора (FR-AU-8). При первом входе пароль нужно сменить; до этого доступны только профиль, смена пароля и выход. Когда администратор есть, переменные ни на что не влияют, существующие пользователи не меняются — после первого входа переменные можно убрать.
 
 Если доступ потерян, запасного администратора создаёт команда (пароль сгенерируется и выведется один раз, при входе его тоже нужно сменить):
@@ -92,7 +94,7 @@ task create-admin -- -login admin2 -name "Иванов Иван"
 
 | Переменная | Где | Обязательна | Назначение |
 |---|---|---|---|
-| `DATABASE_URL` | api, migrate | да, секрет | Подключение к PostgreSQL: api — роль `ts_app`, migrate — `ts_owner` |
+| `DATABASE_URL` | api, migrate | да, секрет | Подключение к PostgreSQL: api — роль `ts_app`, migrate — суперпользователь `postgres` |
 | `PUBLIC_URL` | api | да | Адрес системы: ссылки для тестируемых, проверка `Origin` (защита от CSRF) |
 | `HTTP_ADDR` | api | нет, `:8080` | Адрес HTTP-сервера |
 | `COOKIE_SECURE` | api | нет, `true` | Cookie только по HTTPS; `false` — только для локальной разработки |
@@ -100,7 +102,7 @@ task create-admin -- -login admin2 -name "Иванов Иван"
 | `LOG_LEVEL` | api, migrate | нет, `info` | `debug`, `info`, `warn`, `error` |
 | `INITIAL_ADMIN_LOGIN`, `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_PASSWORD` | api | нет; пароль — секрет | Первый администратор: создаётся, только если активного администратора нет; пароль сменить при первом входе (FR-AU-8). Есть вариант `INITIAL_ADMIN_PASSWORD_FILE` |
 | `TZ` | все контейнеры | задана в compose: `Asia/Almaty` | Часовой пояс времени в логах. Метки времени в базе и API — в UTC; на PostgreSQL не влияет, его пояса — в `postgresql.conf` |
-| `POSTGRES_PASSWORD`, `TS_OWNER_PASSWORD`, `TS_APP_PASSWORD` | postgres | да, секреты | Пароли суперпользователя и ролей при первом запуске базы |
+| `POSTGRES_PASSWORD`, `TS_APP_PASSWORD` | postgres | да, секреты | Пароли суперпользователя `postgres` (под ним и миграции) и роли `ts_app`; применяются только при первом запуске базы |
 
 По мере этапов добавятся адрес Gotenberg, каталог временных файлов и SMTP.
 
@@ -144,10 +146,10 @@ docker compose run --rm --entrypoint /usr/local/bin/migrate migrate version
 
 ### Роли PostgreSQL
 
-- `ts_owner` — владелец базы и схемы, под ним работают миграции.
+- `postgres` — суперпользователь, владелец базы и схемы; под ним работают миграции (решение 59 в требованиях).
 - `ts_app` — API: без права создавать объекты; журналы — только чтение и добавление.
 
-Роли создаёт [deploy/postgres/init-roles.sh](deploy/postgres/init-roles.sh): в docker-compose — автоматически при первом запуске PostgreSQL, на своём сервере — вручную под суперпользователем.
+Роль `ts_app` создаёт [deploy/postgres/init-roles.sh](deploy/postgres/init-roles.sh): в docker-compose — автоматически при первом запуске PostgreSQL, на своём сервере — вручную под суперпользователем.
 
 ### Настройки сервера PostgreSQL
 

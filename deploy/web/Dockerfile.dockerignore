@@ -1,0 +1,7 @@
+# Контекст образа фронтенда: только web/ и конфигурация nginx.
+*
+!web/
+!deploy/web/
+web/node_modules
+web/**/node_modules
+web/**/dist

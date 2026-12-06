@@ -42,7 +42,7 @@ func (a InitialAdmin) Enabled() bool { return a.Login != "" }
 
 // Migrate — настройки бинарника migrate.
 type Migrate struct {
-	DatabaseURL string     // DATABASE_URL (секрет), роль ts_owner
+	DatabaseURL string     // DATABASE_URL (секрет), суперпользователь — владелец базы
 	LogLevel    slog.Level // LOG_LEVEL
 }
 

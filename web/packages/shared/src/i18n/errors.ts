@@ -1,0 +1,95 @@
+// Тексты ошибок API по коду (apierr) и кодов ошибок полей — общие для обоих интерфейсов.
+// Сервер присылает code, текст берётся отсюда; message сервера — запасной вариант.
+
+export const errorsRu = {
+  'error.network': 'Нет связи с сервером. Проверьте подключение и повторите.',
+  'error.internal': 'Ошибка на сервере. Повторите позже.',
+  'error.unknown': 'Что-то пошло не так. Повторите позже.',
+  'error.unavailable': 'Сервис временно недоступен. Повторите позже.',
+  'error.invalid_credentials': 'Неверный логин или пароль',
+  'error.login_locked': 'Слишком много неудачных попыток. Повторите через {seconds} с.',
+  'error.too_many_requests': 'Слишком много запросов. Повторите через {seconds} с.',
+  'error.csrf_failed': 'Запрос отклонён. Обновите страницу.',
+  'error.unauthenticated': 'Сессия завершена. Войдите снова.',
+  'error.forbidden': 'Недостаточно прав',
+  'error.not_found': 'Не найдено',
+  'error.validation_failed': 'Проверьте заполнение полей',
+  'error.wrong_password': 'Текущий пароль указан неверно',
+  'error.password_change_required': 'Сначала смените пароль',
+  'error.session_is_current': 'Текущую сессию завершает выход из системы',
+  'error.last_admin': 'Нельзя оставить систему без активного администратора',
+  'error.cannot_modify_self': 'Нельзя снять с себя роль администратора или заблокировать себя',
+  'error.user_not_staff': 'Тестируемые и представители клиента изменяются в разделе клиентов',
+  'error.unknown_client': 'Клиент не найден',
+  'error.already_exists': 'Такая запись уже есть',
+  'field.required': 'Обязательное поле',
+  'field.invalid': 'Неверное значение',
+  'field.too_short': 'Не короче {min} символов',
+  'field.too_long': 'Слишком длинное значение',
+  'field.mismatch': 'Пароли не совпадают',
+  'field.same_password': 'Новый пароль совпадает с текущим',
+  'field.login_format': 'Латинские буквы, цифры и . _ @ -, от 3 до 64 символов',
+  'field.email': 'Неверный адрес e-mail',
+  'field.manager_only': 'Ограничение по клиентам — только у менеджера',
+}
+
+export type ErrorKey = keyof typeof errorsRu
+
+// Казахские тексты — для интерфейса тестируемого (FR-LANG-8).
+export const errorsKk: Record<ErrorKey, string> = {
+  'error.network': 'Сервермен байланыс жоқ. Қосылымды тексеріп, қайталаңыз.',
+  'error.internal': 'Серверде қате орын алды. Кейінірек қайталаңыз.',
+  'error.unknown': 'Бірдеңе дұрыс болмады. Кейінірек қайталаңыз.',
+  'error.unavailable': 'Қызмет уақытша қолжетімсіз. Кейінірек қайталаңыз.',
+  'error.invalid_credentials': 'Логин немесе құпиясөз қате',
+  'error.login_locked': 'Сәтсіз әрекеттер тым көп. {seconds} с кейін қайталаңыз.',
+  'error.too_many_requests': 'Сұраулар тым көп. {seconds} с кейін қайталаңыз.',
+  'error.csrf_failed': 'Сұрау қабылданбады. Бетті жаңартыңыз.',
+  'error.unauthenticated': 'Сессия аяқталды. Қайта кіріңіз.',
+  'error.forbidden': 'Құқық жеткіліксіз',
+  'error.not_found': 'Табылмады',
+  'error.validation_failed': 'Өрістердің толтырылуын тексеріңіз',
+  'error.wrong_password': 'Ағымдағы құпиясөз қате',
+  'error.password_change_required': 'Алдымен құпиясөзді ауыстырыңыз',
+  'error.session_is_current': 'Ағымдағы сессия жүйеден шығу арқылы аяқталады',
+  'error.last_admin': 'Жүйені белсенді әкімшісіз қалдыруға болмайды',
+  'error.cannot_modify_self': 'Өзіңізден әкімші рөлін алуға немесе өзіңізді бұғаттауға болмайды',
+  'error.user_not_staff': 'Тестіленушілер мен клиент өкілдері клиенттер бөлімінде өзгертіледі',
+  'error.unknown_client': 'Клиент табылмады',
+  'error.already_exists': 'Мұндай жазба бар',
+  'field.required': 'Міндетті өріс',
+  'field.invalid': 'Мәні қате',
+  'field.too_short': 'Кемінде {min} таңба',
+  'field.too_long': 'Мәні тым ұзын',
+  'field.mismatch': 'Құпиясөздер сәйкес келмейді',
+  'field.same_password': 'Жаңа құпиясөз ағымдағысымен бірдей',
+  'field.login_format': 'Латын әріптері, сандар және . _ @ -, 3-тен 64 таңбаға дейін',
+  'field.email': 'E-mail мекенжайы қате',
+  'field.manager_only': 'Клиенттер бойынша шектеу тек менеджерде болады',
+}
+
+type TryT = (key: string, vars?: Record<string, string | number>) => string | undefined
+
+interface ApiLikeError {
+  code: string
+  message: string
+  retryAfter: number | null
+}
+
+function isApiLike(err: unknown): err is ApiLikeError {
+  return typeof err === 'object' && err !== null && 'code' in err && 'retryAfter' in err
+}
+
+/** Текст ошибки для пользователя: по коду из словаря, иначе message сервера. */
+export function errorText(err: unknown, tryT: TryT): string {
+  if (isApiLike(err)) {
+    return tryT(`error.${err.code}`, { seconds: err.retryAfter ?? 60 }) ?? (err.message || tryT('error.unknown') || '')
+  }
+  return tryT('error.unknown') ?? ''
+}
+
+/** Текст ошибки поля: message схемы Zod или код сервера — это ключ field.* словаря. */
+export function fieldText(code: string, tryT: TryT, vars?: Record<string, string | number>): string {
+  const key = code.startsWith('field.') ? code : `field.${code}`
+  return tryT(key, vars) ?? code
+}

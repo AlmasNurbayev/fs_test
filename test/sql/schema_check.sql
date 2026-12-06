@@ -1,5 +1,5 @@
 -- Проверка ограничений схемы на тестовых данных: каждое нарушение ловится по SQLSTATE и имени ограничения.
--- Запускается scripts/check-migrations.sh на чистой базе под ts_owner. Временная функция pg_temp живёт до конца сеанса.
+-- Запускается scripts/check-migrations.sh на чистой базе под суперпользователем. Временная функция pg_temp живёт до конца сеанса.
 \set ON_ERROR_STOP 1
 
 CREATE FUNCTION pg_temp.expect_error(stmt text, code text, cname text DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$
