@@ -67,6 +67,8 @@ export const clientSchema = z.object({
   email: userFields.email,
   phone: optionalText(50),
   note: optionalText(2000),
+  /** false — в архиве; в форме создания не показывается. */
+  is_active: z.boolean(),
 })
 export type ClientForm = z.infer<typeof clientSchema>
 

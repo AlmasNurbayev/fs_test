@@ -40,7 +40,7 @@ describe('userCreateSchema', () => {
 
 // FR-CL-1: обязательны код и название, остальные поля — по ограничениям API.
 describe('clientSchema', () => {
-  const base = { code: 'alpha', name: 'Альфа', inn: '', contact_name: '', email: '', phone: '', note: '' }
+  const base = { code: 'alpha', name: 'Альфа', inn: '', contact_name: '', email: '', phone: '', note: '', is_active: true }
 
   it('принимает клиента только с кодом и названием', () => {
     expect(clientSchema.safeParse(base).success).toBe(true)

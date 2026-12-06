@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation } from 'wouter'
 
@@ -10,11 +10,12 @@ import { formatDateTime } from '@shared/format'
 import { clientSchema, type ClientForm } from '@shared/schemas'
 import { useMe } from '@shared/session'
 
+import { SwitchField } from '../../form/fields'
 import { applyServerErrors } from '../../form/serverErrors'
 import { useI18n } from '../../i18n'
 import { Button, Loading } from '../../ui/Button'
 import { Alert, Card, Result, Tag } from '../../ui/Card'
-import { ConfirmButton } from '../../ui/overlays'
+import { ConfirmButton, Modal } from '../../ui/overlays'
 import { toast } from '../../ui/toast'
 import { ClientFields } from './ClientFields'
 import { CLIENT_FIELDS, clientBody, clientToForm } from './clientForm'
@@ -76,6 +77,9 @@ function ClientDetails({ client: c }: { client: Client }) {
 function EditClientForm({ client }: { client: Client }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
+  const [, navigate] = useLocation()
+  // Архивация уносит в архив проекты и материалы клиента — сначала подтверждение (FR-CL-3).
+  const [confirmArchive, setConfirmArchive] = useState<ClientForm | null>(null)
   const { control, handleSubmit, setError, reset } = useForm<ClientForm>({
     resolver: zodResolver(clientSchema),
     defaultValues: clientToForm(client),
@@ -87,54 +91,57 @@ function EditClientForm({ client }: { client: Client }) {
       unwrap(
         api.PUT('/clients/{clientId}', {
           params: { path: { clientId: client.id } },
-          body: { ...clientBody(v), is_active: client.is_active },
+          body: { ...clientBody(v), is_active: v.is_active },
         }),
       ),
     onSuccess: async (c) => {
       qc.setQueryData(['clients', client.id], c)
       await qc.invalidateQueries({ queryKey: ['clients'] })
-      toast.success(t('common.saved'))
+      if (c.is_active === client.is_active) toast.success(t('common.saved'))
+      else toast.success(c.is_active ? t('client.restored') : t('client.archived'))
+      navigate('/clients')
     },
     onError: (err) => {
+      setConfirmArchive(null)
       applyServerErrors(err, setError, CLIENT_FIELDS, tryT)
       if (isApiError(err, 'already_exists')) setError('code', { type: 'server', message: t('error.already_exists') })
     },
   })
+  const submit = (v: ClientForm) => (client.is_active && !v.is_active ? setConfirmArchive(v) : save.mutate(v))
   const showAlert = save.isError && !isApiError(save.error, 'validation_failed') && !isApiError(save.error, 'already_exists')
 
   return (
-    <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="fs-narrow-form">
+    <form noValidate onSubmit={handleSubmit(submit)} className="fs-narrow-form">
       <ClientFields control={control} />
+      <SwitchField control={control} name="is_active" label={t('client.active')} hint={t('client.activeHint')} />
       {showAlert && <Alert tone="error" title={errorText(save.error, tryT)} />}
       <Button variant="primary" type="submit" loading={save.isPending}>
         {t('common.save')}
       </Button>
+      <Modal
+        isOpen={confirmArchive !== null}
+        title={t('client.archiveTitle')}
+        onClose={() => setConfirmArchive(null)}
+        footer={
+          <>
+            <Button onPress={() => setConfirmArchive(null)}>{t('common.cancel')}</Button>
+            <Button variant="danger" loading={save.isPending} onPress={() => confirmArchive && save.mutate(confirmArchive)}>
+              {t('client.archive')}
+            </Button>
+          </>
+        }
+      >
+        <p>{t('client.archiveConfirm')}</p>
+      </Modal>
     </form>
   )
 }
 
-/** Архивация, возврат из архива и удаление клиента без связей (FR-CL-3). */
+/** Удаление клиента без связей (FR-CL-3). */
 function ClientActions({ client }: { client: Client }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
   const [, navigate] = useLocation()
-  const onError = (err: unknown) => toast.error(errorText(err, tryT))
-
-  const setActive = useMutation({
-    mutationFn: (active: boolean) =>
-      unwrap(
-        api.PUT('/clients/{clientId}', {
-          params: { path: { clientId: client.id } },
-          body: { ...clientBody(clientToForm(client)), is_active: active },
-        }),
-      ),
-    onSuccess: async (c) => {
-      qc.setQueryData(['clients', client.id], c)
-      await qc.invalidateQueries({ queryKey: ['clients'] })
-      toast.success(c.is_active ? t('client.restored') : t('client.archived'))
-    },
-    onError,
-  })
   const remove = useMutation({
     mutationFn: () => unwrap(api.DELETE('/clients/{clientId}', { params: { path: { clientId: client.id } } })),
     onSuccess: async () => {
@@ -143,25 +150,15 @@ function ClientActions({ client }: { client: Client }) {
       toast.success(t('client.deleted'))
       navigate('/clients')
     },
-    onError,
+    onError: (err: unknown) => toast.error(errorText(err, tryT)),
   })
 
   return (
     <Card>
-      <div className="fs-actions">
-        {client.is_active ? (
-          <ConfirmButton question={t('client.archiveConfirm')} onConfirm={() => setActive.mutate(false)} loading={setActive.isPending}>
-            {t('client.archive')}
-          </ConfirmButton>
-        ) : (
-          <Button onPress={() => setActive.mutate(true)} loading={setActive.isPending}>
-            {t('client.restore')}
-          </Button>
-        )}
-        <ConfirmButton question={t('client.deleteConfirm')} onConfirm={() => remove.mutate()} loading={remove.isPending}>
-          {t('client.delete')}
-        </ConfirmButton>
-      </div>
+      <p className="ui-muted">{t('client.deleteHint')}</p>
+      <ConfirmButton question={t('client.deleteConfirm')} onConfirm={() => remove.mutate()} loading={remove.isPending}>
+        {t('client.delete')}
+      </ConfirmButton>
     </Card>
   )
 }

@@ -4,7 +4,7 @@ import { emailOrNull, textOrNull, type ClientForm } from '@shared/schemas'
 
 export const CLIENT_FIELDS = ['code', 'name', 'inn', 'contact_name', 'email', 'phone', 'note'] as const
 
-export const emptyClient: ClientForm = { code: '', name: '', inn: '', contact_name: '', email: '', phone: '', note: '' }
+export const emptyClient: ClientForm = { code: '', name: '', inn: '', contact_name: '', email: '', phone: '', note: '', is_active: true }
 
 export function clientToForm(c: Client): ClientForm {
   return {
@@ -15,10 +15,11 @@ export function clientToForm(c: Client): ClientForm {
     email: c.email ?? '',
     phone: c.phone ?? '',
     note: c.note ?? '',
+    is_active: c.is_active,
   }
 }
 
-/** Тело запроса: пустые необязательные поля — null. */
+/** Тело запроса создания: пустые необязательные поля — null. Статус задаётся при изменении. */
 export function clientBody(v: ClientForm) {
   return {
     code: v.code,
