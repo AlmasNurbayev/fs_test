@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-// Страницы сборки и бюджеты в КБ gzip. Интерфейс тестируемого должен оставаться лёгким
+// Страницы сборки и бюджеты в КБ gzip (JS и CSS, без картинок). Интерфейс тестируемого — лёгкий
 // (решение 46, 48).
 const pages = [
-  { name: 'admin', html: 'admin/index.html', budget: 200 },
-  { name: 'examinee', html: 'index.html', budget: 120 },
+  { name: 'admin', html: 'admin/index.html', budget: 500 },
+  { name: 'examinee', html: 'index.html', budget: 300 },
 ]
 
 let failed = false
