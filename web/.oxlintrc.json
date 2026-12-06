@@ -45,6 +45,77 @@
   },
   "ignorePatterns": [
     "**/dist/**",
-    "packages/shared/src/api/schema.d.ts"
+    "src/shared/api/schema.d.ts"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "scripts/**"
+      ],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": [
+        "src/examinee/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria",
+                  "react-aria/*",
+                  "swagger-ui-dist",
+                  "swagger-ui-dist/*"
+                ],
+                "message": "Интерфейс тестируемого — без UI-кита (решение 46)."
+              },
+              {
+                "group": [
+                  "**/admin/**"
+                ],
+                "message": "Интерфейс тестируемого не импортирует код админки; общее — в src/shared."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/shared/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria",
+                  "react-aria/*",
+                  "swagger-ui-dist",
+                  "swagger-ui-dist/*"
+                ],
+                "message": "Общий код без UI-кита: его импортирует интерфейс тестируемого."
+              },
+              {
+                "group": [
+                  "**/admin/**",
+                  "**/examinee/**"
+                ],
+                "message": "Общий код не зависит от админки и интерфейса тестируемого."
+              }
+            ]
+          }
+        ]
+      }
+    }
   ]
 }

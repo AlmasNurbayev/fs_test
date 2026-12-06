@@ -6,7 +6,7 @@
 
 ## Состояние
 
-Идёт этап 0 (каркас): готовы бэкенд-основа (`api`, `migrate`), docker-compose, CI и API входа, сессий и пользователей ([api/openapi.yaml](api/openapi.yaml)). Фронтенда пока нет.
+Идёт этап 0 (каркас): готовы бэкенд-основа (`api`, `migrate`), API входа, сессий и пользователей ([api/openapi.yaml](api/openapi.yaml)), фронтенд — админка (вход, профиль, пользователи, Swagger UI) и вход тестируемого, compose для разработки и для сервера, CI.
 
 | Документ | Что в нём |
 |---|---|
@@ -44,27 +44,36 @@
 ## Стек
 
 - **Контракт API:** спецификация OpenAPI (`api/openapi.yaml`) и Swagger пишутся вручную, Go-код — без кодогенерации, соответствие проверяется тестами (`kin-openapi`). Для фронтенда из спецификации получаются только TS-типы, клиент — `openapi-fetch`.
-- **Бэкенд:** Go 1.27, `net/http` + `chi`, PostgreSQL 19 через `pgx` v5 (SQL пишется вручную, без генераторов), `excelize`, `log/slog` (JSON), PDF через HTML-шаблоны → Gotenberg. Слои: `handler → service → repository`. Доменная логика (отбор вопросов, подсчёт баллов, импорт, переходы состояний попытки) не зависит от HTTP и БД и покрыта unit-тестами (≥ 80 %).
+- **Бэкенд:** Go 1.27, `net/http` + `chi`, PostgreSQL 19 через `pgx` v5 (SQL пишется вручную, без генераторов), `excelize`, `log/slog` (JSON), PDF — Typst CLI в образе API (шаблоны `.typ`, данные через JSON, логотип организатора в каждом PDF). Слои: `handler → service → repository`. Доменная логика (отбор вопросов, подсчёт баллов, импорт, переходы состояний попытки) не зависит от HTTP и БД и покрыта unit-тестами (≥ 80 %).
 - **Миграции:** собственный бинарник на библиотеке [golang-migrate/migrate](https://github.com/golang-migrate/migrate), SQL-файлы встроены через `embed`.
 - **Хранение файлов:** картинки — в PostgreSQL (`images` + `image_blobs`, за интерфейсом `BlobStore`); временные файлы (исходники импорта, выгрузки) — на локальном диске. MinIO/S3 не используется.
-- **Фронтенд:** React 19.3, Vite + TypeScript, Ant Design 6 в админке (тема под свою дизайн-систему), свои лёгкие компоненты в интерфейсе тестируемого, TanStack Query, wouter, React Hook Form + Zod; API-клиент генерируется из OpenAPI 3.
-- **Инфраструктура:** Docker, `docker-compose` (api, migrate, web, postgres, pdf, mailpit); CI — `golangci-lint`, ESLint, тесты, сборка образов.
+- **Фронтенд:** React 19.3, Vite 8 + TypeScript 7, Oxlint; админка — React Aria Components со своим CSS на токенах `--fs-*` (без CSS-in-JS), интерфейс тестируемого — свои лёгкие компоненты; TanStack Query, wouter, React Hook Form + Zod; TS-типы API — `openapi-typesafe` из `api/openapi.yaml`, клиент — `openapi-fetch`. Код — один npm-пакет `web/`: `src/admin`, `src/examinee` и общий `src/shared`.
+- **Инфраструктура:** Docker; `deploy/docker-compose.yml` — сервер (postgres, migrate, api, web на nginx), `docker-compose.yml` в корне — только PostgreSQL для разработки; CI — `golangci-lint`, Oxlint, тесты, сборка образов.
 
 ## Запуск и разработка
 
-Нужны Docker с Compose, Go 1.27, `golangci-lint` 2.x и [Task](https://taskfile.dev) 3.x. Команды описаны в [Taskfile.yml](Taskfile.yml), список — `task`.
+Нужны Docker с Compose, Go 1.27, Node 26 (версия — в [.nvmrc](.nvmrc)), `golangci-lint` 2.x и [Task](https://taskfile.dev) 3.x. Команды описаны в [Taskfile.yml](Taskfile.yml), список — `task`.
+
+### Локально
+
+В Docker — только PostgreSQL ([docker-compose.yml](docker-compose.yml)). Миграции и API собираются и запускаются на хосте через `go run`, фронтенд — Vite в dev-режиме.
 
 ```bash
 cp .env.example .env
 ```
 
-В `.env` замените пароли (только буквы и цифры: они входят в адрес подключения). Затем:
+В `.env` замените пароли (только буквы и цифры: они входят в адрес подключения), `INITIAL_ADMIN_PASSWORD` — не короче 10 символов. Затем:
 
 ```bash
-task up
+task dev
 ```
 
-API будет на `http://localhost:8080`, проверка — `http://localhost:8080/healthz`.
+`task dev` поднимает PostgreSQL, применяет миграции, запускает API на `127.0.0.1:API_PORT` и Vite (при первом запуске — `npm ci` в `web/`):
+
+- интерфейс тестируемого — `http://localhost:5173/`;
+- админка — `http://localhost:5173/admin/`.
+
+Vite проксирует `/api` на API, поэтому `PUBLIC_URL` в `.env` — `http://localhost:5173`; открывайте именно этот адрес (с `127.0.0.1` не совпадёт `Origin`, и API отклонит изменяющие запросы). Только бэкенд — `task dev-api`, только фронтенд — `task web-dev`, только база с миграциями — `task db-up`.
 
 Данные PostgreSQL лежат в папке `_volume_pg` в корне репозитория (bind mount, в `.gitignore`); `task down` их не трогает. Чтобы начать с пустой базы — `task down` и удалить папку: `sudo rm -rf _volume_pg` (файлы создаёт контейнер, они принадлежат root и пользователю postgres из образа).
 
@@ -76,17 +85,27 @@ API будет на `http://localhost:8080`, проверка — `http://localh
 task create-admin -- -login admin2 -name "Иванов Иван"
 ```
 
-Свой пароль вместо сгенерированного — через stdin, чтобы он не остался в истории оболочки: `-password-stdin`. Команда работает и при `task dev`: ей нужна только база в Docker.
+Свой пароль вместо сгенерированного — через stdin, чтобы он не остался в истории оболочки: `-password-stdin`.
 
-Остальные команды: `task lint`, `task test`, `task test-integration` (API на PostgreSQL 19 в Docker, каждый запрос и ответ сверяется с `api/openapi.yaml`), `task check-migrations`, `task logs`, `task down`.
+Проверки бэкенда: `task lint`, `task test`, `task test-integration` (API на PostgreSQL 19 в Docker, каждый запрос и ответ сверяется с `api/openapi.yaml`), `task check-migrations`. Фронтенда: `task web-lint` (Oxlint и TypeScript), `task web-test` (Vitest), `task web-build` (сборка, бюджет размера, актуальность TS-типов API).
 
-Для разработки бэкенда удобнее `task dev`: PostgreSQL и миграции — в Docker, а API — на хосте через `go run`, перезапуск за секунды. Одновременно с `task up` не запускать: оба API займут один порт.
+После каждой правки `api/openapi.yaml` — `task web-gen-api`: обновляет TS-типы фронтенда (`web/src/shared/api/schema.d.ts`). Если забыть, `task web-build` и CI упадут на проверке актуальности типов.
 
-**Как передаются переменные из `.env`:**
+Команды бинарника миграций — `task migrate -- version` (а также `up`, `down N`, `goto V`, `force V`).
 
-- `task up` и `task db-up`: Docker Compose читает `.env` (`--env-file`) и подставляет значения в `docker-compose.yml`. В контейнеры попадает только то, что перечислено в их `environment`; `DATABASE_URL` для `api` и `migrate` собирается там из паролей ролей.
-- `task dev`: Task загружает `.env` в окружение команды (`dotenv`) и запускает `go run ./cmd/api`. `DATABASE_URL` собирается из `TS_APP_PASSWORD` и `POSTGRES_PORT` с адресом `127.0.0.1`, `HTTP_ADDR` — из `API_PORT`. В `.env` — строки `КЛЮЧ=значение`.
-- Другой файл: `task dev ENV_FILE=.env.test`.
+**Как передаются переменные из `.env`:** Task загружает `.env` в окружение команд (`dotenv`); `DATABASE_URL` собирается из паролей ролей и `POSTGRES_PORT` с адресом `127.0.0.1` (миграции — под `postgres`, API — под `ts_app`), `HTTP_ADDR` — из `API_PORT`. Docker Compose читает тот же файл (`--env-file`) для пароля PostgreSQL. Другой файл: `task dev ENV_FILE=.env.test`.
+
+### На сервере
+
+[deploy/docker-compose.yml](deploy/docker-compose.yml) запускает готовые образы из Docker Hub — `almasnurbayev/fs_test_backend` и `almasnurbayev/fs_test_web` (`latest`), на месте ничего не собирается:
+
+```bash
+cd deploy
+cp .env.example .env
+docker compose up -d
+```
+
+В `deploy/.env` — пароли, `PUBLIC_URL` и `WEB_PORT`. Сервис `migrate` применяет миграции и завершается, после него стартует `api`, затем `web` (nginx: статика, прокси `/api`, строгая CSP). Наружу публикуется только `web` на `127.0.0.1:WEB_PORT`; перед ним ставится reverse proxy с TLS, который отдаёт `PUBLIC_URL`. Админка — `PUBLIC_URL/admin/`, тестируемый — `PUBLIC_URL/`. Данные — в `deploy/_volume_pg`. Обновление: `docker compose pull && docker compose up -d`.
 
 ### Переменные окружения
 
@@ -102,13 +121,21 @@ task create-admin -- -login admin2 -name "Иванов Иван"
 | `LOG_LEVEL` | api, migrate | нет, `info` | `debug`, `info`, `warn`, `error` |
 | `INITIAL_ADMIN_LOGIN`, `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_PASSWORD` | api | нет; пароль — секрет | Первый администратор: создаётся, только если активного администратора нет; пароль сменить при первом входе (FR-AU-8). Есть вариант `INITIAL_ADMIN_PASSWORD_FILE` |
 | `TZ` | все контейнеры | задана в compose: `Asia/Almaty` | Часовой пояс времени в логах. Метки времени в базе и API — в UTC; на PostgreSQL не влияет, его пояса — в `postgresql.conf` |
-| `POSTGRES_PASSWORD`, `TS_APP_PASSWORD` | postgres | да, секреты | Пароли суперпользователя `postgres` (под ним и миграции) и роли `ts_app`; применяются только при первом запуске базы |
+| `POSTGRES_ROOT_PASSWORD`, `POSTGRES_APP_PASSWORD` | postgres | да, секреты | Пароли суперпользователя `postgres` (под ним и миграции) и роли `ts_app`; применяются только при первом запуске базы |
+| `API_PORT`, `POSTGRES_PORT` | `task dev` | нет, `8080` и `5432` | Порты API и PostgreSQL на localhost при разработке |
+| `WEB_PORT` | `deploy/` | нет, `8080` | Порт nginx на `127.0.0.1` сервера, на него проксирует reverse proxy |
 
-По мере этапов добавятся адрес Gotenberg, каталог временных файлов и SMTP.
+По мере этапов добавятся каталог временных файлов и SMTP.
 
 ### CI
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): линтер, тесты, проверка миграций на PostgreSQL 19, сборка образа. При пуше в `main` образ `almasnurbayev/fs_test_backend` публикуется в Docker Hub с тегами `sha-…` и `latest`; в pull request только собирается. В настройках репозитория (Settings → Secrets and variables → Actions) нужен один секрет — `DOCKERHUB_PASSWORD`: пароль Docker Hub. Если на аккаунте включена двухфакторная аутентификация, вместо пароля — access token с правом Read & Write.
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): линтеры, тесты Go и фронтенда, проверка миграций на PostgreSQL 19, актуальность TS-типов и размер сборки фронтенда, сборка образов. Запускается только на пуш тега версии (решение 64):
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Если все проверки прошли, образы `almasnurbayev/fs_test_backend` и `almasnurbayev/fs_test_web` публикуются в Docker Hub с тегами версии (`0.1.0`) и `latest`. Обычные пуши и pull request CI не запускают — перед коммитом проверки гоняются локально. В настройках репозитория (Settings → Secrets and variables → Actions) нужен один секрет — `DOCKERHUB_PASSWORD`: пароль Docker Hub. Если на аккаунте включена двухфакторная аутентификация, вместо пароля — access token с правом Read & Write.
 
 ## Защита прохождения теста
 
@@ -119,7 +146,7 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): линт�
 3. Невыданный вопрос не отдаётся никак — ни текст, ни картинки.
 4. Время только серверное: дедлайн считает сервер, клиентский таймер лишь отображает его. Баллы считаются только на сервере.
 5. Роль и область видимости (свои клиенты, проекты, только себя) проверяются в каждом запросе, включая картинки, попытки и выгрузки отчётов (защита от IDOR).
-6. Только параметризованный SQL; Markdown через санитайзер, без произвольного HTML; SVG не принимается; загрузки проверяются по magic bytes; ZIP — с защитой от zip-bomb и path traversal.
+6. Только параметризованный SQL; Markdown через санитайзер, без произвольного HTML; в шаблоны PDF (Typst) данные — только через JSON, не подстановкой в разметку; SVG не принимается; загрузки проверяются по magic bytes; ZIP — с защитой от zip-bomb и path traversal.
 7. Секреты — только через переменные окружения или secret store, не в репозитории.
 
 ## База данных
@@ -138,7 +165,7 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): линт�
 - Перед коммитом миграции проверяются на PostgreSQL 19 командой `task check-migrations`: накат, повторный накат SQL, проверки ограничений ([test/sql/schema_check.sql](test/sql/schema_check.sql)), откат, повторный откат и накат после отката. То же выполняет CI.
 - API при старте сверяет версию схемы с последней встроенной миграцией и не запускается при несовпадении или пометке dirty (NFR-M-2).
 
-Команды бинарника: `migrate up`, `migrate down N`, `migrate goto V`, `migrate version`, `migrate force V`. В Docker:
+Команды бинарника: `migrate up`, `migrate down N`, `migrate goto V`, `migrate version`, `migrate force V`. Локально — `task migrate -- version`, на сервере (в `deploy/`):
 
 ```bash
 docker compose run --rm --entrypoint /usr/local/bin/migrate migrate version
@@ -153,7 +180,7 @@ docker compose run --rm --entrypoint /usr/local/bin/migrate migrate version
 
 ### Настройки сервера PostgreSQL
 
-Настройки — в [deploy/postgres/postgresql.conf](deploy/postgres/postgresql.conf): `shared_buffers = 256MB`, `work_mem = 16MB`, `random_page_cost = 1.2` (SSD), пояс сеансов UTC, время в логах — Asia/Almaty (переменная `TZ` контейнера на PostgreSQL не влияет). docker-compose подключает файл вместо созданного initdb (`postgres -c config_file=...`) и выделяет контейнеру `shm_size: 256mb`; так же запускается база в `task check-migrations`. После правки файла — `docker compose restart postgres`. На своём сервере значения переносятся в его `postgresql.conf`, `shared_buffers` — около 25 % памяти, отданной базе.
+Настройки — в [deploy/postgres/postgresql.conf](deploy/postgres/postgresql.conf): `shared_buffers = 256MB`, `work_mem = 16MB`, `random_page_cost = 1.2` (SSD), пояс сеансов UTC, время в логах — Asia/Almaty (переменная `TZ` контейнера на PostgreSQL не влияет). Оба compose-файла подключают его вместо созданного initdb (`postgres -c config_file=...`) и выделяет контейнеру `shm_size: 256mb`; так же запускается база в `task check-migrations`. После правки файла — `docker compose restart postgres`. На своём сервере значения переносятся в его `postgresql.conf`, `shared_buffers` — около 25 % памяти, отданной базе.
 
 ## Соглашения
 

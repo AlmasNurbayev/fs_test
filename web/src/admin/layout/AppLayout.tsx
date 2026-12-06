@@ -1,0 +1,49 @@
+import type { ReactNode } from 'react'
+import { Link, useLocation } from 'wouter'
+
+import { can, type Me } from '@shared/api'
+import { useLogout } from '@shared/session'
+
+import { useI18n } from '../i18n'
+import { Button } from '../ui/Button'
+
+export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
+  const { t } = useI18n()
+  const [location] = useLocation()
+  const logout = useLogout()
+
+  const items = [
+    { href: '/', label: t('nav.home') },
+    can(me, 'users.manage') && { href: '/users', label: t('nav.users') },
+    { href: '/profile', label: t('nav.profile') },
+    can(me, 'api.spec') && { href: '/api-docs', label: t('nav.apiDocs') },
+  ].filter((i) => !!i)
+  const isCurrent = (href: string) => location === href || (href !== '/' && location.startsWith(href + '/'))
+
+  return (
+    <div className="fs-layout">
+      <aside className="fs-sider">
+        <div className="fs-brand">
+          <div className="fs-brand__title">{t('app.title')}</div>
+          <div className="fs-brand__subtitle">{t('app.subtitle')}</div>
+        </div>
+        <nav className="ui-nav" aria-label={t('nav.label')}>
+          {items.map((i) => (
+            <Link key={i.href} href={i.href} aria-current={isCurrent(i.href) ? 'page' : undefined}>
+              {i.label}
+            </Link>
+          ))}
+        </nav>
+      </aside>
+      <div className="fs-main">
+        <header className="fs-header">
+          <span>{me.full_name}</span>
+          <Button onPress={() => logout.mutate()} loading={logout.isPending}>
+            {t('nav.logout')}
+          </Button>
+        </header>
+        <main className="fs-content">{children}</main>
+      </div>
+    </div>
+  )
+}

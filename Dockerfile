@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # Образ бэкенда: бинарники api и migrate. В docker-compose migrate запускается тем же образом.
 
-FROM golang:1.27.4-trixie AS build
+# alpine: сборка без CGO, gcc и пакеты Debian не нужны; образ сборки 75 МБ против 317 МБ у trixie (сжатые).
+FROM golang:1.27.4-alpine3.23 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download

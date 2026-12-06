@@ -4,13 +4,13 @@
 # Выполняется один раз при развёртывании: в docker-compose — из /docker-entrypoint-initdb.d,
 # на своём сервере — вручную под суперпользователем. Повторный запуск безопасен.
 #
-# Переменные: POSTGRES_USER, POSTGRES_DB, TS_APP_PASSWORD.
+# Переменные: POSTGRES_USER, POSTGRES_DB, POSTGRES_APP_PASSWORD.
 set -eu
 
-: "${TS_APP_PASSWORD:?не задан TS_APP_PASSWORD}"
+: "${POSTGRES_APP_PASSWORD:?не задан POSTGRES_APP_PASSWORD}"
 
 psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname "${POSTGRES_DB:-postgres}" \
-    -v app_pw="$TS_APP_PASSWORD" <<'EOSQL'
+    -v app_pw="$POSTGRES_APP_PASSWORD" <<'EOSQL'
 SELECT format('CREATE ROLE ts_app LOGIN PASSWORD %L', :'app_pw')
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ts_app') \gexec
 

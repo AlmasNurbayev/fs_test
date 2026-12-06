@@ -5,23 +5,23 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-// Бюджеты в КБ gzip. Интерфейс тестируемого должен оставаться лёгким (решение 46, 48).
-const budgets = { admin: 330, examinee: 120 }
+// Страницы сборки и бюджеты в КБ gzip. Интерфейс тестируемого должен оставаться лёгким
+// (решение 46, 48).
+const pages = [
+  { name: 'admin', html: 'admin/index.html', budget: 200 },
+  { name: 'examinee', html: 'index.html', budget: 120 },
+]
 
 let failed = false
-for (const [app, budget] of Object.entries(budgets)) {
-  const dist = join('packages', app, 'dist')
-  const html = readFileSync(join(dist, 'index.html'), 'utf8')
-  const files = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => m[1])
+for (const { name, html, budget } of pages) {
+  const text = readFileSync(join('dist', html), 'utf8')
+  const files = [...text.matchAll(/(?:src|href)="\/([^"]+\.(?:js|css))"/g)].map((m) => m[1] ?? '')
   let total = 0
-  for (const f of files) {
-    const rel = f.replace(/^\/(admin\/)?/, '')
-    total += gzipSync(readFileSync(join(dist, rel))).length
-  }
+  for (const f of files) total += gzipSync(readFileSync(join('dist', f))).length
   const kb = total / 1024
   const ok = kb <= budget
   failed ||= !ok
-  console.log(`${ok ? 'OK  ' : 'FAIL'} ${app}: ${kb.toFixed(1)} КБ gzip при бюджете ${budget} КБ (${files.length} файлов)`)
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}: ${kb.toFixed(1)} КБ gzip при бюджете ${budget} КБ (${files.length} файлов)`)
 }
 if (failed) {
   console.error('Сборка превысила бюджет: найдите, что выросло (npx vite build --sourcemap), или обоснуйте новый бюджет.')

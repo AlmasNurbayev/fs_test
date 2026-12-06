@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -87,12 +88,50 @@ func describe(err error) error {
 		return fmt.Errorf("%s", e.Message)
 	}
 	if e, ok := apierr.As(err); ok {
-		if e.Details != nil {
-			return fmt.Errorf("%s: %v", e.Message, e.Details)
+		if fields := describeFields(e.Details); fields != "" {
+			return fmt.Errorf("%s: %s", e.Message, fields)
 		}
 		return fmt.Errorf("%s", e.Message)
 	}
 	return err
+}
+
+// fieldProblems — коды ошибок полей (details.fields) по-русски для командной строки.
+var fieldProblems = map[string]string{
+	"required":  "не задано",
+	"invalid":   "неверный формат",
+	"too_short": "слишком короткое",
+	"too_long":  "слишком длинное",
+}
+
+// describeFields — «password: слишком короткое (минимум 10 символов)» вместо map[...].
+func describeFields(details any) string {
+	d, ok := details.(map[string]any)
+	if !ok {
+		return ""
+	}
+	fields, ok := d["fields"].(map[string]string)
+	if !ok || len(fields) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(fields))
+	for name := range fields {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, name := range names {
+		code := fields[name]
+		text, known := fieldProblems[code]
+		if !known {
+			text = code
+		}
+		if minLen, ok := d["min_length"].(int); ok && code == "too_short" {
+			text += fmt.Sprintf(" (минимум %d символов)", minLen)
+		}
+		parts = append(parts, name+": "+text)
+	}
+	return strings.Join(parts, "; ")
 }
 
 // bootstrapAdmin создаёт первого администратора из INITIAL_ADMIN_*, если в базе нет ни одного

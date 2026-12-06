@@ -4,6 +4,7 @@
 
 # Данные PostgreSQL из docker-compose
 /_volume_pg/
+/deploy/_volume_pg/
 
 # Сборка
 /bin/
@@ -17,3 +18,4 @@ node_modules/
 .idea/
 .vscode/
 *.swp
+.task/

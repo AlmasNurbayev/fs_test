@@ -1,5 +1,5 @@
 {
-  // Одна проверка типов на все пакеты: npm run typecheck (TypeScript 7).
+  // Одна проверка типов на весь фронтенд: npm run typecheck (TypeScript 7).
   "compilerOptions": {
     "target": "es2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -18,7 +18,8 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "paths": { "@shared/*": ["./src/shared/*"] }
   },
-  "include": ["packages/*/src", "packages/*/vite.config.ts", "vitest.config.ts", "vitest.setup.ts", "vite.shared.ts", "scripts"]
+  "include": ["src", "vite.config.ts", "vitest.setup.ts", "scripts"]
 }

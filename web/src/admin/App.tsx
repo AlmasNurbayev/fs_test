@@ -1,0 +1,54 @@
+import { lazy, Suspense } from 'react'
+import { Route, Switch } from 'wouter'
+
+import { can, isStaff } from '@shared/api'
+import { errorText } from '@shared/i18n/errors'
+import { useMe } from '@shared/session'
+
+import { useI18n } from './i18n'
+import { AppLayout } from './layout/AppLayout'
+import { ChangePasswordPage } from './pages/ChangePasswordPage'
+import { HomePage } from './pages/HomePage'
+import { LoginPage } from './pages/LoginPage'
+import { NoAccessPage } from './pages/NoAccessPage'
+import { NotFoundPage } from './pages/NotFoundPage'
+import { Loading } from './ui/Button'
+import { Result } from './ui/Card'
+
+// Разделы грузятся лениво (7.3): у каждого свой чанк.
+const UsersPage = lazy(() => import('./pages/users/UsersPage'))
+const UserPage = lazy(() => import('./pages/users/UserPage'))
+const ProfilePage = lazy(() => import('./pages/ProfilePage'))
+const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage'))
+
+export function App() {
+  const { t, tryT } = useI18n()
+  const me = useMe()
+
+  if (me.isPending) return <Loading label={t('common.loading')} />
+  if (me.isError) return <Result title={errorText(me.error, tryT)} />
+  if (!me.data) return <LoginPage />
+  // До смены пароля, заданного не самим пользователем, доступна только смена (FR-AU-8).
+  if (me.data.must_change_password) return <ChangePasswordPage />
+  if (!isStaff(me.data)) return <NoAccessPage />
+
+  const user = me.data
+  return (
+    <AppLayout me={user}>
+      <Suspense fallback={<Loading label={t('common.loading')} />}>
+        <Switch>
+          <Route path="/">
+            <HomePage me={user} />
+          </Route>
+          {can(user, 'users.manage') && <Route path="/users" component={UsersPage} />}
+          {can(user, 'users.manage') && (
+            <Route path="/users/:id">{(p) => (/^\d+$/.test(p.id) ? <UserPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
+          )}
+          <Route path="/profile" component={ProfilePage} />
+          {can(user, 'api.spec') && <Route path="/api-docs" component={ApiDocsPage} />}
+          <Route component={NotFoundPage} />
+        </Switch>
+      </Suspense>
+    </AppLayout>
+  )
+}

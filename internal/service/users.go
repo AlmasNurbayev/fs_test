@@ -165,12 +165,19 @@ func (s *Users) create(ctx context.Context, in NewUserInput, mustChange bool) (r
 	}
 	in.normalize(errs)
 	if in.Password != nil {
-		if auth.ValidatePassword(*in.Password, policy.PasswordMinLength) != nil {
+		switch err := auth.ValidatePassword(*in.Password, policy.PasswordMinLength); {
+		case errors.Is(err, auth.ErrPasswordTooLong):
+			errs["password"] = "too_long"
+		case err != nil:
 			errs["password"] = "too_short"
 		}
 	}
 	if len(errs) > 0 {
-		return repo.User{}, "", apierr.FieldErrors(errs)
+		details := map[string]any{"fields": errs}
+		if errs["password"] == "too_short" {
+			details["min_length"] = policy.PasswordMinLength
+		}
+		return repo.User{}, "", apierr.ErrValidation.WithDetails(details)
 	}
 
 	generated := ""

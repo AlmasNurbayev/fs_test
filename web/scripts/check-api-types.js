@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const committed = 'packages/shared/src/api/schema.d.ts'
+const committed = 'src/shared/api/schema.d.ts'
 const dir = mkdtempSync(join(tmpdir(), 'fs-api-types-'))
 try {
   const fresh = join(dir, 'schema.d.ts')

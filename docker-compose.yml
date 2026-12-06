@@ -1,10 +1,12 @@
-# Локальная разработка и простой продакшен (разд. 7.4 требований).
+# Локальная разработка: в Docker — только PostgreSQL. API и миграции запускаются на хосте
+# через go run, фронтенд — через Vite (всё вместе — task dev, см. Taskfile.yml).
 #   cp .env.example .env    # и заменить пароли
-#   docker compose up -d --build
-# pdf (Gotenberg) и mailpit понадобятся на этапах 6 и v1.1: docker compose --profile full up -d
+#   task dev
 #
-# TZ во всех сервисах — часовой пояс времени в логах. На PostgreSQL он не влияет: пояса
-# сервера заданы в deploy/postgres/postgresql.conf. Метки времени в базе и API — в UTC.
+# Рабочий запуск на сервере — deploy/docker-compose.yml (готовые образы из Docker Hub).
+#
+# TZ — часовой пояс времени в логах. На PostgreSQL он не влияет: пояса сервера заданы
+# в deploy/postgres/postgresql.conf. Метки времени в базе и API — в UTC.
 
 name: fs_test
 
@@ -18,8 +20,9 @@ services:
       TZ: Asia/Almaty
       POSTGRES_DB: fs_test
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
-      TS_APP_PASSWORD: ${TS_APP_PASSWORD:?задайте TS_APP_PASSWORD в .env}
+      # POSTGRES_PASSWORD — имя переменной образа postgres; в .env — POSTGRES_ROOT_PASSWORD.
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:?задайте POSTGRES_ROOT_PASSWORD в .env}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?задайте POSTGRES_APP_PASSWORD в .env}
     volumes:
       # Данные — в папке _volume_pg рядом с compose-файлом (в .gitignore и .dockerignore).
       - ./_volume_pg:/var/lib/postgresql
@@ -33,94 +36,3 @@ services:
       timeout: 3s
       retries: 30
     restart: unless-stopped
-
-  # Одноразовый запуск миграций перед api (NFR-M-2).
-  migrate:
-    # Образ бэкенда общий с api: в нём оба бинарника, migrate и api.
-    build:
-      context: .
-      args:
-        VERSION: ${VERSION:-dev}
-    image: almasnurbayev/fs_test_backend:${VERSION:-dev}
-    entrypoint: ["/usr/local/bin/migrate", "up"]
-    environment:
-      TZ: Asia/Almaty
-      # Миграции — под суперпользователем, владельцем базы и схемы (решение 59 в требованиях).
-      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/fs_test?sslmode=disable
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
-
-  api:
-    # Тот же образ, что у migrate.
-    build:
-      context: .
-      args:
-        VERSION: ${VERSION:-dev}
-    image: almasnurbayev/fs_test_backend:${VERSION:-dev}
-    environment:
-      TZ: Asia/Almaty
-      DATABASE_URL: postgres://ts_app:${TS_APP_PASSWORD}@postgres:5432/fs_test?sslmode=disable
-      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      # X-Forwarded-For принимается только от nginx сервиса web — из сети compose.
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.80.0/24}
-      # Первый администратор — только если в базе нет активного (FR-AU-8).
-      INITIAL_ADMIN_LOGIN: ${INITIAL_ADMIN_LOGIN:-}
-      INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-}
-      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    # Порт наружу не публикуется: API доступен через web (/api, /healthz).
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/api", "healthcheck"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
-
-  # Фронтенд: nginx отдаёт админку (/admin/) и интерфейс тестируемого (/) и проксирует /api.
-  # Это адрес системы — PUBLIC_URL. Конфигурация и CSP — deploy/web/nginx.conf.
-  web:
-    build:
-      context: .
-      dockerfile: deploy/web/Dockerfile
-    image: almasnurbayev/fs_test_web:${VERSION:-dev}
-    environment:
-      TZ: Asia/Almaty
-    depends_on:
-      api:
-        condition: service_healthy
-    ports:
-      - "127.0.0.1:${WEB_PORT:-8080}:8080"
-    restart: unless-stopped
-
-  # HTML → PDF (FR-RE-*). Доступен только из внутренней сети. Вариант -chromium — без LibreOffice:
-  # он нужен для конвертации офисных файлов, а мы печатаем только HTML; образ меньше примерно на 0,5 ГБ.
-  pdf:
-    image: gotenberg/gotenberg:9-chromium
-    profiles: [full]
-    environment:
-      TZ: Asia/Almaty
-    restart: unless-stopped
-
-  # Перехват почты в разработке (FR-AS-3): веб-интерфейс на http://localhost:8025
-  mailpit:
-    image: axllent/mailpit:latest
-    profiles: [full]
-    environment:
-      TZ: Asia/Almaty
-    ports:
-      - "127.0.0.1:8025:8025"
-
-# Своя подсеть, чтобы API мог доверять X-Forwarded-For только от прокси внутри неё
-# (TRUSTED_PROXIES). Если подсеть занята, задайте другую здесь и в TRUSTED_PROXIES.
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: 172.30.80.0/24

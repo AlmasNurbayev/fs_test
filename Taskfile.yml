@@ -1,11 +1,22 @@
 # Команды разработки. Список: task (или task --list).
 # Документация Task: https://taskfile.dev
+#
+# Локально в Docker — только PostgreSQL (docker-compose.yml). Миграции и API запускаются на
+# хосте через go run, фронтенд — через Vite (task dev — всё сразу). Рабочий запуск —
+# deploy/docker-compose.yml.
 version: "3"
+
+# task dev запускает несколько процессов сразу: строки вывода помечаются именем задачи.
+output: prefixed
 
 vars:
   # Файл с переменными окружения. Другой файл: task dev ENV_FILE=.env.test
   ENV_FILE: '{{.ENV_FILE | default ".env"}}'
   COMPOSE: docker compose --env-file {{.ENV_FILE}}
+  # Адреса базы под хост: 127.0.0.1 и проброшенный порт. Миграции — под суперпользователем
+  # (решение 59), API — под ролью ts_app. Пароли и порт берутся из .env (dotenv задачи).
+  MIGRATE_DB: postgres://postgres:${POSTGRES_ROOT_PASSWORD}@127.0.0.1:${POSTGRES_PORT:-5432}/fs_test?sslmode=disable
+  APP_DB: postgres://ts_app:${POSTGRES_APP_PASSWORD}@127.0.0.1:${POSTGRES_PORT:-5432}/fs_test?sslmode=disable
 
 tasks:
   default:
@@ -41,43 +52,98 @@ tasks:
         msg: "нет {{.ENV_FILE}}: выполните cp .env.example .env и замените пароли"
 
   db-up:
-    desc: поднять postgres в Docker и применить миграции
+    desc: поднять PostgreSQL в Docker и применить миграции
     deps: [env-file]
+    dotenv: ["{{.ENV_FILE}}"]
     cmds:
       - "{{.COMPOSE}} up -d --wait postgres"
-      - "{{.COMPOSE}} run --rm --build migrate"
+      - DATABASE_URL="{{.MIGRATE_DB}}" go run ./cmd/migrate up
+
+  migrate:
+    desc: "команда бинарника миграций: task migrate -- version (up, down N, goto V, force V)"
+    deps: [env-file]
+    dotenv: ["{{.ENV_FILE}}"]
+    cmds:
+      - DATABASE_URL="{{.MIGRATE_DB}}" go run ./cmd/migrate {{.CLI_ARGS}}
 
   dev:
-    desc: postgres и миграции в Docker, api на хосте через go run с переменными из .env
+    desc: "всё для разработки: PostgreSQL в Docker, миграции и API на хосте, Vite — тестируемый http://localhost:5173/, админка http://localhost:5173/admin/"
+    deps: [dev-api, web-dev]
+
+  dev-api:
+    desc: только бэкенд — PostgreSQL в Docker, миграции и API на хосте (go run) с переменными из .env
     deps: [db-up]
     dotenv: ["{{.ENV_FILE}}"]
     cmds:
-      # Адрес базы — под хост: 127.0.0.1 и проброшенный порт вместо имени сервиса postgres.
-      - >-
-        DATABASE_URL="postgres://ts_app:${TS_APP_PASSWORD}@127.0.0.1:${POSTGRES_PORT:-5432}/fs_test?sslmode=disable"
-        HTTP_ADDR="127.0.0.1:${API_PORT:-8080}"
-        go run ./cmd/api
+      - DATABASE_URL="{{.APP_DB}}" HTTP_ADDR="127.0.0.1:${API_PORT:-8080}" go run ./cmd/api
 
-  up:
-    desc: поднять postgres, migrate и api в Docker
+  create-admin:
+    desc: "создать администратора: task create-admin -- -login admin2 -name \"Иванов Иван\""
     deps: [env-file]
+    dotenv: ["{{.ENV_FILE}}"]
     cmds:
-      - "{{.COMPOSE}} up -d --build --wait"
+      - DATABASE_URL="{{.APP_DB}}" go run ./cmd/api create-admin {{.CLI_ARGS}}
 
   down:
-    desc: остановить контейнеры (данные в папке _volume_pg сохраняются)
+    desc: остановить PostgreSQL (данные в папке _volume_pg сохраняются)
     deps: [env-file]
     cmds:
       - "{{.COMPOSE}} down"
 
-  create-admin:
-    desc: "создать администратора в Docker: task create-admin -- -login admin -name \"Иванов Иван\""
-    deps: [env-file]
-    cmds:
-      - "{{.COMPOSE}} run --rm --no-deps api create-admin {{.CLI_ARGS}}"
+  # --- Фронтенд (web/, Node — версия из .nvmrc). Vite проксирует /api на API_PORT ---
 
-  logs:
-    desc: логи api
-    deps: [env-file]
+  web-install:
+    desc: установить зависимости фронтенда (npm ci)
+    dir: web
+    run: once
+    deps: [node-version]
+    sources: [package-lock.json]
+    status:
+      - test -d node_modules
     cmds:
-      - "{{.COMPOSE}} logs -f api"
+      - npm ci
+
+  node-version:
+    internal: true
+    run: once
+    preconditions:
+      - sh: "node -e 'process.exit(Number(process.versions.node.split(\".\")[0]) >= 26 ? 0 : 1)'"
+        msg: "нужен Node 26 (.nvmrc): nvm use или nvm alias default 26"
+
+  web-dev:
+    desc: "только фронтенд — Vite в dev-режиме на :5173 (API должен быть запущен: task dev-api)"
+    deps: [env-file, web-install]
+    dotenv: ["{{.ENV_FILE}}"]
+    cmds:
+      - API_URL="http://127.0.0.1:${API_PORT:-8080}" npm --prefix web run dev
+
+  web-lint:
+    desc: "фронтенд: Oxlint и проверка типов (TypeScript 7)"
+    dir: web
+    deps: [web-install]
+    cmds:
+      - npm run lint
+      - npm run typecheck
+
+  web-test:
+    desc: unit- и компонентные тесты фронтенда (Vitest)
+    dir: web
+    deps: [web-install]
+    cmds:
+      - npm test
+
+  web-build:
+    desc: "сборка фронтенда, контроль размера и актуальности TS-типов API"
+    dir: web
+    deps: [web-install]
+    cmds:
+      - npm run check:api
+      - npm run build
+      - npm run check:size
+
+  web-gen-api:
+    desc: TS-типы из api/openapi.yaml после правки спецификации
+    dir: web
+    deps: [web-install]
+    cmds:
+      - npm run gen:api

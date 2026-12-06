@@ -1,0 +1,197 @@
+/* Каркас страниц админки: раскладка, меню, страницы входа. Значения — только из токенов --fs-*. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--fs-font-family);
+  font-size: var(--fs-font-size);
+  line-height: var(--fs-line-height);
+  background: var(--fs-color-bg);
+  color: var(--fs-color-text);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fs-layout {
+  display: flex;
+  min-height: 100%;
+}
+
+.fs-sider {
+  flex: 0 0 232px;
+  background: var(--fs-color-surface);
+  border-right: 1px solid var(--fs-color-border);
+}
+
+.fs-brand {
+  padding: var(--fs-space-md);
+  border-bottom: 1px solid var(--fs-color-border);
+}
+
+.fs-brand__title {
+  font-weight: 600;
+  font-size: var(--fs-font-size-lg);
+}
+
+.fs-brand__subtitle {
+  color: var(--fs-color-text-secondary);
+}
+
+.ui-nav {
+  display: flex;
+  flex-direction: column;
+  padding: var(--fs-space-sm);
+}
+
+.ui-nav a {
+  padding: var(--fs-space-sm) var(--fs-space-md);
+  border-radius: var(--fs-radius);
+  color: var(--fs-color-text);
+  text-decoration: none;
+}
+
+.ui-nav a:hover {
+  background: var(--fs-color-bg);
+}
+
+.ui-nav a[aria-current='page'] {
+  background: color-mix(in srgb, var(--fs-color-primary) 12%, transparent);
+  color: var(--fs-color-primary);
+  font-weight: 500;
+}
+
+.fs-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fs-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--fs-space-md);
+  min-height: 56px;
+  padding: 0 var(--fs-space-lg);
+  background: var(--fs-color-surface);
+  border-bottom: 1px solid var(--fs-color-border);
+}
+
+.fs-content {
+  padding: var(--fs-space-lg);
+}
+
+/* Узкий экран: меню — строкой над содержимым. */
+@media (max-width: 800px) {
+  .fs-layout {
+    flex-direction: column;
+  }
+
+  .fs-sider {
+    flex: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--fs-color-border);
+  }
+
+  .ui-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .fs-content {
+    padding: var(--fs-space-md);
+  }
+}
+
+.fs-staff-auth {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: var(--fs-space-md);
+  box-sizing: border-box;
+  /* Тёмный фон — признак служебного входа; вход тестируемого — светлый. */
+  background: var(--fs-color-text);
+}
+
+.fs-staff-auth__panel {
+  width: 100%;
+  max-width: 400px;
+}
+
+.fs-staff-auth__brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fs-space-sm);
+  margin-bottom: var(--fs-space-md);
+  color: var(--fs-color-surface);
+  font-weight: 600;
+}
+
+.fs-staff-auth__badge {
+  padding: 2px var(--fs-space-sm);
+  border: 1px solid currentColor;
+  border-radius: var(--fs-radius-sm);
+  font-size: calc(var(--fs-font-size) - 1px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.fs-staff-auth__footer {
+  margin-top: var(--fs-space-md);
+  text-align: center;
+  color: color-mix(in srgb, var(--fs-color-surface) 75%, transparent);
+}
+
+.fs-staff-auth__footer a {
+  color: var(--fs-color-surface);
+}
+
+.fs-auth__title {
+  margin: 0 0 var(--fs-space-xs);
+  font-size: var(--fs-font-size-xl);
+}
+
+.fs-narrow-form {
+  max-width: 560px;
+}
+
+.fs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--fs-space-md);
+  margin-bottom: var(--fs-space-md);
+}
+
+.fs-filters .ui-search {
+  flex: 0 1 320px;
+}
+
+.fs-one-time-password {
+  display: flex;
+  align-items: center;
+  gap: var(--fs-space-md);
+}
+
+.fs-one-time-password code {
+  font-size: var(--fs-font-size-lg);
+}
+
+.fs-swagger {
+  min-height: 200px;
+}

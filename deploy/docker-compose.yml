@@ -1,0 +1,96 @@
+# Рабочий запуск на сервере (разд. 7.4 требований): готовые образы из Docker Hub, которые
+# публикует CI при пуше в main. Ничего не собирается на месте.
+#   cd deploy
+#   cp .env.example .env    # и заменить пароли, PUBLIC_URL
+#   docker compose up -d
+# Обновление: docker compose pull && docker compose up -d
+#
+# Снаружи доступен только web (nginx) на 127.0.0.1:WEB_PORT — перед ним ставится reverse proxy
+# с TLS (Caddy, nginx хоста), который и отдаёт PUBLIC_URL. API и PostgreSQL наружу не публикуются.
+#
+# TZ — часовой пояс времени в логах. На PostgreSQL он не влияет: пояса сервера заданы
+# в postgres/postgresql.conf. Метки времени в базе и API — в UTC.
+
+# Имя проекта отличается от локального (docker-compose.yml в корне), чтобы на одной машине
+# они не делили контейнеры.
+name: fs_test_deploy
+
+services:
+  postgres:
+    image: postgres:19
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    shm_size: 256mb
+    environment:
+      TZ: Asia/Almaty
+      POSTGRES_DB: fs_test
+      POSTGRES_USER: postgres
+      # POSTGRES_PASSWORD — имя переменной образа postgres; в .env — POSTGRES_ROOT_PASSWORD.
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:?задайте POSTGRES_ROOT_PASSWORD в .env}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?задайте POSTGRES_APP_PASSWORD в .env}
+    volumes:
+      # Данные — в папке _volume_pg рядом с этим файлом (в .gitignore).
+      - ./_volume_pg:/var/lib/postgresql
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "fs_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Миграции перед стартом API (NFR-M-2): тот же образ бэкенда, бинарник migrate.
+  migrate:
+    image: almasnurbayev/fs_test_backend:latest
+    entrypoint: ["/usr/local/bin/migrate", "up"]
+    environment:
+      TZ: Asia/Almaty
+      # Миграции — под суперпользователем, владельцем базы и схемы (решение 59 в требованиях).
+      DATABASE_URL: postgres://postgres:${POSTGRES_ROOT_PASSWORD}@postgres:5432/fs_test?sslmode=disable
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: almasnurbayev/fs_test_backend:latest
+    environment:
+      TZ: Asia/Almaty
+      DATABASE_URL: postgres://ts_app:${POSTGRES_APP_PASSWORD}@postgres:5432/fs_test?sslmode=disable
+      PUBLIC_URL: ${PUBLIC_URL:?задайте PUBLIC_URL в .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # API доступен только из сети compose (порт не публикуется), обращается к нему nginx
+      # сервиса web — поэтому X-Forwarded-For принимается от частных сетей Docker.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
+      # Первый администратор — только если в базе нет активного (FR-AU-8).
+      INITIAL_ADMIN_LOGIN: ${INITIAL_ADMIN_LOGIN:-}
+      INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+    # API стартует, когда база готова и схема обновлена: при несовпадении версии схемы
+    # он не запускается (NFR-M-2).
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/api", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # nginx: админка (/admin/), интерфейс тестируемого (/), прокси /api и /healthz на API, CSP.
+  # Конфигурация — deploy/web/nginx.conf (встроена в образ).
+  web:
+    image: almasnurbayev/fs_test_web:latest
+    environment:
+      TZ: Asia/Almaty
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    restart: unless-stopped
