@@ -13,6 +13,7 @@
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Требования с ID и приоритетами, формат импорта, API, принятые решения |
 | [docs/DB_SCHEMA.md](docs/DB_SCHEMA.md) | Описание схемы БД: ключевые решения, ограничения и ошибки API, отбор вопросов, роли PostgreSQL |
 | [migrations/000001_init.up.sql](migrations/000001_init.up.sql) | Начальная миграция (PostgreSQL 19) |
+| [docs/PLAN.md](docs/PLAN.md) | План работ: этапы MVP с составом, результатами и критериями приёмки |
 
 При расхождении эскиза модели в требованиях (разд. 8) и миграции верна миграция.
 
@@ -44,7 +45,7 @@
 - **Бэкенд:** Go 1.27, `net/http` + `chi`, PostgreSQL 19 через `pgx` v5 (SQL пишется вручную, без генераторов), `excelize`, `log/slog` (JSON), PDF через HTML-шаблоны → Gotenberg. Слои: `handler → service → repository`. Доменная логика (отбор вопросов, подсчёт баллов, импорт, переходы состояний попытки) не зависит от HTTP и БД и покрыта unit-тестами (≥ 80 %).
 - **Миграции:** собственный бинарник на библиотеке [golang-migrate/migrate](https://github.com/golang-migrate/migrate), SQL-файлы встроены через `embed`.
 - **Хранение файлов:** картинки — в PostgreSQL (`images` + `image_blobs`, за интерфейсом `BlobStore`); временные файлы (исходники импорта, выгрузки) — на локальном диске. MinIO/S3 не используется.
-- **Фронтенд:** React 19.3, Vite + TypeScript, Ant Design или MUI, TanStack Query, React Router, React Hook Form + Zod; API-клиент генерируется из OpenAPI 3.
+- **Фронтенд:** React 19.3, Vite + TypeScript, Ant Design 6 в админке (тема под свою дизайн-систему), свои лёгкие компоненты в интерфейсе тестируемого, TanStack Query, wouter, React Hook Form + Zod; API-клиент генерируется из OpenAPI 3.
 - **Инфраструктура:** Docker, `docker-compose` (api, migrate, web, postgres, pdf, mailpit); CI — `golangci-lint`, ESLint, тесты, сборка образов.
 
 Команды сборки, запуска и тестов появятся вместе с кодом.
@@ -87,6 +88,7 @@ for f in up up down down; do docker exec -i ts-pg psql -U postgres -v ON_ERROR_S
 
 ## Соглашения
 
+- Сессии серверные: токен в `httpOnly` cookie, в базе — его хеш; любую сессию можно отозвать сразу (FR-AU-2, FR-AU-7).
 - Все временные метки — `timestamptz`, в UTC.
 - Изменяющие запросы прохождения идемпотентны: повтор после сетевой ошибки не ломает и не откатывает данные.
 - API — с префиксом `/api/v1`; ошибки в виде `{ "code", "message", "details" }`.

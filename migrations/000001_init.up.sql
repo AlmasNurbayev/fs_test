@@ -386,17 +386,25 @@ CREATE TABLE IF NOT EXISTS access_links (
 );
 CREATE INDEX IF NOT EXISTS access_links_assignment_idx ON access_links (assignment_id);
 
--- Сессии входа: refresh-токены (FR-AU-2) и сессии по одноразовой ссылке.
+-- Серверные сессии (FR-AU-2): вход по паролю и по одноразовой ссылке.
+-- В cookie — случайный токен, здесь — только его sha256. Отзыв выборочный (FR-AU-7).
 CREATE TABLE IF NOT EXISTS auth_sessions (
     id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id         bigint NOT NULL REFERENCES users,
     token_hash      bytea NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
     access_link_id  bigint REFERENCES access_links,   -- заполнено, если вход по ссылке
     created_at      timestamptz NOT NULL DEFAULT now(),
-    expires_at      timestamptz NOT NULL,
+    last_seen_at    timestamptz NOT NULL DEFAULT now(), -- обновляется не чаще раза в минуту
+    expires_at      timestamptz NOT NULL,             -- абсолютный срок жизни
     revoked_at      timestamptz,
+    revoked_by      bigint REFERENCES users,          -- NULL — отозвана системой
+    revoke_reason   text,
     ip              inet,
-    user_agent      text
+    user_agent      text,
+    CONSTRAINT auth_sessions_revoke_ck CHECK (
+        (revoked_at IS NULL AND revoked_by IS NULL AND revoke_reason IS NULL)
+        OR (revoked_at IS NOT NULL AND revoke_reason IS NOT NULL AND revoke_reason IN
+            ('logout', 'user', 'admin', 'manager', 'password_change', 'user_blocked')))
 );
 CREATE INDEX IF NOT EXISTS auth_sessions_user_idx ON auth_sessions (user_id);
 
@@ -435,7 +443,8 @@ CREATE TABLE IF NOT EXISTS attempts (
     ),
     CONSTRAINT attempts_annul_ck CHECK (
         (annulled_at IS NULL AND annulled_by IS NULL AND annul_reason IS NULL)
-        OR (annulled_at IS NOT NULL AND annulled_by IS NOT NULL AND btrim(annul_reason) <> ''
+        OR (annulled_at IS NOT NULL AND annulled_by IS NOT NULL
+            AND annul_reason IS NOT NULL AND btrim(annul_reason) <> ''
             AND status = 'finished')
     )
 );
@@ -483,7 +492,7 @@ CREATE TABLE IF NOT EXISTS attempt_events (
     created_at           timestamptz NOT NULL DEFAULT now(),
     ip                   inet,
     user_agent           text,
-    session_id           text,
+    session_id           bigint,                -- auth_sessions.id; без внешнего ключа, как и всё в журнале
     PRIMARY KEY (id, created_at)
 ) PARTITION BY RANGE (created_at);
 
@@ -570,6 +579,8 @@ CREATE TABLE IF NOT EXISTS settings (
 INSERT INTO settings (key, value) VALUES
     ('default_time_zone',          '"Asia/Almaty"'),     -- FR-AS-2, UTC+5
     ('deadline_grace_seconds',     '2'),                 -- FR-AC-3
+    ('session_idle_minutes',       '480'),               -- FR-AU-2: без активности
+    ('session_max_hours',          '168'),               -- FR-AU-2: абсолютный срок
     ('event_log_retention_years',  '3'),                 -- FR-AC-12
     ('import_file_retention_days', '90'),                -- FR-IMP-7
     ('export_retention_hours',     '24'),                -- FR-RE-4
