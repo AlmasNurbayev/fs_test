@@ -64,10 +64,14 @@ cp .env.example .env
 task up
 ```
 
-API будет на `http://localhost:8080`, проверка — `http://localhost:8080/healthz`. Первый администратор создаётся командой (пароль сгенерируется и выведется один раз):
+API будет на `http://localhost:8080`, проверка — `http://localhost:8080/healthz`.
+
+**Первый администратор** создаётся при старте API из `INITIAL_ADMIN_LOGIN`, `INITIAL_ADMIN_NAME` и `INITIAL_ADMIN_PASSWORD` в `.env` — только если в базе нет ни одного активного администратора (FR-AU-8). При первом входе пароль нужно сменить; до этого доступны только профиль, смена пароля и выход. Когда администратор есть, переменные ни на что не влияют, существующие пользователи не меняются — после первого входа переменные можно убрать.
+
+Если доступ потерян, запасного администратора создаёт команда (пароль сгенерируется и выведется один раз, при входе его тоже нужно сменить):
 
 ```bash
-task create-admin -- -login admin -name "Иванов Иван"
+task create-admin -- -login admin2 -name "Иванов Иван"
 ```
 
 Свой пароль вместо сгенерированного — через stdin, чтобы он не остался в истории оболочки: `-password-stdin`. Команда работает и при `task dev`: ей нужна только база в Docker.
@@ -94,6 +98,7 @@ task create-admin -- -login admin -name "Иванов Иван"
 | `COOKIE_SECURE` | api | нет, `true` | Cookie только по HTTPS; `false` — только для локальной разработки |
 | `TRUSTED_PROXIES` | api | нет | Сети reverse proxy, которым доверяем `X-Forwarded-For` |
 | `LOG_LEVEL` | api, migrate | нет, `info` | `debug`, `info`, `warn`, `error` |
+| `INITIAL_ADMIN_LOGIN`, `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_PASSWORD` | api | нет; пароль — секрет | Первый администратор: создаётся, только если активного администратора нет; пароль сменить при первом входе (FR-AU-8). Есть вариант `INITIAL_ADMIN_PASSWORD_FILE` |
 | `TZ` | все контейнеры | задана в compose: `Asia/Almaty` | Часовой пояс времени в логах. Метки времени в базе и API — в UTC; на PostgreSQL не влияет, его пояса — в `postgresql.conf` |
 | `POSTGRES_PASSWORD`, `TS_OWNER_PASSWORD`, `TS_APP_PASSWORD` | postgres | да, секреты | Пароли суперпользователя и ролей при первом запуске базы |
 

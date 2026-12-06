@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -121,18 +122,38 @@ func (s *Users) Create(ctx context.Context, p *auth.Principal, in NewUserInput) 
 	if err := requireAdmin(p); err != nil {
 		return repo.User{}, "", err
 	}
-	return s.create(ctx, in)
+	// Пароль задал или увидел администратор — сотрудник меняет его при первом входе (FR-AU-8).
+	return s.create(ctx, in, true)
 }
 
 // CreateAdmin заводит администратора без проверки прав — для команды api create-admin.
-func (s *Users) CreateAdmin(ctx context.Context, login, fullName string, password *string) (repo.User, string, error) {
+// mustChange — потребовать смену пароля при первом входе (FR-AU-8).
+func (s *Users) CreateAdmin(ctx context.Context, login, fullName string, password *string, mustChange bool) (repo.User, string, error) {
 	return s.create(ctx, NewUserInput{
 		UserFields: UserFields{FullName: fullName, Roles: []auth.Role{auth.RoleAdmin}},
 		Login:      login, Password: password,
-	})
+	}, mustChange)
 }
 
-func (s *Users) create(ctx context.Context, in NewUserInput) (repo.User, string, error) {
+// ErrAdminExists — первый администратор не создан: активный администратор уже есть.
+var ErrAdminExists = errors.New("активный администратор уже есть")
+
+// BootstrapAdmin создаёт первого администратора из переменных окружения, только если
+// в базе нет ни одного активного администратора; пароль нужно сменить при первом входе
+// (FR-AU-8). Существующих пользователей не трогает.
+func (s *Users) BootstrapAdmin(ctx context.Context, login, fullName, password string) (repo.User, error) {
+	ok, err := repo.HasActiveAdmin(ctx, s.auth.pool)
+	if err != nil {
+		return repo.User{}, err
+	}
+	if ok {
+		return repo.User{}, ErrAdminExists
+	}
+	u, _, err := s.CreateAdmin(ctx, login, fullName, &password, true)
+	return u, err
+}
+
+func (s *Users) create(ctx context.Context, in NewUserInput, mustChange bool) (repo.User, string, error) {
 	policy, err := s.auth.settings.Policy(ctx)
 	if err != nil {
 		return repo.User{}, "", err
@@ -171,6 +192,7 @@ func (s *Users) create(ctx context.Context, in NewUserInput) (repo.User, string,
 	err = db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
 		id, err := repo.CreateUser(ctx, tx, repo.NewUser{
 			Login: in.Login, FullName: in.FullName, Email: in.Email, PasswordHash: hash,
+			MustChangePassword: mustChange,
 		})
 		if err != nil {
 			return err
@@ -272,7 +294,8 @@ func (s *Users) ResetPassword(ctx context.Context, p *auth.Principal, id int64, 
 	}
 	now := s.auth.now()
 	err = db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
-		if err := repo.SetPasswordHash(ctx, tx, id, hash, now); err != nil {
+		// Чужой пароль задал администратор — его нужно сменить при входе (FR-AU-8).
+		if err := repo.SetPasswordHash(ctx, tx, id, hash, id != p.UserID, now); err != nil {
 			return notFound(err)
 		}
 		except := int64(0)

@@ -7,7 +7,10 @@ info:
     Go-код пишется без кодогенерации; интеграционные тесты сверяют каждый запрос
     и ответ с этой схемой (kin-openapi). Фронтенд получает из неё только TS-типы.
 
-    Аутентификация — серверная сессия в cookie (FR-AU-2). Изменяющие запросы
+    Аутентификация — серверная сессия в cookie (FR-AU-2). Если пароль задал не сам
+    пользователь (первый администратор, создание или сброс администратором), до его смены
+    доступны только `GET /me`, `PUT /me/password` и `POST /auth/logout`; остальное отвечает
+    `403 password_change_required` (FR-AU-8). Изменяющие запросы
     (POST, PUT, PATCH, DELETE) должны нести заголовок `X-Requested-With`
     и, если браузер передаёт `Origin`, — адрес системы (защита от CSRF, NFR-S-5).
 
@@ -99,6 +102,8 @@ paths:
                 $ref: '#/components/schemas/SessionList'
         '401':
           $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
 
   /auth/sessions/{sessionId}:
     parameters:
@@ -161,7 +166,9 @@ paths:
       tags: [me]
       operationId: changeMyPassword
       summary: Смена своего пароля
-      description: Отзывает все остальные сессии пользователя (FR-AU-7); текущая остаётся.
+      description: |
+        Отзывает все остальные сессии пользователя (FR-AU-7); текущая остаётся.
+        Снимает требование сменить пароль (FR-AU-8).
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       requestBody:
@@ -249,7 +256,8 @@ paths:
       description: |
         Роли — `admin`, `author`, `manager`. Тестируемые заводятся через клиентов
         (этап 1), представители клиента — в v1.1. Если пароль не передан, он
-        генерируется и возвращается один раз в `generated_password`.
+        генерируется и возвращается один раз в `generated_password`. При первом
+        входе сотрудник обязан сменить пароль (FR-AU-8).
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       requestBody:
@@ -343,7 +351,8 @@ paths:
       summary: Задать пароль пользователю (администратор)
       description: |
         Если пароль не передан, он генерируется и возвращается один раз.
-        Все сессии пользователя отзываются (FR-AU-7).
+        Все сессии пользователя отзываются (FR-AU-7). Пароль другого пользователя
+        нужно сменить при следующем входе (FR-AU-8).
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       requestBody:
@@ -598,7 +607,7 @@ components:
 
     Me:
       type: object
-      required: [id, login, full_name, email, roles, permissions, client_scope, preferred_lang]
+      required: [id, login, full_name, email, roles, permissions, client_scope, preferred_lang, must_change_password]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -622,6 +631,9 @@ components:
           $ref: '#/components/schemas/ClientScope'
         preferred_lang:
           $ref: '#/components/schemas/Lang'
+        must_change_password:
+          type: boolean
+          description: Пароль задал не сам пользователь — до смены доступны только профиль, смена пароля и выход (FR-AU-8)
       additionalProperties: false
 
     ChangePasswordRequest:
@@ -696,7 +708,7 @@ components:
 
     User:
       type: object
-      required: [id, login, full_name, email, roles, client_ids, is_active, last_login_at, created_at, updated_at]
+      required: [id, login, full_name, email, roles, client_ids, is_active, must_change_password, last_login_at, created_at, updated_at]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -718,6 +730,9 @@ components:
             $ref: '#/components/schemas/Id'
         is_active:
           type: boolean
+        must_change_password:
+          type: boolean
+          description: Ещё не сменил пароль, заданный администратором (FR-AU-8)
         last_login_at:
           type: string
           format: date-time

@@ -26,7 +26,19 @@ type API struct {
 	CookieSecure   bool           // COOKIE_SECURE, по умолчанию true; false — только для локальной разработки по http
 	TrustedProxies []netip.Prefix // TRUSTED_PROXIES: сети прокси, которым доверяем X-Forwarded-For
 	LogLevel       slog.Level     // LOG_LEVEL: debug | info | warn | error, по умолчанию info
+	InitialAdmin   InitialAdmin   // INITIAL_ADMIN_*: первый администратор (FR-AU-8)
 }
+
+// InitialAdmin — первый администратор. API создаёт его при старте, только если в базе нет
+// ни одного активного администратора; пароль нужно сменить при первом входе (FR-AU-8).
+type InitialAdmin struct {
+	Login    string // INITIAL_ADMIN_LOGIN
+	FullName string // INITIAL_ADMIN_NAME, по умолчанию «Администратор»
+	Password string // INITIAL_ADMIN_PASSWORD или INITIAL_ADMIN_PASSWORD_FILE (секрет)
+}
+
+// Enabled — заданы ли переменные первого администратора.
+func (a InitialAdmin) Enabled() bool { return a.Login != "" }
 
 // Migrate — настройки бинарника migrate.
 type Migrate struct {
@@ -48,6 +60,17 @@ func LoadAPI(getenv Getenv) (API, error) {
 		LogLevel:     r.level("LOG_LEVEL"),
 	}
 	cfg.TrustedProxies = r.prefixes("TRUSTED_PROXIES")
+	cfg.InitialAdmin = InitialAdmin{
+		Login:    r.str("INITIAL_ADMIN_LOGIN", ""),
+		FullName: r.str("INITIAL_ADMIN_NAME", "Администратор"),
+		Password: r.optionalSecret("INITIAL_ADMIN_PASSWORD"),
+	}
+	switch {
+	case cfg.InitialAdmin.Login != "" && cfg.InitialAdmin.Password == "":
+		r.fail("INITIAL_ADMIN_PASSWORD", "задан INITIAL_ADMIN_LOGIN, но нет пароля")
+	case cfg.InitialAdmin.Login == "" && cfg.InitialAdmin.Password != "":
+		r.fail("INITIAL_ADMIN_LOGIN", "задан пароль первого администратора, но нет логина")
+	}
 	return cfg, errors.Join(r.errs...)
 }
 
@@ -79,6 +102,24 @@ func (r *reader) str(name, def string) string {
 
 // secret читает обязательное значение из NAME или из файла NAME_FILE.
 func (r *reader) secret(name string) string {
+	v := r.optionalSecret(name)
+	if v == "" && !r.failedOn(name) { // ошибку чтения файла уже записал optionalSecret
+		r.fail(name, "обязательная переменная не задана")
+	}
+	return v
+}
+
+func (r *reader) failedOn(name string) bool {
+	for _, e := range r.errs {
+		if strings.HasPrefix(e.Error(), name+":") {
+			return true
+		}
+	}
+	return false
+}
+
+// optionalSecret читает необязательное значение из NAME или из файла NAME_FILE.
+func (r *reader) optionalSecret(name string) string {
 	v, file := r.getenv(name), r.getenv(name+"_FILE")
 	switch {
 	case v != "" && file != "":
@@ -92,11 +133,7 @@ func (r *reader) secret(name string) string {
 		}
 		v = string(b)
 	}
-	v = strings.TrimSpace(v)
-	if v == "" {
-		r.fail(name, "обязательная переменная не задана")
-	}
-	return v
+	return strings.TrimSpace(v)
 }
 
 func (r *reader) url(name string) *url.URL {

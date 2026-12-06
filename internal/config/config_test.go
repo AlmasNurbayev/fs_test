@@ -83,3 +83,40 @@ func TestTrustedProxies(t *testing.T) {
 		}
 	}
 }
+
+func TestInitialAdmin(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "PUBLIC_URL": "https://t.example.kz"}
+	load := func(extra map[string]string) (API, error) {
+		env := map[string]string{}
+		for k, v := range base {
+			env[k] = v
+		}
+		for k, v := range extra {
+			env[k] = v
+		}
+		return LoadAPI(func(k string) string { return env[k] })
+	}
+
+	cfg, err := load(nil)
+	if err != nil || cfg.InitialAdmin.Enabled() {
+		t.Fatalf("без переменных: %v %+v", err, cfg.InitialAdmin)
+	}
+	cfg, err = load(map[string]string{"INITIAL_ADMIN_LOGIN": "admin", "INITIAL_ADMIN_PASSWORD": "start-password"})
+	if err != nil || !cfg.InitialAdmin.Enabled() || cfg.InitialAdmin.FullName != "Администратор" || cfg.InitialAdmin.Password != "start-password" {
+		t.Fatalf("логин и пароль: %v %+v", err, cfg.InitialAdmin)
+	}
+	file := filepath.Join(t.TempDir(), "pw")
+	if err := os.WriteFile(file, []byte("from-file-pw\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = load(map[string]string{"INITIAL_ADMIN_LOGIN": "admin", "INITIAL_ADMIN_PASSWORD_FILE": file, "INITIAL_ADMIN_NAME": "Иванов Иван"})
+	if err != nil || cfg.InitialAdmin.Password != "from-file-pw" || cfg.InitialAdmin.FullName != "Иванов Иван" {
+		t.Fatalf("пароль из файла: %v %+v", err, cfg.InitialAdmin)
+	}
+	if _, err := load(map[string]string{"INITIAL_ADMIN_LOGIN": "admin"}); err == nil {
+		t.Fatal("логин без пароля должен быть ошибкой")
+	}
+	if _, err := load(map[string]string{"INITIAL_ADMIN_PASSWORD": "x"}); err == nil {
+		t.Fatal("пароль без логина должен быть ошибкой")
+	}
+}

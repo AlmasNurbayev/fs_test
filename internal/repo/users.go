@@ -26,15 +26,17 @@ type User struct {
 	Email         *string
 	PreferredLang string
 	IsActive      bool
-	LastLoginAt   *time.Time
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	Roles         []auth.Role
-	ClientIDs     []int64
+	// MustChangePassword — пароль задал не сам пользователь (FR-AU-8).
+	MustChangePassword bool
+	LastLoginAt        *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	Roles              []auth.Role
+	ClientIDs          []int64
 }
 
 const userColumns = `u.id, u.login, u.full_name, u.email, u.preferred_lang, u.is_active,
-       u.last_login_at, u.created_at, u.updated_at,
+       u.must_change_password, u.last_login_at, u.created_at, u.updated_at,
        coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id = u.id), '{}'),
        coalesce((SELECT array_agg(c.client_id ORDER BY c.client_id) FROM user_clients c WHERE c.user_id = u.id), '{}')`
 
@@ -44,7 +46,7 @@ func scanUser(row pgx.Row) (User, error) {
 		roles []string
 	)
 	err := row.Scan(&u.ID, &u.Login, &u.FullName, &u.Email, &u.PreferredLang, &u.IsActive,
-		&u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &roles, &u.ClientIDs)
+		&u.MustChangePassword, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &roles, &u.ClientIDs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -152,18 +154,20 @@ func escapeLike(s string) string {
 
 // NewUser — данные для создания пользователя.
 type NewUser struct {
-	Login        string
-	FullName     string
-	Email        *string
-	PasswordHash string
+	Login              string
+	FullName           string
+	Email              *string
+	PasswordHash       string
+	MustChangePassword bool
 }
 
 // CreateUser добавляет пользователя и возвращает его ID.
 func CreateUser(ctx context.Context, q db.DBTX, u NewUser) (int64, error) {
 	var id int64
 	err := q.QueryRow(ctx,
-		`INSERT INTO users (login, full_name, email, password_hash) VALUES ($1, $2, $3, $4) RETURNING id`,
-		u.Login, u.FullName, u.Email, u.PasswordHash).Scan(&id)
+		`INSERT INTO users (login, full_name, email, password_hash, must_change_password)
+		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		u.Login, u.FullName, u.Email, u.PasswordHash, u.MustChangePassword).Scan(&id)
 	return id, err
 }
 
@@ -216,9 +220,12 @@ func GetPasswordHash(ctx context.Context, q db.DBTX, id int64) (*string, error) 
 	return h, err
 }
 
-// SetPasswordHash задаёт новый хеш пароля.
-func SetPasswordHash(ctx context.Context, q db.DBTX, id int64, hash string, now time.Time) error {
-	tag, err := q.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1`, id, hash, now)
+// SetPasswordHash задаёт новый хеш пароля. mustChange — пароль задал не сам пользователь,
+// при следующем входе его нужно сменить (FR-AU-8).
+func SetPasswordHash(ctx context.Context, q db.DBTX, id int64, hash string, mustChange bool, now time.Time) error {
+	tag, err := q.Exec(ctx,
+		`UPDATE users SET password_hash = $2, must_change_password = $3, updated_at = $4 WHERE id = $1`,
+		id, hash, mustChange, now)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
@@ -249,6 +256,15 @@ func LockActiveAdmins(ctx context.Context, tx pgx.Tx) ([]int64, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// HasActiveAdmin — есть ли хотя бы один активный администратор.
+func HasActiveAdmin(ctx context.Context, q db.DBTX) (bool, error) {
+	var ok bool
+	err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM users u JOIN user_roles r ON r.user_id = u.id
+		               WHERE u.is_active AND r.role = 'admin')`).Scan(&ok)
+	return ok, err
 }
 
 // ExamineeClientID — клиент тестируемого по его учётной записи; ErrNotFound — не тестируемый.

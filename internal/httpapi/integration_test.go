@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -81,11 +82,11 @@ func unique() string {
 	return hex.EncodeToString(b)
 }
 
-// admin создаёт администратора напрямую через сервис (как команда create-admin).
+// admin создаёт администратора напрямую через сервис, сразу без обязательной смены пароля.
 func (e *env) admin() (login, password string) {
 	login = "adm" + unique()
 	password = "admin-password-1"
-	if _, _, err := e.users.CreateAdmin(context.Background(), login, "Администратор "+login, &password); err != nil {
+	if _, _, err := e.users.CreateAdmin(context.Background(), login, "Администратор "+login, &password, false); err != nil {
 		e.t.Fatal(err)
 	}
 	return login, password
@@ -181,6 +182,13 @@ func (c *client) do(method, path string, body any, hdr ...string) resp {
 func (c *client) login(login, password string) resp {
 	c.e.t.Helper()
 	return c.do(http.MethodPost, "/auth/login", map[string]string{"login": login, "password": password})
+}
+
+// changePassword — обязательная смена пароля после входа (FR-AU-8).
+func (c *client) changePassword(current, next string) {
+	c.e.t.Helper()
+	expect(c.e.t, c.do(http.MethodPut, "/me/password", map[string]string{"current_password": current, "new_password": next}),
+		http.StatusNoContent, "")
 }
 
 func expect(t *testing.T, r resp, status int, code string) {
@@ -342,9 +350,15 @@ func TestUsersAdmin(t *testing.T) {
 		"login": "mgr" + unique(), "full_name": "Менеджер", "roles": []string{"manager"}, "client_ids": []int{999999},
 	}), http.StatusUnprocessableEntity, "unknown_client")
 
-	// Методист входит, но к пользователям доступа нет.
+	// Методист входит: сначала обязан сменить пароль (FR-AU-8), затем к пользователям доступа нет.
 	author := e.client()
-	expect(t, author.login(authorLogin, gen), http.StatusOK, "")
+	r = author.login(authorLogin, gen)
+	expect(t, r, http.StatusOK, "")
+	if r.body["must_change_password"] != true {
+		t.Fatalf("после создания администратором нужна смена пароля: %v", r.body)
+	}
+	expect(t, author.do(http.MethodGet, "/users", nil), http.StatusForbidden, "password_change_required")
+	author.changePassword(gen, "author-own-pass")
 	expect(t, author.do(http.MethodGet, "/users", nil), http.StatusForbidden, "forbidden")
 	expect(t, author.do(http.MethodGet, "/openapi.yaml", nil), http.StatusForbidden, "forbidden")
 	expect(t, author.do(http.MethodGet, "/users/"+itoa(adminID)+"/sessions", nil), http.StatusForbidden, "forbidden")
@@ -374,7 +388,7 @@ func TestUsersAdmin(t *testing.T) {
 		t.Fatalf("update: %v", upd.body)
 	}
 	expect(t, author.do(http.MethodGet, "/me", nil), http.StatusUnauthorized, "")
-	expect(t, e.client().login(authorLogin, gen), http.StatusUnauthorized, "invalid_credentials")
+	expect(t, e.client().login(authorLogin, "author-own-pass"), http.StatusUnauthorized, "invalid_credentials")
 
 	// Разблокировка и сброс пароля.
 	expect(t, adm.do(http.MethodPut, "/users/"+itoa(authorID), map[string]any{
@@ -422,8 +436,75 @@ func TestManagerSessionsScope(t *testing.T) {
 
 	mgr := e.client()
 	expect(t, mgr.login(mgrLogin, "manager-pass-1"), http.StatusOK, "")
+	mgr.changePassword("manager-pass-1", "manager-own-pass")
 	expect(t, mgr.do(http.MethodGet, "/users/"+itoa(adminID)+"/sessions", nil), http.StatusNotFound, "not_found")
 	expect(t, mgr.do(http.MethodDelete, "/users/"+itoa(adminID)+"/sessions", nil), http.StatusNotFound, "not_found")
+}
+
+// Обязательная смена пароля (FR-AU-8): что доступно до неё и когда она снова требуется.
+func TestMustChangePassword(t *testing.T) {
+	e := newEnv(t)
+	login, password := e.admin()
+	adm := e.client()
+	expect(t, adm.login(login, password), http.StatusOK, "")
+
+	userLogin := "staff" + unique()
+	r := adm.do(http.MethodPost, "/users", map[string]any{
+		"login": userLogin, "full_name": "Сотрудник", "roles": []string{"manager"}, "password": "given-by-admin",
+	})
+	expect(t, r, http.StatusCreated, "")
+	user := r.body["user"].(map[string]any)
+	if user["must_change_password"] != true {
+		t.Fatalf("созданный администратором: %v", user)
+	}
+	id := int64(user["id"].(float64))
+
+	c := e.client()
+	expect(t, c.login(userLogin, "given-by-admin"), http.StatusOK, "")
+	me := c.do(http.MethodGet, "/me", nil)
+	expect(t, me, http.StatusOK, "")
+	if me.body["must_change_password"] != true {
+		t.Fatalf("/me: %v", me.body)
+	}
+	// До смены — только профиль, смена пароля и выход.
+	expect(t, c.do(http.MethodGet, "/auth/sessions", nil), http.StatusForbidden, "password_change_required")
+	expect(t, c.do(http.MethodPut, "/me/preferences", map[string]string{"lang": "kk"}), http.StatusForbidden, "password_change_required")
+	// Тот же пароль — тоже смена: требование снимается, проверяется только длина.
+	c.changePassword("given-by-admin", "my-own-password")
+	me = c.do(http.MethodGet, "/me", nil)
+	if me.body["must_change_password"] != false {
+		t.Fatalf("после смены: %v", me.body)
+	}
+	expect(t, c.do(http.MethodGet, "/auth/sessions", nil), http.StatusOK, "")
+
+	// Сброс администратором — снова обязательная смена; свой сброс — нет.
+	expect(t, adm.do(http.MethodPut, "/users/"+itoa(id)+"/password", map[string]any{"password": "reset-by-admin"}), http.StatusOK, "")
+	u := adm.do(http.MethodGet, "/users/"+itoa(id), nil)
+	if u.body["must_change_password"] != true {
+		t.Fatalf("после сброса: %v", u.body)
+	}
+	c2 := e.client()
+	expect(t, c2.login(userLogin, "reset-by-admin"), http.StatusOK, "")
+	expect(t, c2.do(http.MethodGet, "/auth/sessions", nil), http.StatusForbidden, "password_change_required")
+	expect(t, c2.do(http.MethodPost, "/auth/logout", nil), http.StatusNoContent, "")
+
+	adminID := int64(adm.do(http.MethodGet, "/me", nil).body["id"].(float64))
+	expect(t, adm.do(http.MethodPut, "/users/"+itoa(adminID)+"/password", map[string]any{"password": "admin-password-2"}), http.StatusOK, "")
+	if me := adm.do(http.MethodGet, "/me", nil); me.body["must_change_password"] != false {
+		t.Fatalf("свой пароль администратор менять не обязан: %v", me.body)
+	}
+}
+
+// Первый администратор из окружения не создаётся, если активный администратор уже есть.
+func TestBootstrapAdminSkipsWhenAdminExists(t *testing.T) {
+	e := newEnv(t)
+	e.admin()
+	login := "boot" + unique()
+	_, err := e.users.BootstrapAdmin(context.Background(), login, "Первый", "bootstrap-pass-1")
+	if !errors.Is(err, service.ErrAdminExists) {
+		t.Fatalf("ожидалась ErrAdminExists, получено %v", err)
+	}
+	expect(t, e.client().login(login, "bootstrap-pass-1"), http.StatusUnauthorized, "invalid_credentials")
 }
 
 func containsAny(list []any, v string) bool {

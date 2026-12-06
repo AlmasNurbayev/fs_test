@@ -11,7 +11,9 @@ type Principal struct {
 	FullName      string
 	Email         *string
 	PreferredLang string
-	Roles         []Role
+	// MustChangePassword — до смены пароля доступны только профиль, смена пароля и выход (FR-AU-8).
+	MustChangePassword bool
+	Roles              []Role
 	// ClientIDs — привязанные клиенты (user_clients): ограничение менеджера (FR-ROLE-2)
 	// или клиент представителя (FR-RA-4).
 	ClientIDs []int64

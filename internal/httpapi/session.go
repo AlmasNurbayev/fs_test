@@ -98,6 +98,18 @@ func RequireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// RequirePasswordChanged не пускает дальше, пока пользователь не сменил пароль, заданный
+// не им самим (FR-AU-8). Профиль, смена пароля и выход доступны и до смены.
+func RequirePasswordChanged(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p := PrincipalFrom(r.Context()); p != nil && p.MustChangePassword {
+			WriteError(w, r, apierr.ErrPasswordChangeRequired)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // RequirePerm пропускает только пользователей с правом из матрицы (FR-ROLE-1).
 // Область видимости по клиентам проверяет сервис.
 func RequirePerm(perm auth.Permission) func(http.Handler) http.Handler {

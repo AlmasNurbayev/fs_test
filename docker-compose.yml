@@ -66,6 +66,10 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Первый администратор — только если в базе нет активного (FR-AU-8).
+      INITIAL_ADMIN_LOGIN: ${INITIAL_ADMIN_LOGIN:-}
+      INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -80,7 +84,7 @@ services:
 
   # HTML → PDF (FR-RE-*). Доступен только из внутренней сети.
   pdf:
-    image: gotenberg/gotenberg:8
+    image: gotenberg/gotenberg:9
     profiles: [full]
     environment:
       TZ: Asia/Almaty

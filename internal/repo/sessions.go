@@ -61,14 +61,14 @@ func FindSession(ctx context.Context, q db.DBTX, tokenHash []byte) (SessionPrinc
 	)
 	err := q.QueryRow(ctx, `
 		SELECT s.id, s.last_seen_at, s.expires_at, s.revoked_at,
-		       u.id, u.login, u.full_name, u.email, u.preferred_lang, u.is_active,
+		       u.id, u.login, u.full_name, u.email, u.preferred_lang, u.is_active, u.must_change_password,
 		       coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id = u.id), '{}'),
 		       coalesce((SELECT array_agg(c.client_id ORDER BY c.client_id) FROM user_clients c WHERE c.user_id = u.id), '{}')
 		FROM auth_sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1`, tokenHash,
 	).Scan(&sp.Principal.SessionID, &sp.State.LastSeenAt, &sp.State.ExpiresAt, &revoked,
 		&sp.Principal.UserID, &sp.Principal.Login, &sp.Principal.FullName, &sp.Principal.Email,
-		&sp.Principal.PreferredLang, &sp.State.UserActive, &roles, &sp.Principal.ClientIDs)
+		&sp.Principal.PreferredLang, &sp.State.UserActive, &sp.Principal.MustChangePassword, &roles, &sp.Principal.ClientIDs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sp, ErrNotFound
 	}

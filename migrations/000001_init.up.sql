@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS users (
     -- язык интерфейса тестируемого и вопросов по умолчанию (FR-LANG-6, FR-LANG-8)
     preferred_lang      text NOT NULL DEFAULT 'ru' CHECK (preferred_lang IN ('ru', 'kk')),
     is_active           boolean NOT NULL DEFAULT true,
+    -- пароль задал не сам пользователь (первый администратор из окружения, создание или
+    -- сброс администратором): до смены пароля доступны только профиль, смена пароля и выход (FR-AU-8)
+    must_change_password boolean NOT NULL DEFAULT false,
     last_login_at       timestamptz,
     created_at          timestamptz NOT NULL DEFAULT now(),
     updated_at          timestamptz NOT NULL DEFAULT now()

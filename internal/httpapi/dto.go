@@ -23,6 +23,8 @@ type meDTO struct {
 	Permissions   []auth.Permission `json:"permissions"`
 	ClientScope   clientScopeDTO    `json:"client_scope"`
 	PreferredLang string            `json:"preferred_lang"`
+	// MustChangePassword — фронтенд сразу ведёт на смену пароля (FR-AU-8).
+	MustChangePassword bool `json:"must_change_password"`
 }
 
 func toMe(p *auth.Principal) meDTO {
@@ -37,8 +39,9 @@ func toMe(p *auth.Principal) meDTO {
 	return meDTO{
 		ID: p.UserID, Login: p.Login, FullName: p.FullName, Email: p.Email,
 		Roles: roles, Permissions: p.Permissions(),
-		ClientScope:   clientScopeDTO{All: all, ClientIDs: ids},
-		PreferredLang: p.PreferredLang,
+		ClientScope:        clientScopeDTO{All: all, ClientIDs: ids},
+		PreferredLang:      p.PreferredLang,
+		MustChangePassword: p.MustChangePassword,
 	}
 }
 
@@ -87,22 +90,24 @@ type revokedDTO struct {
 }
 
 type userDTO struct {
-	ID          int64       `json:"id"`
-	Login       string      `json:"login"`
-	FullName    string      `json:"full_name"`
-	Email       *string     `json:"email"`
-	Roles       []auth.Role `json:"roles"`
-	ClientIDs   []int64     `json:"client_ids"`
-	IsActive    bool        `json:"is_active"`
-	LastLoginAt *time.Time  `json:"last_login_at"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
+	ID        int64       `json:"id"`
+	Login     string      `json:"login"`
+	FullName  string      `json:"full_name"`
+	Email     *string     `json:"email"`
+	Roles     []auth.Role `json:"roles"`
+	ClientIDs []int64     `json:"client_ids"`
+	IsActive  bool        `json:"is_active"`
+	// MustChangePassword — пользователь ещё не сменил пароль, заданный администратором.
+	MustChangePassword bool       `json:"must_change_password"`
+	LastLoginAt        *time.Time `json:"last_login_at"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 func toUser(u repo.User) userDTO {
 	d := userDTO{
 		ID: u.ID, Login: u.Login, FullName: u.FullName, Email: u.Email,
-		Roles: u.Roles, ClientIDs: u.ClientIDs, IsActive: u.IsActive,
+		Roles: u.Roles, ClientIDs: u.ClientIDs, IsActive: u.IsActive, MustChangePassword: u.MustChangePassword,
 		CreatedAt: u.CreatedAt.UTC(), UpdatedAt: u.UpdatedAt.UTC(),
 	}
 	if d.Roles == nil {

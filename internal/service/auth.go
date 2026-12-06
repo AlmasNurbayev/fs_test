@@ -261,7 +261,7 @@ func (s *Auth) ChangePassword(ctx context.Context, p *auth.Principal, current, n
 	}
 	now := s.now()
 	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := repo.SetPasswordHash(ctx, tx, p.UserID, newHash, now); err != nil {
+		if err := repo.SetPasswordHash(ctx, tx, p.UserID, newHash, false, now); err != nil {
 			return err
 		}
 		_, err := repo.RevokeUserSessions(ctx, tx, p.UserID, p.SessionID,

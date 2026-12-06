@@ -76,9 +76,13 @@ func run() error {
 
 	settings := service.NewSettings(pool, time.Now)
 	authSvc := service.NewAuth(pool, settings, time.Now)
+	users := service.NewUsers(authSvc)
+	if err := bootstrapAdmin(ctx, log, users, cfg.InitialAdmin); err != nil {
+		return err
+	}
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Logger: log, DB: pool, Version: version,
-		Auth: authSvc, Users: service.NewUsers(authSvc),
+		Auth: authSvc, Users: users,
 		PublicURL: cfg.PublicURL, CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 	})
 

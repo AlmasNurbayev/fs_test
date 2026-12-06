@@ -73,13 +73,15 @@ func NewRouter(d Deps) http.Handler {
 
 		api.Group(func(a chi.Router) {
 			a.Use(RequireAuth)
+			// Доступно и до обязательной смены пароля (FR-AU-8).
 			a.Post("/auth/logout", ah.logout)
+			a.Get("/me", ah.me)
+			a.Put("/me/password", ah.changePassword)
+
+			a = a.With(RequirePasswordChanged)
 			a.Get("/auth/sessions", ah.sessions)
 			a.Delete("/auth/sessions/{sessionId}", ah.revokeSession)
 			a.Post("/auth/sessions/revoke-others", ah.revokeOthers)
-
-			a.Get("/me", ah.me)
-			a.Put("/me/password", ah.changePassword)
 			a.Put("/me/preferences", ah.preferences)
 
 			// Сессии пользователя: администратор — любого, менеджер — тестируемых своих
