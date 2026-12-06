@@ -1,0 +1,818 @@
+openapi: 3.0.3
+info:
+  title: fs_test — система тестирования знаний
+  version: 0.1.0
+  description: |
+    Спецификация пишется вручную и считается источником правды (NFR-M-1).
+    Go-код пишется без кодогенерации; интеграционные тесты сверяют каждый запрос
+    и ответ с этой схемой (kin-openapi). Фронтенд получает из неё только TS-типы.
+
+    Аутентификация — серверная сессия в cookie (FR-AU-2). Изменяющие запросы
+    (POST, PUT, PATCH, DELETE) должны нести заголовок `X-Requested-With`
+    и, если браузер передаёт `Origin`, — адрес системы (защита от CSRF, NFR-S-5).
+
+    Ошибки — в виде `{ code, message, details }`. Текст для пользователя фронтенд
+    берёт из своих i18n-ресурсов по `code`; `message` — запасной текст.
+servers:
+  - url: /api/v1
+tags:
+  - name: auth
+    description: Вход, выход и свои сессии (FR-AU-1, FR-AU-2, FR-AU-4, FR-AU-7)
+  - name: me
+    description: Профиль текущего пользователя
+  - name: users
+    description: Пользователи и роли (FR-AU-5, FR-ROLE-1, FR-ROLE-2), сессии пользователей (FR-AU-7)
+  - name: system
+    description: Служебное
+
+security:
+  - session: []
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Вход по логину или e-mail и паролю
+      description: |
+        При успехе ставит cookie сессии. Ошибка одинакова для неверного пароля,
+        несуществующего и заблокированного пользователя. После серии неудач с одной
+        пары «логин + IP» вход с неё временно закрыт (FR-AU-4) — ответ 429 с `Retry-After`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Вход выполнен
+          headers:
+            Set-Cookie:
+              description: Cookie сессии (`httpOnly`, `SameSite=Lax`, `Secure` в продакшене)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Выход — отзыв текущей сессии
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Сессия отозвана, cookie удалена
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /auth/sessions:
+    get:
+      tags: [auth]
+      operationId: listMySessions
+      summary: Свои активные сессии (FR-AU-7)
+      responses:
+        '200':
+          description: Активные сессии, сначала текущая, затем по последней активности
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /auth/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    delete:
+      tags: [auth]
+      operationId: revokeMySession
+      summary: Отозвать свою сессию, кроме текущей (FR-AU-7)
+      description: Текущая сессия завершается через `/auth/logout`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Сессия отозвана (повторный отзыв — тоже 204)
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /auth/sessions/revoke-others:
+    post:
+      tags: [auth]
+      operationId: revokeMyOtherSessions
+      summary: Отозвать все свои сессии, кроме текущей (FR-AU-7)
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Сколько сессий отозвано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokedCount'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: Текущий пользователь, его роли и область видимости
+      responses:
+        '200':
+          description: Текущий пользователь
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /me/password:
+    put:
+      tags: [me]
+      operationId: changeMyPassword
+      summary: Смена своего пароля
+      description: Отзывает все остальные сессии пользователя (FR-AU-7); текущая остаётся.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Пароль изменён
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /me/preferences:
+    put:
+      tags: [me]
+      operationId: updateMyPreferences
+      summary: Язык интерфейса тестируемого и вопросов (FR-LANG-6, FR-LANG-8)
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preferences'
+      responses:
+        '204':
+          description: Сохранено
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /users:
+    get:
+      tags: [users]
+      operationId: listUsers
+      summary: Список пользователей (администратор)
+      parameters:
+        - name: q
+          in: query
+          description: Поиск по логину, ФИО и e-mail (подстрока, без учёта регистра)
+          schema:
+            type: string
+            maxLength: 200
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка, по логину
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [users]
+      operationId: createUser
+      summary: Создать сотрудника организатора (администратор)
+      description: |
+        Роли — `admin`, `author`, `manager`. Тестируемые заводятся через клиентов
+        (этап 1), представители клиента — в v1.1. Если пароль не передан, он
+        генерируется и возвращается один раз в `generated_password`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserCreated'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [users]
+      operationId: getUser
+      summary: Пользователь (администратор)
+      responses:
+        '200':
+          description: Пользователь
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [users]
+      operationId: updateUser
+      summary: Изменить пользователя, его роли и клиентов (администратор)
+      description: |
+        Блокировка (`is_active: false`) отзывает все сессии пользователя (FR-AU-7).
+        Нельзя снять роль администратора или заблокировать последнего активного
+        администратора, а также себя.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: Пользователь изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /users/{userId}/password:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [users]
+      operationId: resetUserPassword
+      summary: Задать пароль пользователю (администратор)
+      description: |
+        Если пароль не передан, он генерируется и возвращается один раз.
+        Все сессии пользователя отзываются (FR-AU-7).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+      responses:
+        '200':
+          description: Пароль задан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /users/{userId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [users]
+      operationId: listUserSessions
+      summary: Активные сессии пользователя (FR-AU-7)
+      description: Администратор — любого пользователя, менеджер — тестируемых своих клиентов.
+      responses:
+        '200':
+          description: Активные сессии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [users]
+      operationId: revokeUserSessions
+      summary: Отозвать все сессии пользователя (FR-AU-7)
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Сколько сессий отозвано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokedCount'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /users/{userId}/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/SessionId'
+    delete:
+      tags: [users]
+      operationId: revokeUserSession
+      summary: Отозвать сессию пользователя (FR-AU-7)
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Сессия отозвана (повторный отзыв — тоже 204)
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /openapi.yaml:
+    get:
+      tags: [system]
+      operationId: getOpenAPISpec
+      summary: Эта спецификация (администратор; для Swagger UI)
+      responses:
+        '200':
+          description: Спецификация OpenAPI
+          content:
+            application/yaml:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-fs_session
+      description: |
+        Токен серверной сессии. В продакшене cookie называется `__Host-fs_session`,
+        при `COOKIE_SECURE=false` (локальная разработка по http) — `fs_session`.
+
+  parameters:
+    XRequestedWith:
+      name: X-Requested-With
+      in: header
+      required: true
+      description: Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5)
+      schema:
+        type: string
+        minLength: 1
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+  responses:
+    Error:
+      description: Ошибка
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Слишком много попыток; повторить через `Retry-After` секунд
+      headers:
+        Retry-After:
+          description: Через сколько секунд можно повторить
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    Id:
+      type: integer
+      format: int64
+      minimum: 1
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Машинный код ошибки — ключ i18n на фронтенде
+          example: invalid_credentials
+        message:
+          type: string
+          description: Запасной текст на русском
+        details:
+          description: 'Подробности, например ошибки полей: `{ "fields": { "login": "required" } }`'
+      additionalProperties: false
+
+    Role:
+      type: string
+      description: |
+        Роль (FR-ROLE-1): `admin` — администратор, `author` — методист,
+        `manager` — менеджер (он же тренер), `client_rep` — представитель клиента,
+        `examinee` — тестируемый.
+      enum: [admin, author, manager, client_rep, examinee]
+
+    StaffRole:
+      type: string
+      description: Роли, которые администратор назначает в разделе пользователей
+      enum: [admin, author, manager]
+
+    Lang:
+      type: string
+      description: Язык интерфейса тестируемого и вопросов (FR-LANG-6)
+      enum: [ru, kk]
+
+    Login:
+      type: string
+      minLength: 1
+      maxLength: 254
+      description: Логин или e-mail
+
+    Password:
+      type: string
+      minLength: 1
+      maxLength: 256
+      description: Минимальная длина задаётся настройкой `password_min_length` (по умолчанию 10, FR-AU-1)
+
+    LoginRequest:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          $ref: '#/components/schemas/Login'
+        password:
+          $ref: '#/components/schemas/Password'
+      additionalProperties: false
+
+    ClientScope:
+      type: object
+      description: |
+        Область видимости по клиентам (FR-ROLE-2): `all` — все клиенты,
+        иначе только перечисленные в `client_ids`.
+      required: [all, client_ids]
+      properties:
+        all:
+          type: boolean
+        client_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+      additionalProperties: false
+
+    Me:
+      type: object
+      required: [id, login, full_name, email, roles, permissions, client_scope, preferred_lang]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        login:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+          nullable: true
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        permissions:
+          type: array
+          description: Права по матрице в коде (FR-ROLE-1) — чтобы фронтенд скрывал недоступное; проверяет всё равно сервер
+          items:
+            type: string
+        client_scope:
+          $ref: '#/components/schemas/ClientScope'
+        preferred_lang:
+          $ref: '#/components/schemas/Lang'
+      additionalProperties: false
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          $ref: '#/components/schemas/Password'
+        new_password:
+          $ref: '#/components/schemas/Password'
+      additionalProperties: false
+
+    Preferences:
+      type: object
+      required: [lang]
+      properties:
+        lang:
+          $ref: '#/components/schemas/Lang'
+      additionalProperties: false
+
+    Session:
+      type: object
+      required: [id, method, ip, user_agent, created_at, last_seen_at, expires_at, current]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        method:
+          type: string
+          description: Способ входа — по паролю или по одноразовой ссылке
+          enum: [password, link]
+        ip:
+          type: string
+          nullable: true
+        user_agent:
+          type: string
+          nullable: true
+          description: Строка User-Agent; браузер и ОС из неё выделяет фронтенд
+        created_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+          description: Последняя активность (обновляется не чаще раза в минуту)
+        expires_at:
+          type: string
+          format: date-time
+          description: Абсолютный срок жизни
+        current:
+          type: boolean
+          description: Это сессия, через которую сделан запрос
+      additionalProperties: false
+
+    SessionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+      additionalProperties: false
+
+    RevokedCount:
+      type: object
+      required: [revoked]
+      properties:
+        revoked:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    User:
+      type: object
+      required: [id, login, full_name, email, roles, client_ids, is_active, last_login_at, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        login:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+          nullable: true
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        client_ids:
+          type: array
+          description: Клиенты менеджера (FR-ROLE-2); пусто — все клиенты
+          items:
+            $ref: '#/components/schemas/Id'
+        is_active:
+          type: boolean
+        last_login_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    UserList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    UserFields:
+      type: object
+      required: [full_name, roles]
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        email:
+          type: string
+          nullable: true
+          maxLength: 254
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/StaffRole'
+        client_ids:
+          type: array
+          description: Только для менеджера; пусто — все клиенты (FR-ROLE-2)
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
+
+    UserCreate:
+      allOf:
+        - $ref: '#/components/schemas/UserFields'
+        - type: object
+          required: [login]
+          properties:
+            login:
+              type: string
+              minLength: 3
+              maxLength: 64
+              pattern: '^[A-Za-z0-9._@-]+$'
+            password:
+              $ref: '#/components/schemas/Password'
+
+    UserUpdate:
+      allOf:
+        - $ref: '#/components/schemas/UserFields'
+        - type: object
+          required: [is_active]
+          properties:
+            is_active:
+              type: boolean
+
+    UserCreated:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        generated_password:
+          type: string
+          description: Сгенерированный пароль — показывается один раз
+      additionalProperties: false
+
+    PasswordReset:
+      type: object
+      properties:
+        password:
+          $ref: '#/components/schemas/Password'
+      additionalProperties: false
+
+    PasswordResetResult:
+      type: object
+      properties:
+        generated_password:
+          type: string
+          description: Сгенерированный пароль — показывается один раз
+      additionalProperties: false

@@ -3,8 +3,9 @@
 // Настройки — из переменных окружения (internal/config). Перед стартом сверяет
 // версию схемы БД и не запускается при несовпадении (NFR-M-2).
 //
-//	api               запустить сервер
-//	api healthcheck   проверить /healthz запущенного сервера (для healthcheck в Docker)
+//	api                запустить сервер
+//	api healthcheck    проверить /healthz запущенного сервера (для healthcheck в Docker)
+//	api create-admin   создать администратора (см. createAdmin)
 package main
 
 import (
@@ -17,11 +18,13 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // база часовых поясов внутри бинарника: TZ и пояса назначений (FR-AS-2) работают в любом образе
 
 	"github.com/AlmasNurbayev/fs_test/internal/config"
 	"github.com/AlmasNurbayev/fs_test/internal/db"
 	"github.com/AlmasNurbayev/fs_test/internal/httpapi"
 	"github.com/AlmasNurbayev/fs_test/internal/logging"
+	"github.com/AlmasNurbayev/fs_test/internal/service"
 	"github.com/AlmasNurbayev/fs_test/migrations"
 )
 
@@ -29,8 +32,17 @@ import (
 var version = "dev"
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		os.Exit(healthcheck())
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "healthcheck":
+			os.Exit(healthcheck())
+		case "create-admin":
+			if err := createAdmin(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, "create-admin:", err)
+				os.Exit(1)
+			}
+			return
+		}
 	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "api:", err)
@@ -62,9 +74,17 @@ func run() error {
 		return err
 	}
 
+	settings := service.NewSettings(pool, time.Now)
+	authSvc := service.NewAuth(pool, settings, time.Now)
+	handler := httpapi.NewRouter(httpapi.Deps{
+		Logger: log, DB: pool, Version: version,
+		Auth: authSvc, Users: service.NewUsers(authSvc),
+		PublicURL: cfg.PublicURL, CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
+	})
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(httpapi.Deps{Logger: log, DB: pool, Version: version}),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute, // загрузка ZIP до 200 МБ (FR-IMP-8)
 		WriteTimeout:      5 * time.Minute, // выгрузка отчётов

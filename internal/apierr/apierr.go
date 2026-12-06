@@ -16,7 +16,9 @@ type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Details any    `json:"details,omitempty"`
-	cause   error
+	// RetryAfter — через сколько секунд повторить (заголовок Retry-After у 429 и 503).
+	RetryAfter int `json:"-"`
+	cause      error
 }
 
 func (e *Error) Error() string {
@@ -38,6 +40,18 @@ func (e *Error) WithDetails(details any) *Error {
 	c := *e
 	c.Details = details
 	return &c
+}
+
+// WithRetryAfter возвращает копию ошибки с заголовком Retry-After.
+func (e *Error) WithRetryAfter(seconds int) *Error {
+	c := *e
+	c.RetryAfter = seconds
+	return &c
+}
+
+// FieldErrors — ошибка проверки полей: details = { "fields": { "поле": "код" } }.
+func FieldErrors(fields map[string]string) *Error {
+	return ErrValidation.WithDetails(map[string]any{"fields": fields})
 }
 
 // WithCause возвращает копию ошибки с исходной причиной (попадает в лог, но не клиенту).

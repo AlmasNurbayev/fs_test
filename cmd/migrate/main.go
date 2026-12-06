@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata" // база часовых поясов внутри бинарника: TZ и пояса назначений (FR-AS-2) работают в любом образе
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5" // драйвер pgx5://

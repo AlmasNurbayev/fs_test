@@ -4,11 +4,17 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/AlmasNurbayev/fs_test/api"
 	"github.com/AlmasNurbayev/fs_test/internal/apierr"
+	"github.com/AlmasNurbayev/fs_test/internal/auth"
+	"github.com/AlmasNurbayev/fs_test/internal/logging"
+	"github.com/AlmasNurbayev/fs_test/internal/service"
 )
 
 // Pinger — проверка доступности БД для /healthz.
@@ -21,12 +27,33 @@ type Deps struct {
 	Logger  *slog.Logger
 	DB      Pinger
 	Version string
+
+	Auth  *service.Auth
+	Users *service.Users
+
+	PublicURL      *url.URL       // для проверки Origin (CSRF)
+	CookieSecure   bool           // Secure-cookie и префикс __Host-
+	TrustedProxies []netip.Prefix // кому верить в X-Forwarded-For
+	Now            func() time.Time
 }
 
-// NewRouter собирает маршруты. Всё API — под префиксом /api/v1.
+// Лимит запросов входа с одного IP (NFR-S-6), сверх задержки по паре «логин + IP».
+const (
+	loginRateLimit  = 30
+	loginRateWindow = time.Minute
+)
+
+// NewRouter собирает маршруты. Всё API — под префиксом /api/v1, описано в api/openapi.yaml.
 func NewRouter(d Deps) http.Handler {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	cookie := newSessionCookie(d.CookieSecure)
+	ah := &authHandlers{svc: d.Auth, cookie: cookie, limiter: newRateLimiter(loginRateLimit, loginRateWindow, d.Now)}
+	uh := &userHandlers{users: d.Users, auth: d.Auth}
+
 	r := chi.NewRouter()
-	r.Use(RequestID(d.Logger), AccessLog, Recoverer)
+	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
 
 	r.Get("/healthz", healthz(d))
 
@@ -36,6 +63,41 @@ func NewRouter(d Deps) http.Handler {
 		})
 		api.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, apierr.ErrMethodNotAllowed)
+		})
+		api.Use(CSRF(d.PublicURL))
+		if d.Auth != nil {
+			api.Use(Session(d.Auth, cookie))
+		}
+
+		api.Post("/auth/login", ah.login)
+
+		api.Group(func(a chi.Router) {
+			a.Use(RequireAuth)
+			a.Post("/auth/logout", ah.logout)
+			a.Get("/auth/sessions", ah.sessions)
+			a.Delete("/auth/sessions/{sessionId}", ah.revokeSession)
+			a.Post("/auth/sessions/revoke-others", ah.revokeOthers)
+
+			a.Get("/me", ah.me)
+			a.Put("/me/password", ah.changePassword)
+			a.Put("/me/preferences", ah.preferences)
+
+			// Сессии пользователя: администратор — любого, менеджер — тестируемых своих
+			// клиентов; кто кому доступен, решает сервис.
+			a.Get("/users/{userId}/sessions", uh.sessions)
+			a.Delete("/users/{userId}/sessions", uh.revokeAll)
+			a.Delete("/users/{userId}/sessions/{sessionId}", uh.revokeSession)
+
+			a.Group(func(adm chi.Router) {
+				adm.Use(RequirePerm(auth.PermUsersManage))
+				adm.Get("/users", uh.list)
+				adm.Post("/users", uh.create)
+				adm.Get("/users/{userId}", uh.get)
+				adm.Put("/users/{userId}", uh.update)
+				adm.Put("/users/{userId}/password", uh.resetPassword)
+			})
+
+			a.With(RequirePerm(auth.PermAPISpec)).Get("/openapi.yaml", openapiSpec)
 		})
 	})
 
@@ -56,4 +118,32 @@ func healthz(d Deps) http.HandlerFunc {
 		}
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": d.Version})
 	}
+}
+
+// openapiSpec — спецификация для Swagger UI (NFR-M-1), только администратору.
+func openapiSpec(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	_, _ = w.Write(api.Spec)
+}
+
+type clientIPKey struct{}
+
+// RealIP определяет адрес клиента (ClientIP) и кладёт его в контекст и в лог.
+func RealIP(trusted []netip.Prefix) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip := ClientIP(r, trusted)
+			ctx := context.WithValue(r.Context(), clientIPKey{}, ip)
+			ctx = logging.WithLogger(ctx, logging.FromContext(ctx).With("ip", ip.String()))
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+func clientIPFrom(ctx context.Context) netip.Addr {
+	ip, ok := ctx.Value(clientIPKey{}).(netip.Addr)
+	if !ok {
+		return netip.IPv4Unspecified()
+	}
+	return ip
 }

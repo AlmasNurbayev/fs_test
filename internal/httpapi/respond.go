@@ -4,6 +4,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 
 	"github.com/AlmasNurbayev/fs_test/internal/apierr"
 	"github.com/AlmasNurbayev/fs_test/internal/logging"
@@ -28,6 +29,9 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		e = apierr.ErrInternal
 	} else if e.Status >= http.StatusInternalServerError {
 		logging.FromContext(r.Context()).Error("ошибка сервера", "err", err)
+	}
+	if e.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
 	}
 	WriteJSON(w, e.Status, e)
 }

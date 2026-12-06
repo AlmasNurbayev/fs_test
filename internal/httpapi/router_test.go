@@ -15,8 +15,10 @@ type fakeDB struct{ err error }
 
 func (f fakeDB) Ping(context.Context) error { return f.err }
 
+func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
 func newTestRouter(db Pinger) http.Handler {
-	return NewRouter(Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: db, Version: "test"})
+	return NewRouter(Deps{Logger: discardLogger(), DB: db, Version: "test"})
 }
 
 func do(h http.Handler, method, path string, header http.Header) *httptest.ResponseRecorder {

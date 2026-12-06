@@ -6,7 +6,7 @@
 
 ## Состояние
 
-Идёт этап 0 (каркас): готовы бэкенд-основа (`api`, `migrate`), docker-compose и CI. Фронтенда и входа в систему пока нет.
+Идёт этап 0 (каркас): готовы бэкенд-основа (`api`, `migrate`), docker-compose, CI и API входа, сессий и пользователей ([api/openapi.yaml](api/openapi.yaml)). Фронтенда пока нет.
 
 | Документ | Что в нём |
 |---|---|
@@ -64,7 +64,15 @@ cp .env.example .env
 task up
 ```
 
-API будет на `http://localhost:8080`, проверка — `http://localhost:8080/healthz`. Остальные команды: `task lint`, `task test`, `task check-migrations`, `task logs`, `task down`.
+API будет на `http://localhost:8080`, проверка — `http://localhost:8080/healthz`. Первый администратор создаётся командой (пароль сгенерируется и выведется один раз):
+
+```bash
+task create-admin -- -login admin -name "Иванов Иван"
+```
+
+Свой пароль вместо сгенерированного — через stdin, чтобы он не остался в истории оболочки: `-password-stdin`. Команда работает и при `task dev`: ей нужна только база в Docker.
+
+Остальные команды: `task lint`, `task test`, `task test-integration` (API на PostgreSQL 19 в Docker, каждый запрос и ответ сверяется с `api/openapi.yaml`), `task check-migrations`, `task logs`, `task down`.
 
 Для разработки бэкенда удобнее `task dev`: PostgreSQL и миграции — в Docker, а API — на хосте через `go run`, перезапуск за секунды. Одновременно с `task up` не запускать: оба API займут один порт.
 
@@ -86,6 +94,7 @@ API будет на `http://localhost:8080`, проверка — `http://localh
 | `COOKIE_SECURE` | api | нет, `true` | Cookie только по HTTPS; `false` — только для локальной разработки |
 | `TRUSTED_PROXIES` | api | нет | Сети reverse proxy, которым доверяем `X-Forwarded-For` |
 | `LOG_LEVEL` | api, migrate | нет, `info` | `debug`, `info`, `warn`, `error` |
+| `TZ` | все контейнеры | задана в compose: `Asia/Almaty` | Часовой пояс времени в логах. Метки времени в базе и API — в UTC; на PostgreSQL не влияет, его пояса — в `postgresql.conf` |
 | `POSTGRES_PASSWORD`, `TS_OWNER_PASSWORD`, `TS_APP_PASSWORD` | postgres | да, секреты | Пароли суперпользователя и ролей при первом запуске базы |
 
 По мере этапов добавятся адрес Gotenberg, каталог временных файлов и SMTP.

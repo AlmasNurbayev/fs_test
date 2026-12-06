@@ -17,12 +17,17 @@ tasks:
   lint:
     desc: golangci-lint
     cmds:
-      - golangci-lint run ./...
+      - golangci-lint run --build-tags integration ./...
 
   test:
     desc: unit-тесты Go
     cmds:
       - go test ./...
+
+  test-integration:
+    desc: "интеграционные тесты API на PostgreSQL 19 в Docker, со сверкой по api/openapi.yaml"
+    cmds:
+      - scripts/test-integration.sh {{.CLI_ARGS}}
 
   check-migrations:
     desc: "миграции на PostgreSQL 19 в Docker: up, повтор, проверки ограничений, down, up"
@@ -64,6 +69,12 @@ tasks:
     deps: [env-file]
     cmds:
       - "{{.COMPOSE}} down"
+
+  create-admin:
+    desc: "создать администратора в Docker: task create-admin -- -login admin -name \"Иванов Иван\""
+    deps: [env-file]
+    cmds:
+      - "{{.COMPOSE}} run --rm --no-deps api create-admin {{.CLI_ARGS}}"
 
   logs:
     desc: логи api

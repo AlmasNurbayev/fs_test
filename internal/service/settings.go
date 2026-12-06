@@ -1,0 +1,85 @@
+// Package service — бизнес-логика (слой service): транзакции, проверки прав и правил,
+// перевод в ошибки API. HTTP не знает, SQL — только через пакет repo.
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"time"
+
+	"github.com/AlmasNurbayev/fs_test/internal/auth"
+	"github.com/AlmasNurbayev/fs_test/internal/db"
+	"github.com/AlmasNurbayev/fs_test/internal/repo"
+)
+
+// settingsTTL — как долго настройки берутся из памяти. Изменение в админке начинает
+// действовать не позже чем через этот срок.
+const settingsTTL = 30 * time.Second
+
+// Settings — кеш таблицы settings.
+type Settings struct {
+	q   db.DBTX
+	now func() time.Time
+
+	mu       sync.Mutex
+	loadedAt time.Time
+	policy   auth.Policy
+}
+
+// NewSettings создаёт кеш настроек.
+func NewSettings(q db.DBTX, now func() time.Time) *Settings {
+	return &Settings{q: q, now: now}
+}
+
+// Policy — политика входа и сессий. При ошибке чтения отдаёт последнее известное
+// значение, а если его нет — значения по умолчанию.
+func (s *Settings) Policy(ctx context.Context) (auth.Policy, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.loadedAt.IsZero() && s.now().Sub(s.loadedAt) < settingsTTL {
+		return s.policy, nil
+	}
+	raw, err := repo.LoadSettings(ctx, s.q)
+	if err != nil {
+		if s.loadedAt.IsZero() {
+			return auth.DefaultPolicy(), err
+		}
+		return s.policy, nil
+	}
+	s.policy = policyFrom(raw)
+	s.loadedAt = s.now()
+	return s.policy, nil
+}
+
+// Invalidate сбрасывает кеш (после изменения настроек).
+func (s *Settings) Invalidate() {
+	s.mu.Lock()
+	s.loadedAt = time.Time{}
+	s.mu.Unlock()
+}
+
+func policyFrom(raw map[string]json.RawMessage) auth.Policy {
+	p := auth.DefaultPolicy()
+	intSetting(raw, "session_idle_minutes", func(v int) { p.SessionIdle = time.Duration(v) * time.Minute })
+	intSetting(raw, "session_max_hours", func(v int) { p.SessionMax = time.Duration(v) * time.Hour })
+	intSetting(raw, "password_min_length", func(v int) { p.PasswordMinLength = v })
+	intSetting(raw, "generated_password_length", func(v int) { p.GeneratedPasswordLength = v })
+	intSetting(raw, "login_max_failures", func(v int) { p.LoginMaxFailures = v })
+	intSetting(raw, "login_lock_minutes_max", func(v int) { p.LoginLockMax = time.Duration(v) * time.Minute })
+	return p
+}
+
+// intSetting применяет целое положительное значение; неверное значение игнорируется
+// (остаётся значение по умолчанию), чтобы опечатка в настройке не закрыла вход.
+func intSetting(raw map[string]json.RawMessage, key string, apply func(int)) {
+	v, ok := raw[key]
+	if !ok {
+		return
+	}
+	var n int
+	if err := json.Unmarshal(v, &n); err != nil || n <= 0 {
+		return
+	}
+	apply(n)
+}

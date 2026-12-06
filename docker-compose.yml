@@ -2,15 +2,11 @@
 #   cp .env.example .env    # и заменить пароли
 #   docker compose up -d --build
 # pdf (Gotenberg) и mailpit понадобятся на этапах 6 и v1.1: docker compose --profile full up -d
+#
+# TZ во всех сервисах — часовой пояс времени в логах. На PostgreSQL он не влияет: пояса
+# сервера заданы в deploy/postgres/postgresql.conf. Метки времени в базе и API — в UTC.
 
 name: fs_test
-
-x-backend: &backend
-  build:
-    context: .
-    args:
-      VERSION: ${VERSION:-dev}
-  image: almasnurbayev/fs_test_backend:${VERSION:-dev}
 
 services:
   postgres:
@@ -19,6 +15,7 @@ services:
     command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
     shm_size: 256mb
     environment:
+      TZ: Asia/Almaty
       POSTGRES_DB: fs_test
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
@@ -39,9 +36,15 @@ services:
 
   # Одноразовый запуск миграций перед api (NFR-M-2).
   migrate:
-    <<: *backend
+    # Образ бэкенда общий с api: в нём оба бинарника, migrate и api.
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+    image: almasnurbayev/fs_test_backend:${VERSION:-dev}
     entrypoint: ["/usr/local/bin/migrate", "up"]
     environment:
+      TZ: Asia/Almaty
       DATABASE_URL: postgres://ts_owner:${TS_OWNER_PASSWORD}@postgres:5432/fs_test?sslmode=disable
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
@@ -50,8 +53,14 @@ services:
     restart: "no"
 
   api:
-    <<: *backend
+    # Тот же образ, что у migrate.
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+    image: almasnurbayev/fs_test_backend:${VERSION:-dev}
     environment:
+      TZ: Asia/Almaty
       DATABASE_URL: postgres://ts_app:${TS_APP_PASSWORD}@postgres:5432/fs_test?sslmode=disable
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
@@ -73,12 +82,16 @@ services:
   pdf:
     image: gotenberg/gotenberg:8
     profiles: [full]
+    environment:
+      TZ: Asia/Almaty
     restart: unless-stopped
 
   # Перехват почты в разработке (FR-AS-3): веб-интерфейс на http://localhost:8025
   mailpit:
     image: axllent/mailpit:latest
     profiles: [full]
+    environment:
+      TZ: Asia/Almaty
     ports:
       - "127.0.0.1:8025:8025"
 
