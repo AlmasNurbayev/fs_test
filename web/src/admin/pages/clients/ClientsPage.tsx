@@ -21,7 +21,6 @@ import { Pagination } from '../../ui/Pagination'
 import { ClientFields } from './ClientFields'
 import { CLIENT_FIELDS, clientBody, emptyClient } from './clientForm'
 
-const PAGE_SIZE = 50
 
 type SortField = 'name' | 'code' | 'created_at'
 type Sort = SortField | `-${SortField}`
@@ -45,10 +44,11 @@ export default function ClientsPage() {
   const [status, setStatus] = useState<'active' | 'archived' | undefined>('active')
   const [sort, setSort] = useState<Sort>('name')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
   const [creating, setCreating] = useState(false)
 
   const list = useQuery({
-    queryKey: ['clients', { q, status, sort, page }],
+    queryKey: ['clients', { q, status, sort, page, pageSize }],
     queryFn: () =>
       unwrap(
         api.GET('/clients', {
@@ -57,8 +57,8 @@ export default function ClientsPage() {
               q: q || undefined,
               is_active: status === undefined ? undefined : status === 'active',
               sort,
-              limit: PAGE_SIZE,
-              offset: (page - 1) * PAGE_SIZE,
+              limit: pageSize,
+              offset: (page - 1) * pageSize,
             },
           },
         }),
@@ -133,7 +133,16 @@ export default function ClientsPage() {
           </TableBody>
         </Table>
       </div>
-      <Pagination page={page} pageSize={PAGE_SIZE} total={list.data?.total ?? 0} onChange={setPage} />
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        total={list.data?.total ?? 0}
+        onChange={setPage}
+        onPageSizeChange={(n) => {
+          setPageSize(n)
+          setPage(1)
+        }}
+      />
       {creating && <CreateClientModal onClose={() => setCreating(false)} />}
     </Card>
   )

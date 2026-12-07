@@ -35,6 +35,8 @@ tags:
     description: Справочник ПО и версий — мажор, минор, релиз (FR-PT-7, решение 71)
   - name: topics
     description: Темы банка вопросов — дерево по владельцам, количество вопросов, архивация (FR-PT-1a…4, решение 72)
+  - name: questions
+    description: Банк вопросов — вопросы и варианты ответа (FR-Q-1…4, FR-Q-7, FR-Q-11)
   - name: system
     description: Служебное
 
@@ -1469,6 +1471,195 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
 
+  /questions:
+    get:
+      tags: [questions]
+      operationId: listQuestions
+      summary: Список вопросов (FR-Q-5)
+      description: |
+        Только администратор и методист (`questions.manage`): менеджеру правильные ответы
+        недоступны. Без вариантов ответа. Порядок — по ID. Остальные фильтры, поиск и массовые
+        действия — часть 2.2.
+      parameters:
+        - name: topic_id
+          in: query
+          description: Только вопросы этой темы, без подтем
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [questions]
+      operationId: createQuestion
+      summary: Создать вопрос (FR-Q-1…4, FR-Q-11)
+      description: |
+        Владелец вопроса — владелец темы (FR-OWN-1). Проверки (FR-Q-4): 2–10 непустых вариантов,
+        хотя бы один правильный, у одиночного выбора ровно один — `422`, `fields.options` =
+        `options_count`, `option_text`, `no_correct` или `single_correct`.
+
+        ПО и версии (FR-Q-11): с ПО обязательна «версия с», «версия по» — не раньше неё
+        (`fields.version_to_id = before_from`); архивные ПО и версии выбрать нельзя (`archived`).
+
+        Нельзя: у клиента в архиве (`409 client_archived`), в архивной ветке тем
+        (`409 topic_archived`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionCreate'
+      responses:
+        '201':
+          description: Вопрос создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /questions/{questionId}:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      tags: [questions]
+      operationId: getQuestion
+      summary: Вопрос с вариантами
+      responses:
+        '200':
+          description: Вопрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [questions]
+      operationId: updateQuestion
+      summary: Изменить вопрос (FR-Q-4, FR-Q-7, FR-Q-11)
+      description: |
+        Присылается вопрос целиком; проверки — как при создании. Тема меняется только на тему
+        того же владельца (`fields.topic_id = foreign_owner`, FR-OWN-3) вне архивной ветки.
+        Включить вопрос клиента в архиве нельзя (`409 client_archived`).
+
+        У использованного вопроса (`first_used_at` заполнено) можно изменить только тему,
+        «версию по» и `is_active`; любое другое изменение — `409 question_used`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionUpdate'
+      responses:
+        '200':
+          description: Вопрос изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [questions]
+      operationId: deleteQuestion
+      summary: Удалить вопрос, не попадавший в попытки (FR-Q-7)
+      description: Использованный вопрос не удаляется (`409 question_used`) — только отключается.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Вопрос удалён
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /questions/{questionId}/clone:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    post:
+      tags: [questions]
+      operationId: cloneQuestion
+      summary: Создать вопрос на основе (FR-Q-7)
+      description: |
+        Копия с вариантами, переводом и картинками в той же теме, то есть у того же владельца
+        (FR-OWN-3). Копия активна (решение 73) и ссылается на исходный (`source_question_id`); исходный
+        вопрос не меняется. Нельзя: у клиента в архиве (`409 client_archived`), в архивной ветке
+        тем (`409 topic_archived`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '201':
+          description: Копия создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
 components:
   securitySchemes:
     session:
@@ -1520,6 +1711,12 @@ components:
         $ref: '#/components/schemas/Id'
     TopicId:
       name: topicId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    QuestionId:
+      name: questionId
       in: path
       required: true
       schema:
@@ -2183,6 +2380,301 @@ components:
             $ref: '#/components/schemas/TopicVersionCount'
         no_software:
           $ref: '#/components/schemas/QuestionCounts'
+      additionalProperties: false
+
+    AnswerOption:
+      type: object
+      required: [text, is_correct]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        is_correct:
+          type: boolean
+      additionalProperties: false
+
+    QuestionSummary:
+      type: object
+      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, has_translation, options_count, source_question_id, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        topic_name:
+          type: string
+        owner_client_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        owner_name:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum: [single, multi]
+        text:
+          type: string
+        weight:
+          type: number
+        difficulty:
+          type: integer
+          nullable: true
+        software_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        software_short_name:
+          type: string
+          nullable: true
+        version_from_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_to_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_from:
+          type: string
+          nullable: true
+        version_to:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        first_used_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
+        has_translation:
+          type: boolean
+        options_count:
+          type: integer
+        source_question_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          description: Из какого вопроса сделана копия «на основе»; null — не копия или исходный удалён (решение 74)
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    Question:
+      type: object
+      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, has_translation, options_count, source_question_id, created_at, updated_at, explanation, options]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        topic_name:
+          type: string
+        owner_client_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        owner_name:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum: [single, multi]
+        text:
+          type: string
+        weight:
+          type: number
+        difficulty:
+          type: integer
+          nullable: true
+        software_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        software_short_name:
+          type: string
+          nullable: true
+        version_from_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_to_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_from:
+          type: string
+          nullable: true
+        version_to:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        first_used_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
+        has_translation:
+          type: boolean
+        options_count:
+          type: integer
+        source_question_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          description: Из какого вопроса сделана копия «на основе»; null — не копия или исходный удалён (решение 74)
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        explanation:
+          type: string
+          nullable: true
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnswerOption'
+      additionalProperties: false
+
+    QuestionList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionSummary'
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    QuestionCreate:
+      type: object
+      required: [topic_id, type, text, options]
+      properties:
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        type:
+          type: string
+          enum: [single, multi]
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          description: Порядок — как в списке
+          items:
+            $ref: '#/components/schemas/AnswerOption'
+        weight:
+          type: number
+          minimum: 0.01
+          maximum: 9999.99
+          default: 1
+          description: Не мельче сотых
+        difficulty:
+          type: integer
+          minimum: 1
+          maximum: 3
+          nullable: true
+        explanation:
+          type: string
+          nullable: true
+          maxLength: 4000
+        software_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_from_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_to_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        is_active:
+          type: boolean
+          default: true
+      additionalProperties: false
+
+    QuestionUpdate:
+      type: object
+      required: [topic_id, type, text, options, is_active]
+      properties:
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        type:
+          type: string
+          enum: [single, multi]
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          description: Порядок — как в списке
+          items:
+            $ref: '#/components/schemas/AnswerOption'
+        weight:
+          type: number
+          minimum: 0.01
+          maximum: 9999.99
+          default: 1
+          description: Не мельче сотых
+        difficulty:
+          type: integer
+          minimum: 1
+          maximum: 3
+          nullable: true
+        explanation:
+          type: string
+          nullable: true
+          maxLength: 4000
+        software_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_from_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_to_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        is_active:
+          type: boolean
       additionalProperties: false
 
     ClientFields:

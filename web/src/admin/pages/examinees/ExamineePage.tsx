@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from '@shared/format'
 import { emailOrNull, examineeSchema, jobSchema, textOrNull, type ExamineeForm, type JobForm } from '@shared/schemas'
 
 import { OneTimePassword } from '../../components/OneTimePassword'
+import { UserSessionsCard } from '../../components/UserSessionsCard'
 import { SwitchField, TextField } from '../../form/fields'
 import { applyServerErrors } from '../../form/serverErrors'
 import { useI18n } from '../../i18n'
@@ -46,7 +47,8 @@ export default function ExamineePage({ id }: { id: number }) {
         <EditForm key={x.updated_at} card={card.data} />
       </Card>
       <JobCard card={card.data} />
-      <PasswordCard id={x.id} />
+      <PasswordCard id={x.id} userId={x.user_id} />
+      <UserSessionsCard userId={x.user_id} />
     </>
   )
 }
@@ -69,6 +71,8 @@ function EditForm({ card }: { card: ExamineeCard }) {
       ),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['examinees'] })
+      // Блокировка завершает сессии (FR-AU-7).
+      await qc.invalidateQueries({ queryKey: ['users', x.user_id, 'sessions'] })
       toast.success(t('common.saved'))
     },
     onError: (err) => applyServerErrors(err, setError, ['full_name', 'email', 'personnel_no'], tryT),
@@ -157,12 +161,16 @@ function JobCard({ card }: { card: ExamineeCard }) {
   )
 }
 
-function PasswordCard({ id }: { id: number }) {
+function PasswordCard({ id, userId }: { id: number; userId: number }) {
   const { t, tryT } = useI18n()
+  const qc = useQueryClient()
   const [generated, setGenerated] = useState<string | null>(null)
   const reset = useMutation({
     mutationFn: () => unwrap(api.PUT('/examinees/{examineeId}/password', { params: { path: { examineeId: id } } })),
-    onSuccess: (r) => setGenerated(r.generated_password ?? null),
+    onSuccess: async (r) => {
+      setGenerated(r.generated_password ?? null)
+      await qc.invalidateQueries({ queryKey: ['users', userId, 'sessions'] })
+    },
     onError: (err) => toast.error(errorText(err, tryT)),
   })
   return (

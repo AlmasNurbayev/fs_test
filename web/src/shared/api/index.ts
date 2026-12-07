@@ -19,6 +19,9 @@ export type Software = Schemas['Software']
 export type SoftwareVersion = Schemas['SoftwareVersion']
 export type Topic = Schemas['Topic']
 export type TopicCard = Schemas['TopicCard']
+export type Question = Schemas['Question']
+export type QuestionSummary = Schemas['QuestionSummary']
+export type QuestionBody = Schemas['QuestionUpdate']
 export type Session = Schemas['Session']
 export type Role = Schemas['Role']
 export type StaffRole = Schemas['StaffRole']
@@ -35,6 +38,7 @@ export type Permission =
   | 'clients.manage'
   | 'catalog.manage'
   | 'tests.manage'
+  | 'questions.manage'
 
 export function can(me: Me | null | undefined, perm: Permission): boolean {
   return !!me && me.permissions.includes(perm)

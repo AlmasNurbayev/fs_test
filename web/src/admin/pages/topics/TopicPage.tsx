@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Cell, Column, Row, Table, TableBody, TableHeader } from 'react-aria-components'
 import { useForm } from 'react-hook-form'
-import { Link, useLocation } from 'wouter'
+import { Link, useLocation, useSearch } from 'wouter'
 
 import { api, can, isApiError, unwrap, type Topic, type TopicCard } from '@shared/api'
 import { errorText, fieldText } from '@shared/i18n/errors'
@@ -20,6 +20,7 @@ import { Select } from '../../ui/inputs'
 import { ConfirmButton } from '../../ui/overlays'
 import { Tabs } from '../../ui/Tabs'
 import { toast } from '../../ui/toast'
+import { TopicQuestions } from '../questions/TopicQuestions'
 import { buildTree, subtreeIds } from './tree'
 import { TopicCreateModal } from './TopicCreateModal'
 import { fetchTopicsTree, ownerParam, topicsTreeKey } from './topicsApi'
@@ -31,6 +32,7 @@ import { fetchTopicsTree, ownerParam, topicsTreeKey } from './topicsApi'
 export default function TopicPage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
   const me = useMe().data
+  const tab = new URLSearchParams(useSearch()).get('tab') ?? undefined
   const card = useQuery({
     queryKey: ['topics', id],
     queryFn: () => unwrap(api.GET('/topics/{topicId}', { params: { path: { topicId: id } } })),
@@ -83,16 +85,25 @@ export default function TopicPage({ id }: { id: number }) {
     </>
   )
 
+  // Список вопросов с правильными ответами — только по questions.manage; остальным — количество.
+  const questions = (
+    <>
+      {can(me, 'questions.manage') && <TopicQuestions topicId={topic.id} canCreate={branchActive} />}
+      <Counts card={c} />
+    </>
+  )
+
   return (
     <Card title={t('topic.title', { name: topic.name })} extra={toList}>
       {/* key: при переходе к другой теме — снова первая вкладка и чистые формы. */}
       <Tabs
         key={topic.id}
         label={t('topic.tabs')}
+        defaultId={tab}
         items={[
           { id: 'main', title: t('topic.tabMain'), content: main },
           { id: 'children', title: t('topic.children'), content: <Subtopics topic={topic} items={children} canCreate={manage && branchActive} /> },
-          { id: 'questions', title: t('topic.tabQuestions'), content: <Counts card={c} /> },
+          { id: 'questions', title: t('topic.tabQuestions'), content: questions },
         ]}
       />
     </Card>

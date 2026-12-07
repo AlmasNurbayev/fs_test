@@ -15,7 +15,6 @@ import { CreateUserModal } from './CreateUserModal'
 import { roleOptions } from './roleOptions'
 import { RoleTags } from './roles'
 
-const PAGE_SIZE = 50
 
 /** Пользователи и роли (FR-AU-5): серверные поиск, фильтры и пагинация (NFR-P-5). */
 export default function UsersPage() {
@@ -24,10 +23,11 @@ export default function UsersPage() {
   const [role, setRole] = useState<Role | undefined>()
   const [status, setStatus] = useState<'active' | 'blocked' | undefined>()
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
   const [creating, setCreating] = useState(false)
 
   const list = useQuery({
-    queryKey: ['users', { q, role, status, page }],
+    queryKey: ['users', { q, role, status, page, pageSize }],
     queryFn: () =>
       unwrap(
         api.GET('/users', {
@@ -36,8 +36,8 @@ export default function UsersPage() {
               q: q || undefined,
               role,
               is_active: status === undefined ? undefined : status === 'active',
-              limit: PAGE_SIZE,
-              offset: (page - 1) * PAGE_SIZE,
+              limit: pageSize,
+              offset: (page - 1) * pageSize,
             },
           },
         }),
@@ -107,7 +107,16 @@ export default function UsersPage() {
           </TableBody>
         </Table>
       </div>
-      <Pagination page={page} pageSize={PAGE_SIZE} total={list.data?.total ?? 0} onChange={setPage} />
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        total={list.data?.total ?? 0}
+        onChange={setPage}
+        onPageSizeChange={(n) => {
+          setPageSize(n)
+          setPage(1)
+        }}
+      />
       <CreateUserModal open={creating} onClose={() => setCreating(false)} />
     </Card>
   )

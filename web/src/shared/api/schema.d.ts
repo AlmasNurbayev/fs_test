@@ -734,6 +734,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список вопросов (FR-Q-5)
+         * @description Только администратор и методист (`questions.manage`): менеджеру правильные ответы
+         *     недоступны. Без вариантов ответа. Порядок — по ID. Остальные фильтры, поиск и массовые
+         *     действия — часть 2.2.
+         */
+        get: operations["listQuestions"];
+        put?: never;
+        /**
+         * Создать вопрос (FR-Q-1…4, FR-Q-11)
+         * @description Владелец вопроса — владелец темы (FR-OWN-1). Проверки (FR-Q-4): 2–10 непустых вариантов,
+         *     хотя бы один правильный, у одиночного выбора ровно один — `422`, `fields.options` =
+         *     `options_count`, `option_text`, `no_correct` или `single_correct`.
+         *
+         *     ПО и версии (FR-Q-11): с ПО обязательна «версия с», «версия по» — не раньше неё
+         *     (`fields.version_to_id = before_from`); архивные ПО и версии выбрать нельзя (`archived`).
+         *
+         *     Нельзя: у клиента в архиве (`409 client_archived`), в архивной ветке тем
+         *     (`409 topic_archived`).
+         */
+        post: operations["createQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/{questionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        /** Вопрос с вариантами */
+        get: operations["getQuestion"];
+        /**
+         * Изменить вопрос (FR-Q-4, FR-Q-7, FR-Q-11)
+         * @description Присылается вопрос целиком; проверки — как при создании. Тема меняется только на тему
+         *     того же владельца (`fields.topic_id = foreign_owner`, FR-OWN-3) вне архивной ветки.
+         *     Включить вопрос клиента в архиве нельзя (`409 client_archived`).
+         *
+         *     У использованного вопроса (`first_used_at` заполнено) можно изменить только тему,
+         *     «версию по» и `is_active`; любое другое изменение — `409 question_used`.
+         */
+        put: operations["updateQuestion"];
+        post?: never;
+        /**
+         * Удалить вопрос, не попадавший в попытки (FR-Q-7)
+         * @description Использованный вопрос не удаляется (`409 question_used`) — только отключается.
+         */
+        delete: operations["deleteQuestion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/{questionId}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Создать вопрос на основе (FR-Q-7)
+         * @description Копия с вариантами, переводом и картинками в той же теме, то есть у того же владельца
+         *     (FR-OWN-3). Копия активна (решение 73) и ссылается на исходный (`source_question_id`); исходный
+         *     вопрос не меняется. Нельзя: у клиента в архиве (`409 client_archived`), в архивной ветке
+         *     тем (`409 topic_archived`).
+         */
+        post: operations["cloneQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1011,6 +1102,139 @@ export interface components {
             versions: components["schemas"]["TopicVersionCount"][];
             no_software: components["schemas"]["QuestionCounts"];
         };
+        AnswerOption: {
+            text: string;
+            is_correct: boolean;
+        };
+        QuestionSummary: {
+            id: components["schemas"]["Id"];
+            topic_id: components["schemas"]["Id"];
+            topic_name: string;
+            /** Format: int64 */
+            owner_client_id: number | null;
+            owner_name: string | null;
+            /** @enum {string} */
+            type: "single" | "multi";
+            text: string;
+            weight: number;
+            difficulty: number | null;
+            /** Format: int64 */
+            software_id: number | null;
+            software_short_name: string | null;
+            /** Format: int64 */
+            version_from_id: number | null;
+            /** Format: int64 */
+            version_to_id: number | null;
+            version_from: string | null;
+            version_to: string | null;
+            is_active: boolean;
+            /**
+             * Format: date-time
+             * @description Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
+             */
+            first_used_at: string | null;
+            has_translation: boolean;
+            options_count: number;
+            /**
+             * Format: int64
+             * @description Из какого вопроса сделана копия «на основе»; null — не копия или исходный удалён (решение 74)
+             */
+            source_question_id: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Question: {
+            id: components["schemas"]["Id"];
+            topic_id: components["schemas"]["Id"];
+            topic_name: string;
+            /** Format: int64 */
+            owner_client_id: number | null;
+            owner_name: string | null;
+            /** @enum {string} */
+            type: "single" | "multi";
+            text: string;
+            weight: number;
+            difficulty: number | null;
+            /** Format: int64 */
+            software_id: number | null;
+            software_short_name: string | null;
+            /** Format: int64 */
+            version_from_id: number | null;
+            /** Format: int64 */
+            version_to_id: number | null;
+            version_from: string | null;
+            version_to: string | null;
+            is_active: boolean;
+            /**
+             * Format: date-time
+             * @description Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
+             */
+            first_used_at: string | null;
+            has_translation: boolean;
+            options_count: number;
+            /**
+             * Format: int64
+             * @description Из какого вопроса сделана копия «на основе»; null — не копия или исходный удалён (решение 74)
+             */
+            source_question_id: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            explanation: string | null;
+            options: components["schemas"]["AnswerOption"][];
+        };
+        QuestionList: {
+            items: components["schemas"]["QuestionSummary"][];
+            total: number;
+        };
+        QuestionCreate: {
+            topic_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "single" | "multi";
+            text: string;
+            /** @description Порядок — как в списке */
+            options: components["schemas"]["AnswerOption"][];
+            /**
+             * @description Не мельче сотых
+             * @default 1
+             */
+            weight: number;
+            difficulty?: number | null;
+            explanation?: string | null;
+            /** Format: int64 */
+            software_id?: number | null;
+            /** Format: int64 */
+            version_from_id?: number | null;
+            /** Format: int64 */
+            version_to_id?: number | null;
+            /** @default true */
+            is_active: boolean;
+        };
+        QuestionUpdate: {
+            topic_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "single" | "multi";
+            text: string;
+            /** @description Порядок — как в списке */
+            options: components["schemas"]["AnswerOption"][];
+            /**
+             * @description Не мельче сотых
+             * @default 1
+             */
+            weight: number;
+            difficulty?: number | null;
+            explanation?: string | null;
+            /** Format: int64 */
+            software_id?: number | null;
+            /** Format: int64 */
+            version_from_id?: number | null;
+            /** Format: int64 */
+            version_to_id?: number | null;
+            is_active: boolean;
+        };
         /** @description Пустые необязательные поля сохраняются как null. */
         ClientFields: {
             /** @description Уникален без учёта регистра */
@@ -1204,6 +1428,7 @@ export interface components {
         SoftwareId: components["schemas"]["Id"];
         VersionId: components["schemas"]["Id"];
         TopicId: components["schemas"]["Id"];
+        QuestionId: components["schemas"]["Id"];
         ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
         Limit: number;
@@ -2626,6 +2851,187 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listQuestions: {
+        parameters: {
+            query?: {
+                /** @description Только вопросы этой темы, без подтем */
+                topic_id?: components["schemas"]["Id"];
+                is_active?: boolean;
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница списка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionCreate"];
+            };
+        };
+        responses: {
+            /** @description Вопрос создан */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Вопрос */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Вопрос изменён */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Вопрос удалён */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cloneQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Копия создана */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];

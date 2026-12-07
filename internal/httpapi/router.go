@@ -35,6 +35,7 @@ type Deps struct {
 	Projects  *service.Projects
 	Software  *service.Software
 	Topics    *service.Topics
+	Questions *service.Questions
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -61,6 +62,7 @@ func NewRouter(d Deps) http.Handler {
 	ph := &projectHandlers{svc: d.Projects}
 	sh := &softwareHandlers{svc: d.Software}
 	th := &topicHandlers{svc: d.Topics}
+	qh := &questionHandlers{svc: d.Questions}
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
@@ -144,6 +146,12 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/topics/{topicId}", th.get)
 			a.Put("/topics/{topicId}", th.update)
 			a.Delete("/topics/{topicId}", th.remove)
+			a.Get("/questions", qh.list)
+			a.Post("/questions", qh.create)
+			a.Get("/questions/{questionId}", qh.get)
+			a.Put("/questions/{questionId}", qh.update)
+			a.Delete("/questions/{questionId}", qh.remove)
+			a.Post("/questions/{questionId}/clone", qh.clone)
 
 			a.With(RequirePerm(auth.PermAPISpec)).Get("/openapi.yaml", openapiSpec)
 		})

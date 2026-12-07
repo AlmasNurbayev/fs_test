@@ -199,31 +199,42 @@ export function SwitchInput({ label, hint, value, onChange, disabled }: {
   )
 }
 
-/** Выбор одного значения; пустой вариант — «все» (фильтр не задан). */
-export function Select<V extends string>({ label, value, onChange, options, allLabel }: {
+/**
+ * Выбор одного значения. С allLabel первым идёт пустой вариант («все», «не задано»), без него
+ * значение обязательно выбирается из списка.
+ */
+export function Select<V extends string>({ label, value, onChange, options, allLabel, error, required }: {
   label: string
   value: V | undefined
   onChange: (v: V | undefined) => void
   options: { value: V; label: string }[]
-  allLabel: string
+  allLabel?: string
+  error?: string
+  required?: boolean
 }) {
   const ALL = ''
   return (
     <AriaSelect
       className="ui-select"
-      value={value ?? ALL}
+      value={value ?? (allLabel === undefined ? null : ALL)}
       onChange={(k: Key | null) => onChange(k === ALL || k === null ? undefined : (String(k) as V))}
+      isInvalid={!!error}
+      isRequired={required}
+      validationBehavior="aria"
     >
-      <Label className="ui-field__label">{label}</Label>
+      <Caption label={label} required={required} />
       <AriaButton className="ui-select__button">
         <SelectValue className="ui-select__value" />
         <span className="ui-select__chevron" aria-hidden="true" />
       </AriaButton>
+      <FieldError className="ui-field__error">{error}</FieldError>
       <Popover className="ui-popover">
         <ListBox className="ui-listbox">
-          <ListBoxItem id={ALL} className="ui-listbox__item">
-            {allLabel}
-          </ListBoxItem>
+          {allLabel !== undefined && (
+            <ListBoxItem id={ALL} className="ui-listbox__item">
+              {allLabel}
+            </ListBoxItem>
+          )}
           {options.map((o) => (
             <ListBoxItem key={o.value} id={o.value} className="ui-listbox__item">
               {o.label}
@@ -232,6 +243,15 @@ export function Select<V extends string>({ label, value, onChange, options, allL
         </ListBox>
       </Popover>
     </AriaSelect>
+  )
+}
+
+export function CheckboxInput({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Checkbox isSelected={value} onChange={onChange} className="ui-checkbox">
+      <span className="ui-checkbox__box" aria-hidden="true" />
+      {label}
+    </Checkbox>
   )
 }
 

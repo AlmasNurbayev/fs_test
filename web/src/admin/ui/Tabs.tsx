@@ -6,12 +6,14 @@ import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components'
  * Все панели смонтированы сразу (`shouldForceMount`), неактивные скрыты стилями:
  * несохранённые правки формы не теряются при переключении вкладок.
  */
-export function Tabs({ label, items }: {
+export function Tabs({ label, items, defaultId }: {
   label: string
+  /** Вкладка, открытая сначала; без неё — первая. */
+  defaultId?: string
   items: { id: string; title: string; content: ReactNode }[]
 }) {
   return (
-    <AriaTabs className="ui-tabs">
+    <AriaTabs className="ui-tabs" defaultSelectedKey={defaultId}>
       <TabList aria-label={label} className="ui-tabs__list">
         {items.map((i) => (
           <Tab key={i.id} id={i.id} className="ui-tabs__tab">

@@ -22,6 +22,11 @@ var (
 	// Тема выше в архиве: в архивной ветке не создают и не возвращают темы, в неё не переносят (решение 72).
 	ErrTopicParentArchived = New(http.StatusConflict, "topic_parent_archived",
 		"Тема выше в архиве: сначала верните её из архива")
+	// Тема в архиве (сама или тема выше): в неё не добавляют и не переносят вопросы (FR-ARC-2).
+	ErrTopicArchived = New(http.StatusConflict, "topic_archived", "Тема в архиве")
+	// Вопрос уже попадал в попытки: его не правят и не удаляют (FR-Q-7).
+	ErrQuestionUsed = New(http.StatusConflict, "question_used",
+		"Вопрос уже использовался в тестировании: изменить и удалить его нельзя")
 	// Табельный номер уже у другого сотрудника клиента (examinees_client_personnel_no_uq).
 	ErrPersonnelNoTaken = New(http.StatusConflict, "personnel_no_taken",
 		"Этот табельный номер уже у другого сотрудника клиента")

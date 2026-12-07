@@ -301,3 +301,65 @@ body {
 .ui-tabs__panel > .fs-subtitle:first-child {
   margin-top: 0;
 }
+
+/* Форма вопроса (FR-Q-4). */
+.fs-question-form {
+  max-width: 760px;
+}
+
+.fs-question-form .fs-inline-fields > .ui-select {
+  flex: 0 1 200px;
+}
+
+/* Список выбора в форме отступает от следующего поля так же, как поле ввода. */
+form > .ui-select,
+form .fs-inline-fields > .ui-select {
+  margin-bottom: var(--fs-space-md);
+}
+
+.fs-options {
+  margin: 0 0 var(--fs-space-md);
+  padding: var(--fs-space-md);
+  border: 1px solid var(--fs-color-border);
+  border-radius: var(--fs-radius);
+}
+
+.fs-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fs-space-sm);
+}
+
+.fs-option > .ui-checkbox {
+  flex: 0 0 auto;
+  margin-top: var(--fs-space-lg);
+}
+
+.fs-option > .ui-button {
+  margin-top: var(--fs-space-lg);
+}
+
+.fs-option__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.fs-preview {
+  margin: 0 0 var(--fs-space-md);
+  padding: var(--fs-space-sm) var(--fs-space-md);
+  border-left: 3px solid var(--fs-color-border);
+}
+
+.fs-answers {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* Длинный текст вопроса в списке — не больше двух строк. */
+.fs-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

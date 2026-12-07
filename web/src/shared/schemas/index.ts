@@ -98,6 +98,44 @@ export const topicSchema = z.object({
 })
 export type TopicForm = z.infer<typeof topicSchema>
 
+const answerOption = z.object({
+  text: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(1000, tooLong)),
+  is_correct: z.boolean(),
+})
+
+/**
+ * Вопрос банка (FR-Q-1…4, FR-Q-11). Списки выбора в форме — строки, пустая — «не задано»;
+ * вес — строка с запятой или точкой.
+ */
+export const questionSchema = z
+  .object({
+    topic_id: z.string().check(z.minLength(1, required)),
+    type: z.enum(['single', 'multi']),
+    text: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(4000, tooLong)),
+    weight: z
+      .string()
+      .check(
+        z.trim(),
+        z.refine((v) => /^\d{1,4}([.,]\d{1,2})?$/.test(v) && Number(v.replace(',', '.')) > 0, 'field.weight'),
+      ),
+    difficulty: z.enum(['', '1', '2', '3']),
+    explanation: optionalText(4000),
+    software_id: z.string(),
+    version_from_id: z.string(),
+    version_to_id: z.string(),
+    is_active: z.boolean(),
+    options: z.array(answerOption).check(z.minLength(2, 'field.options_count'), z.maxLength(10, 'field.options_count')),
+  })
+  .check(
+    z.refine((v) => v.options.some((o) => o.is_correct), { path: ['options'], message: 'field.no_correct' }),
+    z.refine((v) => v.type !== 'single' || v.options.filter((o) => o.is_correct).length <= 1, {
+      path: ['options'],
+      message: 'field.single_correct',
+    }),
+    z.refine((v) => v.software_id === '' || v.version_from_id !== '', { path: ['version_from_id'], message: required }),
+  )
+export type QuestionForm = z.infer<typeof questionSchema>
+
 /** Номер версии — целое от 0 до 9999 (решение 71); в форме — строка. */
 const versionNumber = z.string().check(z.trim(), z.regex(/^\d{1,4}$/, 'field.version_number'))
 

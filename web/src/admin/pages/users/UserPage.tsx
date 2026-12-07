@@ -11,7 +11,7 @@ import { emailOrNull, userUpdateSchema, type UserUpdateForm } from '@shared/sche
 
 import { ManagerClients } from '../../components/ManagerClients'
 import { OneTimePassword } from '../../components/OneTimePassword'
-import { SessionsTable } from '../../components/SessionsTable'
+import { UserSessionsCard } from '../../components/UserSessionsCard'
 import { CheckboxGroupField, SwitchField, TextField } from '../../form/fields'
 import { applyServerErrors } from '../../form/serverErrors'
 import { useI18n } from '../../i18n'
@@ -166,50 +166,6 @@ function ResetPasswordCard({ userId }: { userId: number }) {
           {t('user.resetPassword')}
         </ConfirmButton>
       )}
-    </Card>
-  )
-}
-
-function UserSessionsCard({ userId }: { userId: number }) {
-  const { t, tryT } = useI18n()
-  const qc = useQueryClient()
-  const key = ['users', userId, 'sessions']
-  const sessions = useQuery({
-    queryKey: key,
-    queryFn: () => unwrap(api.GET('/users/{userId}/sessions', { params: { path: { userId } } })),
-  })
-  const onError = (err: unknown) => toast.error(errorText(err, tryT))
-  const revoke = useMutation({
-    mutationFn: (sessionId: number) =>
-      unwrap(api.DELETE('/users/{userId}/sessions/{sessionId}', { params: { path: { userId, sessionId } } })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
-    onError,
-  })
-  const revokeAll = useMutation({
-    mutationFn: () => unwrap(api.DELETE('/users/{userId}/sessions', { params: { path: { userId } } })),
-    onSuccess: (r) => {
-      toast.success(t('sessions.revoked', { count: r.revoked }))
-      return qc.invalidateQueries({ queryKey: key })
-    },
-    onError,
-  })
-  const items = sessions.data?.items ?? []
-  return (
-    <Card
-      title={t('sessions.title')}
-      extra={
-        <ConfirmButton question={t('sessions.revokeAllConfirm')} onConfirm={() => revokeAll.mutate()} disabled={items.length === 0} loading={revokeAll.isPending}>
-          {t('sessions.revokeAll')}
-        </ConfirmButton>
-      }
-    >
-      <SessionsTable
-        label={t('sessions.title')}
-        items={items}
-        loading={sessions.isLoading}
-        onRevoke={(id) => revoke.mutate(id)}
-        revoking={revoke.isPending ? revoke.variables : null}
-      />
     </Card>
   )
 }

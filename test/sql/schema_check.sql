@@ -128,6 +128,11 @@ BEGIN
     END IF;
 END $$;
 
+-- копия «на основе» ссылается на другой вопрос того же владельца (миграция 000004, решение 74)
+SELECT pg_temp.expect_error($$UPDATE questions SET source_question_id = 1 WHERE id = 3$$, '23503', 'questions_source_owner_fk');
+SELECT pg_temp.expect_error($$UPDATE questions SET source_question_id = 2 WHERE id = 2$$, '23514', 'questions_source_ck');
+UPDATE questions SET source_question_id = 1 WHERE id = 2;
+
 -- сотрудники: табельный номер уникален внутри клиента (миграция 000002, решение 70)
 UPDATE examinees SET personnel_no = '007' WHERE id = 1;
 INSERT INTO users (login, full_name) VALUES ('ivanov2', 'Иванов И.И.'), ('ivanov3', 'Иванов И.И.');

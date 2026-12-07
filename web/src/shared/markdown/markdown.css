@@ -1,0 +1,20 @@
+.fs-markdown {
+  overflow-wrap: anywhere;
+}
+
+.fs-markdown > :first-child {
+  margin-top: 0;
+}
+
+.fs-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+/* Перенос строки в тексте вопроса виден без двойного Enter (FR-Q-6). */
+.fs-markdown p {
+  white-space: pre-line;
+}
+
+.fs-markdown pre {
+  overflow-x: auto;
+}

@@ -6,7 +6,7 @@ import { useController, type Control, type FieldPath, type FieldValues } from 'r
 import { fieldText } from '@shared/i18n/errors'
 
 import { useI18n } from '../i18n'
-import { CheckboxGroupInput, PasswordInput, SwitchInput, TextAreaInput, TextInput } from '../ui/inputs'
+import { CheckboxGroupInput, PasswordInput, Select, SwitchInput, TextAreaInput, TextInput } from '../ui/inputs'
 
 interface FieldProps<T extends FieldValues> {
   control: Control<T>
@@ -100,6 +100,31 @@ export function TextAreaField<T extends FieldValues>({ control, name, label, hin
       onChange={field.onChange}
       onBlur={field.onBlur}
       rows={rows}
+    />
+  )
+}
+
+/** Значение поля — строка; пустая — «не задано» (вариант allLabel). */
+export function SelectField<T extends FieldValues>({ control, name, label, required, options, allLabel, onChange }: Omit<FieldProps<T>, 'hint'> & {
+  options: { value: string; label: string }[]
+  allLabel?: string
+  /** Вызывается после выбора, например чтобы сбросить зависимые поля. */
+  onChange?: () => void
+}) {
+  const { field, error } = useField(control, name)
+  const value = (field.value as string | undefined) ?? ''
+  return (
+    <Select
+      label={label}
+      error={error}
+      required={required}
+      value={value === '' ? undefined : value}
+      onChange={(v) => {
+        field.onChange(v ?? '')
+        onChange?.()
+      }}
+      options={options}
+      allLabel={allLabel}
     />
   )
 }
