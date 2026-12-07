@@ -105,6 +105,8 @@ function EditClientForm({ client }: { client: Client }) {
     onSuccess: async (c) => {
       qc.setQueryData(['clients', client.id], c)
       await qc.invalidateQueries({ queryKey: ['clients'] })
+      // Архивация блокирует сотрудников клиента (решение 67) — их списки устарели.
+      if (!c.is_active && client.is_active) await qc.invalidateQueries({ queryKey: ['examinees'] })
       if (c.is_active === client.is_active) toast.success(t('common.saved'))
       else toast.success(c.is_active ? t('client.restored') : t('client.archived'))
       navigate('/clients')
@@ -140,9 +142,29 @@ function EditClientForm({ client }: { client: Client }) {
         }
       >
         <p>{t('client.archiveConfirm')}</p>
+        {confirmArchive !== null && <ArchiveExamineesWarning clientId={client.id} />}
       </Modal>
     </form>
   )
+}
+
+/** Сколько сотрудников заблокирует архивация (решение 67): берётся `total` активных. */
+function ArchiveExamineesWarning({ clientId }: { clientId: number }) {
+  const { t } = useI18n()
+  const active = useQuery({
+    queryKey: ['examinees', clientId, 'activeCount'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/clients/{clientId}/examinees', {
+          params: { path: { clientId }, query: { is_active: true, limit: 1 } },
+        }),
+      ),
+    staleTime: 0,
+  })
+  if (active.isLoading) return <Loading label={t('common.loading')} />
+  if (active.isError || !active.data) return <p>{t('client.archiveExamineesUnknown')}</p>
+  if (active.data.total === 0) return null
+  return <p>{t('client.archiveExaminees', { count: active.data.total })}</p>
 }
 
 /** Удаление клиента без связей (FR-CL-3). */

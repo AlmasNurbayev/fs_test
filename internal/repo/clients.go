@@ -56,6 +56,12 @@ func GetClient(ctx context.Context, q db.DBTX, id int64) (Client, error) {
 	return scanClient(q.QueryRow(ctx, `SELECT `+clientColumns+` FROM clients c WHERE c.id = $1`, id))
 }
 
+// GetClientForUpdate — клиент с блокировкой строки до конца транзакции: переход
+// в архив и обратно должен видеть статус, который не поменяет параллельный запрос.
+func GetClientForUpdate(ctx context.Context, q db.DBTX, id int64) (Client, error) {
+	return scanClient(q.QueryRow(ctx, `SELECT `+clientColumns+` FROM clients c WHERE c.id = $1 FOR UPDATE`, id))
+}
+
 // ClientSorts — допустимые поля сортировки списка клиентов (NFR-P-5).
 var ClientSorts = map[string]string{
 	"name":       "lower(c.name)",
@@ -149,6 +155,27 @@ func ArchiveClientContent(ctx context.Context, q db.DBTX, id int64, now time.Tim
 		}
 	}
 	return nil
+}
+
+// BlockClientExaminees блокирует вход всех активных сотрудников клиента и завершает
+// их сессии (решение 67). Возврат клиента из архива их не разблокирует.
+func BlockClientExaminees(ctx context.Context, q db.DBTX, id int64, r Revocation) error {
+	for _, sql := range []string{
+		`UPDATE examinees SET is_active = false, updated_at = $2 WHERE client_id = $1 AND is_active`,
+		// Вход проверяет users.is_active, поэтому учётная запись блокируется отдельно.
+		`UPDATE users u SET is_active = false, updated_at = $2
+		 FROM examinees e WHERE e.user_id = u.id AND e.client_id = $1 AND u.is_active`,
+	} {
+		if _, err := q.Exec(ctx, sql, id, r.Now); err != nil {
+			return err
+		}
+	}
+	_, err := q.Exec(ctx,
+		`UPDATE auth_sessions s SET revoked_at = $2, revoked_by = $3, revoke_reason = $4
+		 FROM examinees e
+		 WHERE e.user_id = s.user_id AND e.client_id = $1 AND s.revoked_at IS NULL AND s.expires_at > $2`,
+		id, r.Now, r.By, r.Reason)
+	return err
 }
 
 // IsLastClientOfManager — единственный ли это клиент у какого-нибудь менеджера. Без него

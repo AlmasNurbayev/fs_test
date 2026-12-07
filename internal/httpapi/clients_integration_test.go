@@ -114,8 +114,33 @@ func TestClientsArchiveAndDelete(t *testing.T) {
 
 	expect(t, adm.do(http.MethodDelete, "/clients/"+itoa(id), nil), http.StatusConflict, "client_in_use")
 
-	r := adm.do(http.MethodPut, "/clients/"+itoa(id), map[string]any{"code": "arc" + tag, "name": "Архивный", "is_active": false})
+	// Сотрудник клиента входит до архивации.
+	r := adm.do(http.MethodPost, "/clients/"+itoa(id)+"/examinees/generate", map[string]any{
+		"full_names": []string{"Архивов" + tag + " Иван"},
+	})
+	expect(t, r, http.StatusCreated, "")
+	gen := r.body["items"].([]any)[0].(map[string]any)
+	xLogin := gen["examinee"].(map[string]any)["login"].(string)
+	xID := int64(gen["examinee"].(map[string]any)["id"].(float64))
+	xPassword := gen["password"].(string)
+	ex := e.client()
+	expect(t, ex.login(xLogin, xPassword), http.StatusOK, "")
+
+	r = adm.do(http.MethodPut, "/clients/"+itoa(id), map[string]any{"code": "arc" + tag, "name": "Архивный", "is_active": false})
 	expect(t, r, http.StatusOK, "")
+
+	// Решение 67: архивация блокирует вход сотрудников и завершает их сессии.
+	expect(t, ex.do(http.MethodGet, "/me", nil), http.StatusUnauthorized, "")
+	expect(t, e.client().login(xLogin, xPassword), http.StatusUnauthorized, "invalid_credentials")
+	if card := adm.do(http.MethodGet, "/examinees/"+itoa(xID), nil); card.body["examinee"].(map[string]any)["is_active"] != false {
+		t.Fatalf("сотрудник архивного клиента активен: %v", card.body)
+	}
+	// Возврат клиента из архива сотрудников не разблокирует.
+	expect(t, adm.do(http.MethodPut, "/clients/"+itoa(id), map[string]any{"code": "arc" + tag, "name": "Архивный", "is_active": true}),
+		http.StatusOK, "")
+	expect(t, e.client().login(xLogin, xPassword), http.StatusUnauthorized, "invalid_credentials")
+	expect(t, adm.do(http.MethodPut, "/clients/"+itoa(id), map[string]any{"code": "arc" + tag, "name": "Архивный", "is_active": false}),
+		http.StatusOK, "")
 	var activeProjects, activeTopics int
 	if err := e.pool.QueryRow(ctx, `SELECT
 	    (SELECT count(*) FROM projects WHERE client_id = $1 AND is_active),

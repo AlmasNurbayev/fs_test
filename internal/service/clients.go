@@ -98,7 +98,8 @@ func (s *Clients) Create(ctx context.Context, p *auth.Principal, f repo.ClientFi
 }
 
 // Update меняет клиента. Архивация (is_active: false) архивирует его проекты
-// и материалы в банке (FR-CL-3, FR-OWN-6); возврат из архива их не восстанавливает.
+// и материалы в банке (FR-CL-3, FR-OWN-6), блокирует вход его сотрудников и завершает
+// их сессии (решение 67); возврат из архива ничего из этого не восстанавливает.
 func (s *Clients) Update(ctx context.Context, p *auth.Principal, id int64, in ClientInput) (repo.Client, error) {
 	if !p.Can(auth.PermClientsManage) {
 		return repo.Client{}, apierr.ErrForbidden
@@ -112,7 +113,7 @@ func (s *Clients) Update(ctx context.Context, p *auth.Principal, id int64, in Cl
 	now := s.auth.now()
 	var c repo.Client
 	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
-		cur, err := repo.GetClient(ctx, tx, id)
+		cur, err := repo.GetClientForUpdate(ctx, tx, id)
 		if err != nil {
 			return notFound(err)
 		}
@@ -121,6 +122,10 @@ func (s *Clients) Update(ctx context.Context, p *auth.Principal, id int64, in Cl
 		}
 		if cur.IsActive && !in.IsActive {
 			if err := repo.ArchiveClientContent(ctx, tx, id, now); err != nil {
+				return err
+			}
+			if err := repo.BlockClientExaminees(ctx, tx, id,
+				repo.Revocation{By: &p.UserID, Reason: repo.RevokeUserBlocked, Now: now}); err != nil {
 				return err
 			}
 		}
