@@ -290,3 +290,14 @@ body {
 .fs-tree__row[data-depth="6"] { padding-left: 144px; }
 .fs-tree__row[data-depth="7"] { padding-left: 168px; }
 .fs-tree__row[data-depth="8"] { padding-left: 192px; }
+
+/* Отдельный блок внутри карточки, например удаление под формой. */
+.fs-section {
+  margin-top: var(--fs-space-lg);
+  padding-top: var(--fs-space-md);
+  border-top: 1px solid var(--fs-color-border);
+}
+
+.ui-tabs__panel > .fs-subtitle:first-child {
+  margin-top: 0;
+}

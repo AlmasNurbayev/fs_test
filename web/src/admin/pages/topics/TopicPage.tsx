@@ -18,12 +18,16 @@ import { Button, Loading } from '../../ui/Button'
 import { Alert, Card, Result, Tag } from '../../ui/Card'
 import { Select } from '../../ui/inputs'
 import { ConfirmButton } from '../../ui/overlays'
+import { Tabs } from '../../ui/Tabs'
 import { toast } from '../../ui/toast'
 import { buildTree, subtreeIds } from './tree'
 import { TopicCreateModal } from './TopicCreateModal'
 import { fetchTopicsTree, ownerParam, topicsTreeKey } from './topicsApi'
 
-/** Карточка темы (FR-PT-1a, FR-PT-3, FR-PT-4): правка, перенос, архив, подтемы, вопросы по версиям. */
+/**
+ * Карточка темы (FR-PT-1a, FR-PT-3, FR-PT-4) на трёх вкладках: основные данные (правка,
+ * перенос, архив, удаление), подтемы и вопросы по версиям ПО.
+ */
 export default function TopicPage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
   const me = useMe().data
@@ -52,35 +56,46 @@ export default function TopicPage({ id }: { id: number }) {
   const children = items.filter((x) => x.parent_id === topic.id)
   const branchActive = topic.is_active && !c.archived_by_parent
 
-  return (
+  const main = (
     <>
-      <Card title={t('topic.title', { name: topic.name })} extra={toList}>
-        <p className="ui-muted">
-          <Breadcrumbs card={c} /> · {t('topic.code', { id: topic.id })} · {t('topic.createdAt', { at: formatDateTime(topic.created_at) })} ·{' '}
-          {!topic.is_active ? (
-            <Tag>{t('topics.archived')}</Tag>
-          ) : c.archived_by_parent ? (
-            <Tag>{t('topics.archivedByParent')}</Tag>
-          ) : (
-            <Tag tone="success">{t('topics.active')}</Tag>
-          )}
-        </p>
-        {c.archived_by_parent && <Alert tone="info" title={t('topic.archivedByParentHint')} />}
-        {manage ? (
-          <EditTopicForm key={topic.updated_at} topic={topic} items={items} />
+      <p className="ui-muted">
+        <Breadcrumbs card={c} /> · {t('topic.code', { id: topic.id })} · {t('topic.createdAt', { at: formatDateTime(topic.created_at) })} ·{' '}
+        {!topic.is_active ? (
+          <Tag>{t('topics.archived')}</Tag>
+        ) : c.archived_by_parent ? (
+          <Tag>{t('topics.archivedByParent')}</Tag>
         ) : (
-          <dl className="fs-details">
-            <div>
-              <dt>{t('topic.description')}</dt>
-              <dd>{topic.description ?? '—'}</dd>
-            </div>
-          </dl>
+          <Tag tone="success">{t('topics.active')}</Tag>
         )}
-      </Card>
-      <ChildrenCard topic={topic} items={children} canCreate={manage && branchActive} />
-      <CountsCard card={c} />
-      {manage && <DeleteTopicCard topic={topic} />}
+      </p>
+      {c.archived_by_parent && <Alert tone="info" title={t('topic.archivedByParentHint')} />}
+      {manage ? (
+        <EditTopicForm key={topic.updated_at} topic={topic} items={items} />
+      ) : (
+        <dl className="fs-details">
+          <div>
+            <dt>{t('topic.description')}</dt>
+            <dd>{topic.description ?? '—'}</dd>
+          </div>
+        </dl>
+      )}
+      {manage && <DeleteTopic topic={topic} />}
     </>
+  )
+
+  return (
+    <Card title={t('topic.title', { name: topic.name })} extra={toList}>
+      {/* key: при переходе к другой теме — снова первая вкладка и чистые формы. */}
+      <Tabs
+        key={topic.id}
+        label={t('topic.tabs')}
+        items={[
+          { id: 'main', title: t('topic.tabMain'), content: main },
+          { id: 'children', title: t('topic.children'), content: <Subtopics topic={topic} items={children} canCreate={manage && branchActive} /> },
+          { id: 'questions', title: t('topic.tabQuestions'), content: <Counts card={c} /> },
+        ]}
+      />
+    </Card>
   )
 }
 
@@ -164,18 +179,16 @@ function EditTopicForm({ topic, items }: { topic: Topic; items: Topic[] }) {
   )
 }
 
-function ChildrenCard({ topic, items, canCreate }: { topic: Topic; items: Topic[]; canCreate: boolean }) {
+function Subtopics({ topic, items, canCreate }: { topic: Topic; items: Topic[]; canCreate: boolean }) {
   const { t } = useI18n()
   const [creating, setCreating] = useState(false)
   return (
-    <Card
-      title={t('topic.children')}
-      extra={
-        canCreate && (
+    <>
+      {canCreate && (
+        <div className="fs-filters">
           <Button onPress={() => setCreating(true)}>{t('topic.addChild')}</Button>
-        )
-      }
-    >
+        </div>
+      )}
       {items.length === 0 ? (
         <p className="ui-muted">{t('topic.noChildren')}</p>
       ) : (
@@ -194,15 +207,16 @@ function ChildrenCard({ topic, items, canCreate }: { topic: Topic; items: Topic[
         </ul>
       )}
       {creating && <TopicCreateModal clientId={topic.owner_client_id} parent={topic} onClose={() => setCreating(false)} />}
-    </Card>
+    </>
   )
 }
 
 /** Вопросы самой темы по версиям ПО (FR-PT-3): границы диапазона включительные. */
-function CountsCard({ card: c }: { card: TopicCard }) {
+function Counts({ card: c }: { card: TopicCard }) {
   const { t } = useI18n()
   return (
-    <Card title={t('topic.countsTitle')}>
+    <>
+      <h3 className="fs-subtitle">{t('topic.countsTitle')}</h3>
       <p className="ui-muted">
         {t('topics.counts', { active: c.topic.questions_active, total: c.topic.questions_total })} ·{' '}
         {t('topic.noSoftware', { active: c.no_software.questions_active, total: c.no_software.questions_total })}
@@ -230,12 +244,12 @@ function CountsCard({ card: c }: { card: TopicCard }) {
           </TableBody>
         </Table>
       </div>
-    </Card>
+    </>
   )
 }
 
 /** Удаление темы без подтем, вопросов и ссылок; иначе — только архив (FR-PT-4). */
-function DeleteTopicCard({ topic }: { topic: Topic }) {
+function DeleteTopic({ topic }: { topic: Topic }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
   const [, navigate] = useLocation()
@@ -250,11 +264,11 @@ function DeleteTopicCard({ topic }: { topic: Topic }) {
     onError: (err: unknown) => toast.error(errorText(err, tryT)),
   })
   return (
-    <Card>
+    <div className="fs-section">
       <p className="ui-muted">{t('topic.deleteHint')}</p>
       <ConfirmButton question={t('topic.deleteConfirm')} onConfirm={() => remove.mutate()} loading={remove.isPending}>
         {t('topic.delete')}
       </ConfirmButton>
-    </Card>
+    </div>
   )
 }

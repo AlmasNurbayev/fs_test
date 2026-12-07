@@ -88,6 +88,8 @@ html:has(.ui-modal-overlay) * {
 .ui-button[data-focus-visible],
 .ui-input-group__button[data-focus-visible],
 .ui-select__button[data-focus-visible],
+.ui-tabs__tab[data-focus-visible],
+.ui-tabs__panel[data-focus-visible],
 .ui-nav a:focus-visible,
 .ui-link:focus-visible {
   outline: 2px solid var(--fs-color-primary);
@@ -130,6 +132,38 @@ html:has(.ui-modal-overlay) * {
 
 .ui-link {
   color: var(--fs-color-primary);
+}
+
+/* --- Вкладки --- */
+.ui-tabs__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-xs);
+  margin-bottom: var(--fs-space-lg);
+  border-bottom: 1px solid var(--fs-color-border);
+}
+
+.ui-tabs__tab {
+  padding: var(--fs-space-sm) var(--fs-space-md);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--fs-color-text-secondary);
+  cursor: pointer;
+}
+
+.ui-tabs__tab[data-hovered] {
+  color: var(--fs-color-primary);
+}
+
+.ui-tabs__tab[data-selected] {
+  border-bottom-color: var(--fs-color-primary);
+  color: var(--fs-color-primary);
+  font-weight: 600;
+}
+
+/* Неактивные панели смонтированы, чтобы формы не теряли ввод, но не видны. */
+.ui-tabs__panel[data-inert] {
+  display: none;
 }
 
 /* --- Карточки, сообщения, метки --- */
