@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { changePasswordSchema, clientSchema, emailOrNull, examineeGenerateSchema, parsePeople, textOrNull, userCreateSchema } from './index'
+import {
+  changePasswordSchema,
+  clientSchema,
+  emailOrNull,
+  examineeGenerateSchema,
+  parsePeople,
+  projectSchema,
+  textOrNull,
+  userCreateSchema,
+  versionSchema,
+} from './index'
 
 describe('changePasswordSchema', () => {
   it('новый пароль и повтор должны совпадать', () => {
@@ -75,5 +85,24 @@ describe('parsePeople', () => {
     expect(examineeGenerateSchema.safeParse({ ...base, people: 'Иванов\t' + '1'.repeat(51) }).error?.issues[0]?.message).toBe(
       'field.personnel_no_long',
     )
+  })
+})
+
+describe('projectSchema', () => {
+  it('код и название обязательны, пробелы обрезаются (FR-PT-1)', () => {
+    expect(projectSchema.safeParse({ code: ' ', name: 'П', description: '', is_active: true }).success).toBe(false)
+    const r = projectSchema.safeParse({ code: ' ZUP ', name: ' Миграция ', description: '', is_active: true })
+    expect(r.data).toMatchObject({ code: 'ZUP', name: 'Миграция' })
+  })
+})
+
+describe('versionSchema', () => {
+  it('номера — целые от 0 до 9999, релиз можно не указывать (решение 71)', () => {
+    expect(versionSchema.safeParse({ major: '3', minor: '1', release: '' }).success).toBe(true)
+    expect(versionSchema.safeParse({ major: '3', minor: '1', release: '25' }).success).toBe(true)
+    expect(versionSchema.safeParse({ major: '', minor: '1', release: '' }).success).toBe(false)
+    expect(versionSchema.safeParse({ major: '3', minor: '1.5', release: '' }).success).toBe(false)
+    const r = versionSchema.safeParse({ major: '3', minor: '10000', release: '' })
+    expect(r.error?.issues[0]).toMatchObject({ path: ['minor'], message: 'field.version_number' })
   })
 })

@@ -15,10 +15,12 @@ type Item = { id: number | 'all'; name: string; code?: string; archived?: boolea
  * Выбор клиента с поиском на сервере по названию и коду (FR-CL-2): клиентов может быть
  * много, поэтому в списке — первые 20 совпадений. С allowAll первый вариант — «Все клиенты».
  */
-export function ClientPicker({ value, onChange, allowAll }: {
+export function ClientPicker({ value, onChange, allowAll, label }: {
   value: ClientChoice | undefined
   onChange: (v: ClientChoice) => void
   allowAll?: boolean
+  /** Подпись поля; по умолчанию — «Клиент». */
+  label?: string
 }) {
   const { t } = useI18n()
   // null — пользователь ничего не вводил: в поле название выбранного клиента.
@@ -58,7 +60,7 @@ export function ClientPicker({ value, onChange, allowAll }: {
       menuTrigger="focus"
       allowsEmptyCollection
     >
-      <Label className="ui-field__label">{t('clientPicker.label')}</Label>
+      <Label className="ui-field__label">{label ?? t('clientPicker.label')}</Label>
       <div className="ui-combobox__group">
         <Input className="ui-input" placeholder={t('clientPicker.placeholder')} />
         <Button className="ui-combobox__button" aria-label={t('clientPicker.open')}>

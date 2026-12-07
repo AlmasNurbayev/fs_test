@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'wouter'
 
-import { can, canReadClients, type Me } from '@shared/api'
+import { can, canReadClients, canReadSoftware, type Me } from '@shared/api'
 import { useLogout } from '@shared/session'
 
 import { useI18n } from '../i18n'
@@ -16,6 +16,7 @@ export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
     { href: '/', label: t('nav.home') },
     canReadClients(me) && { href: '/clients', label: t('nav.clients') },
     can(me, 'clients.manage') && { href: '/examinees', label: t('nav.examinees') },
+    canReadSoftware(me) && { href: '/software', label: t('nav.software') },
     can(me, 'users.manage') && { href: '/users', label: t('nav.users') },
     { href: '/profile', label: t('nav.profile') },
     can(me, 'api.spec') && { href: '/api-docs', label: t('nav.apiDocs') },

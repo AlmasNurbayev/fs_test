@@ -14,6 +14,9 @@ export type Client = Schemas['Client']
 export type Examinee = Schemas['Examinee']
 export type ExamineeCard = Schemas['ExamineeCard']
 export type ExamineeDuplicates = Schemas['ExamineeDuplicates']
+export type Project = Schemas['Project']
+export type Software = Schemas['Software']
+export type SoftwareVersion = Schemas['SoftwareVersion']
 export type Session = Schemas['Session']
 export type Role = Schemas['Role']
 export type StaffRole = Schemas['StaffRole']
@@ -29,6 +32,7 @@ export type Permission =
   | 'sessions.examinees'
   | 'clients.manage'
   | 'catalog.manage'
+  | 'tests.manage'
 
 export function can(me: Me | null | undefined, perm: Permission): boolean {
   return !!me && me.permissions.includes(perm)
@@ -37,6 +41,16 @@ export function can(me: Me | null | undefined, perm: Permission): boolean {
 /** Читать список клиентов может и методист: ему нужен выбор владельца материала (FR-CL-2). */
 export function canReadClients(me: Me | null | undefined): boolean {
   return can(me, 'clients.manage') || can(me, 'catalog.manage')
+}
+
+/** Проекты читают менеджер (ведёт их) и методист (собирает тесты), FR-PT-1. */
+export function canReadProjects(me: Me | null | undefined): boolean {
+  return can(me, 'clients.manage') || can(me, 'tests.manage')
+}
+
+/** Справочник ПО читают все внутренние роли, ведёт — catalog.manage (FR-PT-7). */
+export function canReadSoftware(me: Me | null | undefined): boolean {
+  return can(me, 'catalog.manage') || can(me, 'tests.manage') || can(me, 'clients.manage')
 }
 
 export function isStaff(me: Me): boolean {

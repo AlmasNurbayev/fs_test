@@ -90,7 +90,7 @@ export function CreateUserModal({ open, onClose }: { open: boolean; onClose: () 
           <TextField control={control} name="login" label={t('user.login')} hint={t('field.login_format')} autoComplete="off" required />
           <TextField control={control} name="full_name" label={t('user.fullName')} autoComplete="off" required />
           <TextField control={control} name="email" type="email" label={t('user.email')} autoComplete="off" />
-          <CheckboxGroupField control={control} name="roles" label={t('user.roles')} options={roleOptions(tryT)} hint={t('user.clientsHint')} required />
+          <CheckboxGroupField control={control} name="roles" label={t('user.roles')} options={roleOptions(tryT)} hint={t('user.clientsCreateHint')} required />
           <PasswordField control={control} name="password" label={t('user.password')} hint={t('user.passwordHint')} autoComplete="new-password" />
           {showAlert && <Alert tone="error" title={errorText(create.error, tryT)} />}
         </form>

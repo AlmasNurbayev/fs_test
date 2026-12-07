@@ -32,6 +32,8 @@ type Deps struct {
 	Users     *service.Users
 	Clients   *service.Clients
 	Examinees *service.Examinees
+	Projects  *service.Projects
+	Software  *service.Software
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -55,6 +57,8 @@ func NewRouter(d Deps) http.Handler {
 	uh := &userHandlers{users: d.Users, auth: d.Auth}
 	ch := &clientHandlers{clients: d.Clients}
 	eh := &examineeHandlers{svc: d.Examinees}
+	ph := &projectHandlers{svc: d.Projects}
+	sh := &softwareHandlers{svc: d.Software}
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
@@ -118,6 +122,21 @@ func NewRouter(d Deps) http.Handler {
 			a.Put("/examinees/{examineeId}", eh.update)
 			a.Post("/examinees/{examineeId}/job-history", eh.addJob)
 			a.Put("/examinees/{examineeId}/password", eh.resetPassword)
+			// Проекты (FR-PT-1): ведут администратор и менеджер, методист читает.
+			a.Get("/projects", ph.list)
+			a.Post("/projects", ph.create)
+			a.Get("/projects/{projectId}", ph.get)
+			a.Put("/projects/{projectId}", ph.update)
+			a.Delete("/projects/{projectId}", ph.remove)
+			// Справочник ПО и версий (FR-PT-7, решение 71): ведут методист и администратор.
+			a.Get("/software", sh.list)
+			a.Post("/software", sh.create)
+			a.Get("/software/{softwareId}", sh.get)
+			a.Put("/software/{softwareId}", sh.update)
+			a.Delete("/software/{softwareId}", sh.remove)
+			a.Post("/software/{softwareId}/versions", sh.createVersion)
+			a.Put("/software-versions/{versionId}", sh.updateVersion)
+			a.Delete("/software-versions/{versionId}", sh.removeVersion)
 
 			a.With(RequirePerm(auth.PermAPISpec)).Get("/openapi.yaml", openapiSpec)
 		})

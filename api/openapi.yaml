@@ -29,6 +29,10 @@ tags:
     description: Сотрудники клиентов (тестируемые), автогенерация и история должностей (FR-CL-4, FR-CL-7, FR-CL-8)
   - name: clients
     description: Справочник клиентов (FR-CL-1…3), область видимости менеджера (FR-ROLE-2)
+  - name: projects
+    description: Проекты клиентов (FR-PT-1)
+  - name: software
+    description: Справочник ПО и версий — мажор, минор, релиз (FR-PT-7, решение 71)
   - name: system
     description: Служебное
 
@@ -887,6 +891,410 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
 
+  /projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      summary: Список проектов (FR-PT-1)
+      description: |
+        Администратор и методист видят проекты всех клиентов, менеджер — своих (FR-ROLE-2,
+        решение 26). Методист только читает: проекты нужны ему для тестов.
+      parameters:
+        - name: client_id
+          in: query
+          description: Только проекты этого клиента
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: q
+          in: query
+          description: Поиск по названию и коду (подстрока, без учёта регистра)
+          schema:
+            type: string
+            maxLength: 200
+        - name: is_active
+          in: query
+          description: false — архив
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: Поле сортировки, с минусом — по убыванию (NFR-P-5)
+          schema:
+            type: string
+            enum: [name, -name, code, -code, client, -client, created_at, -created_at]
+            default: name
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [projects]
+      operationId: createProject
+      summary: Создать проект клиента (FR-PT-1)
+      description: |
+        Администратор и менеджер своих клиентов. Проект заводят только у активного клиента:
+        у клиента в архиве — `409 client_archived`. Код уникален в пределах клиента без учёта
+        регистра (`409 already_exists`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: Проект создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      operationId: getProject
+      summary: Проект
+      description: Проект чужого клиента — `404` (FR-ROLE-2).
+      responses:
+        '200':
+          description: Проект
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [projects]
+      operationId: updateProject
+      summary: Изменить или архивировать проект (FR-PT-1)
+      description: |
+        Клиент проекта не меняется (FR-PT-2a — v1.1). `is_active: false` — архивация.
+        Вернуть проект из архива можно, только если клиент активен (`409 client_archived`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUpdate'
+      responses:
+        '200':
+          description: Проект изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [projects]
+      operationId: deleteProject
+      summary: Удалить проект без тестов
+      description: Проект с тестами не удаляется (`409 project_in_use`) — только архивируется.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Проект удалён
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /software:
+    get:
+      tags: [software]
+      operationId: listSoftware
+      summary: Справочник ПО (FR-PT-7)
+      description: Читают все сотрудники организатора, ведут методист и администратор.
+      parameters:
+        - name: q
+          in: query
+          description: Поиск по названию и краткому названию
+          schema:
+            type: string
+            maxLength: 200
+        - name: is_active
+          in: query
+          description: false — архив
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: Поле сортировки, с минусом — по убыванию (NFR-P-5)
+          schema:
+            type: string
+            enum: [name, -name, short_name, -short_name, created_at, -created_at]
+            default: name
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoftwareList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [software]
+      operationId: createSoftware
+      summary: Добавить ПО (FR-PT-7)
+      description: Название и краткое название уникальны без учёта регистра (`409 already_exists`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SoftwareCreate'
+      responses:
+        '201':
+          description: ПО добавлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Software'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /software/{softwareId}:
+    parameters:
+      - $ref: '#/components/parameters/SoftwareId'
+    get:
+      tags: [software]
+      operationId: getSoftware
+      summary: ПО и его версии
+      responses:
+        '200':
+          description: ПО и версии по возрастанию номера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoftwareCard'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [software]
+      operationId: updateSoftware
+      summary: Изменить или архивировать ПО
+      description: |
+        `is_active: false` — архив: ПО не предлагается в новых вопросах и тестах, а то,
+        что на него уже ссылается, не меняется.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SoftwareUpdate'
+      responses:
+        '200':
+          description: ПО изменено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Software'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [software]
+      operationId: deleteSoftware
+      summary: Удалить ПО без версий
+      description: ПО с версиями, вопросами или тестами не удаляется (`409 software_in_use`) — только архивируется.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: ПО удалено
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /software/{softwareId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/SoftwareId'
+    post:
+      tags: [software]
+      operationId: createSoftwareVersion
+      summary: Добавить версию ПО (FR-PT-7, решение 71)
+      description: |
+        Версия — мажор, минор и релиз (по умолчанию 0), каждое число от 0 до 9999.
+        Тройка уникальна в пределах ПО (`409 already_exists`). Номера потом не меняются:
+        на версию ссылаются вопросы и тесты.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SoftwareVersionCreate'
+      responses:
+        '201':
+          description: Версия добавлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoftwareVersion'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /software-versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    put:
+      tags: [software]
+      operationId: updateSoftwareVersion
+      summary: Архивировать версию или вернуть из архива
+      description: Меняется только признак активности; номера версии неизменны.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SoftwareVersionUpdate'
+      responses:
+        '200':
+          description: Версия изменена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoftwareVersion'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [software]
+      operationId: deleteSoftwareVersion
+      summary: Удалить неиспользованную версию
+      description: Версия, на которую ссылаются вопросы или тесты, не удаляется (`409 software_in_use`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Версия удалена
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
 components:
   securitySchemes:
     session:
@@ -914,6 +1322,24 @@ components:
         $ref: '#/components/schemas/Id'
     ClientId:
       name: clientId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    SoftwareId:
+      name: softwareId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    VersionId:
+      name: versionId
       in: path
       required: true
       schema:
@@ -1190,6 +1616,225 @@ components:
         total:
           type: integer
           minimum: 0
+      additionalProperties: false
+
+    Project:
+      type: object
+      required: [id, client_id, client_name, code, name, description, is_active, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        client_id:
+          $ref: '#/components/schemas/Id'
+        client_name:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    ProjectList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    ProjectCreate:
+      type: object
+      required: [client_id, code, name]
+      properties:
+        client_id:
+          $ref: '#/components/schemas/Id'
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+      additionalProperties: false
+
+    ProjectUpdate:
+      type: object
+      required: [code, name, is_active]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+        is_active:
+          type: boolean
+      additionalProperties: false
+
+    Software:
+      type: object
+      required: [id, name, short_name, is_active, versions_count, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+          example: '1С:Зарплата и управление персоналом'
+        short_name:
+          type: string
+          example: ЗУП
+        is_active:
+          type: boolean
+        versions_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    SoftwareList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Software'
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    SoftwareCreate:
+      type: object
+      required: [name, short_name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        short_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+      additionalProperties: false
+
+    SoftwareUpdate:
+      type: object
+      required: [name, short_name, is_active]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        short_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        is_active:
+          type: boolean
+      additionalProperties: false
+
+    SoftwareVersion:
+      type: object
+      required: [id, software_id, major, minor, release, label, is_active, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        software_id:
+          $ref: '#/components/schemas/Id'
+        major:
+          type: integer
+          minimum: 0
+          maximum: 9999
+        minor:
+          type: integer
+          minimum: 0
+          maximum: 9999
+        release:
+          type: integer
+          minimum: 0
+          maximum: 9999
+        label:
+          type: string
+          description: Для показа — «3.1.25», при релизе 0 — «3.1» (решение 71)
+          example: '3.1.25'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    SoftwareCard:
+      type: object
+      required: [software, versions]
+      properties:
+        software:
+          $ref: '#/components/schemas/Software'
+        versions:
+          type: array
+          description: По возрастанию номера
+          items:
+            $ref: '#/components/schemas/SoftwareVersion'
+      additionalProperties: false
+
+    SoftwareVersionCreate:
+      type: object
+      required: [major, minor]
+      properties:
+        major:
+          type: integer
+          minimum: 0
+          maximum: 9999
+        minor:
+          type: integer
+          minimum: 0
+          maximum: 9999
+        release:
+          type: integer
+          minimum: 0
+          maximum: 9999
+          default: 0
+      additionalProperties: false
+
+    SoftwareVersionUpdate:
+      type: object
+      required: [is_active]
+      properties:
+        is_active:
+          type: boolean
       additionalProperties: false
 
     ClientFields:

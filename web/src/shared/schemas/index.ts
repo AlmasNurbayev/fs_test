@@ -72,6 +72,35 @@ export const clientSchema = z.object({
 })
 export type ClientForm = z.infer<typeof clientSchema>
 
+/** Проект клиента (FR-PT-1): ограничения — как в api/openapi.yaml (ProjectCreate). */
+export const projectSchema = z.object({
+  code: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(50, tooLong)),
+  name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(200, tooLong)),
+  description: optionalText(2000),
+  /** false — в архиве; в форме создания не показывается. */
+  is_active: z.boolean(),
+})
+export type ProjectForm = z.infer<typeof projectSchema>
+
+/** ПО из справочника (FR-PT-7). */
+export const softwareSchema = z.object({
+  name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(200, tooLong)),
+  short_name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(50, tooLong)),
+  is_active: z.boolean(),
+})
+export type SoftwareForm = z.infer<typeof softwareSchema>
+
+/** Номер версии — целое от 0 до 9999 (решение 71); в форме — строка. */
+const versionNumber = z.string().check(z.trim(), z.regex(/^\d{1,4}$/, 'field.version_number'))
+
+/** Версия ПО: мажор, минор и релиз; пустой релиз — 0 (решение 71). */
+export const versionSchema = z.object({
+  major: versionNumber,
+  minor: versionNumber,
+  release: z.string().check(z.trim(), z.regex(/^\d{0,4}$/, 'field.version_number')),
+})
+export type VersionForm = z.infer<typeof versionSchema>
+
 /** Автогенерация сотрудников (FR-CL-7): ФИО — по строке на человека, не больше 200. */
 export const examineeGenerateSchema = z.object({
   people: z.string().check(

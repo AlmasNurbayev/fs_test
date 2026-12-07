@@ -41,6 +41,9 @@ var constraintErrors = map[string]*Error{
 	"topics_sibling_name_uq":            ErrAlreadyExists,
 	"projects_client_code_uq":           ErrAlreadyExists,
 	"clients_code_uq":                   ErrAlreadyExists,
+	"software_name_uq":                  ErrAlreadyExists,
+	"software_short_name_uq":            ErrAlreadyExists,
+	"software_versions_number_uq":       ErrAlreadyExists,
 	"user_clients_client_id_fkey":       ErrUnknownClient,
 	"examinees_client_personnel_no_uq":  ErrPersonnelNoTaken,
 }

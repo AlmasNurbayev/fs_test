@@ -25,6 +25,9 @@ export const errorsRu = {
   'error.client_in_use': 'С клиентом связаны данные: его можно только архивировать',
   'error.examinee_duplicates': 'В списке есть сотрудники, которые уже заведены у клиента или повторяются',
   'error.personnel_no_taken': 'Этот табельный номер уже у другого сотрудника клиента',
+  'error.client_archived': 'Клиент в архиве: сначала верните его из архива',
+  'error.project_in_use': 'В проекте есть тесты: его можно только архивировать',
+  'error.software_in_use': 'ПО или версия уже используются: их можно только архивировать',
   'field.required': 'Обязательное поле',
   'field.invalid': 'Неверное значение',
   'field.too_short': 'Не короче {min} символов',
@@ -39,6 +42,7 @@ export const errorsRu = {
   'field.taken': 'Уже занято у другого сотрудника клиента',
   'field.people_line': 'В каждой строке нужно ФИО не длиннее 200 символов',
   'field.personnel_no_long': 'Табельный номер — не длиннее 50 символов',
+  'field.version_number': 'Целое число от 0 до 9999',
 }
 
 export type ErrorKey = keyof typeof errorsRu
@@ -68,6 +72,9 @@ export const errorsKk: Record<ErrorKey, string> = {
   'error.client_in_use': 'Клиентке байланысты деректер бар: оны тек мұрағаттауға болады',
   'error.examinee_duplicates': 'Тізімде клиентте бұрыннан бар немесе қайталанатын қызметкерлер бар',
   'error.personnel_no_taken': 'Бұл табель нөмірі клиенттің басқа қызметкерінде бар',
+  'error.client_archived': 'Клиент мұрағатта: алдымен оны мұрағаттан қайтарыңыз',
+  'error.project_in_use': 'Жобада тесттер бар: оны тек мұрағаттауға болады',
+  'error.software_in_use': 'БҚ немесе нұсқа қолданылуда: оларды тек мұрағаттауға болады',
   'field.required': 'Міндетті өріс',
   'field.invalid': 'Мәні қате',
   'field.too_short': 'Кемінде {min} таңба',
@@ -82,6 +89,7 @@ export const errorsKk: Record<ErrorKey, string> = {
   'field.taken': 'Клиенттің басқа қызметкерінде бар',
   'field.people_line': 'Әр жолда ұзындығы 200 таңбадан аспайтын аты-жөні болуы керек',
   'field.personnel_no_long': 'Табель нөмірі 50 таңбадан аспауы керек',
+  'field.version_number': '0-ден 9999-ға дейінгі бүтін сан',
 }
 
 type TryT = (key: string, vars?: Record<string, string | number>) => string | undefined

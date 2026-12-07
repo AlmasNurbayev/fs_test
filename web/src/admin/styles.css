@@ -220,3 +220,40 @@ body {
 .fs-swagger {
   min-height: 200px;
 }
+
+.fs-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-xs);
+}
+
+.fs-subtitle {
+  margin: var(--fs-space-lg) 0 var(--fs-space-sm);
+  font-size: var(--fs-font-size-lg);
+}
+
+.fs-bound-clients {
+  display: grid;
+  gap: var(--fs-space-xs);
+  margin: 0 0 var(--fs-space-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.fs-bound-clients li {
+  display: flex;
+  align-items: center;
+  gap: var(--fs-space-sm);
+}
+
+/* Короткие поля в ряд: выравнивание по верху, чтобы подсказка или ошибка под одним полем не сдвигала соседние. */
+.fs-inline-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--fs-space-md);
+}
+
+.fs-inline-fields > .ui-field {
+  flex: 0 1 160px;
+}

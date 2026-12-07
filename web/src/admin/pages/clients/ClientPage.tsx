@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation } from 'wouter'
 
-import { api, can, isApiError, unwrap, type Client } from '@shared/api'
+import { api, can, canReadProjects, isApiError, unwrap, type Client } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
 import { formatDateTime } from '@shared/format'
 import { clientSchema, type ClientForm } from '@shared/schemas'
@@ -18,6 +18,7 @@ import { Alert, Card, Result, Tag } from '../../ui/Card'
 import { ConfirmButton, Modal } from '../../ui/overlays'
 import { toast } from '../../ui/toast'
 import { ClientFields } from './ClientFields'
+import { ClientProjects } from './ClientProjects'
 import { CLIENT_FIELDS, clientBody, clientToForm } from './clientForm'
 
 /** Карточка клиента: правка, архивация и удаление (FR-CL-1, FR-CL-3). Методист — только просмотр. */
@@ -55,6 +56,7 @@ export default function ClientPage({ id }: { id: number }) {
         </p>
         {manage ? <EditClientForm key={c.updated_at} client={c} /> : <ClientDetails client={c} />}
       </Card>
+      {canReadProjects(me) && <ClientProjects client={c} manage={manage} />}
       {manage && <ClientActions client={c} />}
     </>
   )
@@ -107,6 +109,8 @@ function EditClientForm({ client }: { client: Client }) {
       await qc.invalidateQueries({ queryKey: ['clients'] })
       // Архивация блокирует сотрудников клиента (решение 67) — их списки устарели.
       if (!c.is_active && client.is_active) await qc.invalidateQueries({ queryKey: ['examinees'] })
+      // …и уносит в архив его проекты (FR-CL-3).
+      if (c.is_active !== client.is_active) await qc.invalidateQueries({ queryKey: ['projects'] })
       if (c.is_active === client.is_active) toast.success(t('common.saved'))
       else toast.success(c.is_active ? t('client.restored') : t('client.archived'))
       navigate('/clients')

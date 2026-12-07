@@ -495,6 +495,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список проектов (FR-PT-1)
+         * @description Администратор и методист видят проекты всех клиентов, менеджер — своих (FR-ROLE-2,
+         *     решение 26). Методист только читает: проекты нужны ему для тестов.
+         */
+        get: operations["listProjects"];
+        put?: never;
+        /**
+         * Создать проект клиента (FR-PT-1)
+         * @description Администратор и менеджер своих клиентов. Проект заводят только у активного клиента:
+         *     у клиента в архиве — `409 client_archived`. Код уникален в пределах клиента без учёта
+         *     регистра (`409 already_exists`).
+         */
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Проект
+         * @description Проект чужого клиента — `404` (FR-ROLE-2).
+         */
+        get: operations["getProject"];
+        /**
+         * Изменить или архивировать проект (FR-PT-1)
+         * @description Клиент проекта не меняется (FR-PT-2a — v1.1). `is_active: false` — архивация.
+         *     Вернуть проект из архива можно, только если клиент активен (`409 client_archived`).
+         */
+        put: operations["updateProject"];
+        post?: never;
+        /**
+         * Удалить проект без тестов
+         * @description Проект с тестами не удаляется (`409 project_in_use`) — только архивируется.
+         */
+        delete: operations["deleteProject"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/software": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Справочник ПО (FR-PT-7)
+         * @description Читают все сотрудники организатора, ведут методист и администратор.
+         */
+        get: operations["listSoftware"];
+        put?: never;
+        /**
+         * Добавить ПО (FR-PT-7)
+         * @description Название и краткое название уникальны без учёта регистра (`409 already_exists`).
+         */
+        post: operations["createSoftware"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/software/{softwareId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                softwareId: components["parameters"]["SoftwareId"];
+            };
+            cookie?: never;
+        };
+        /** ПО и его версии */
+        get: operations["getSoftware"];
+        /**
+         * Изменить или архивировать ПО
+         * @description `is_active: false` — архив: ПО не предлагается в новых вопросах и тестах, а то,
+         *     что на него уже ссылается, не меняется.
+         */
+        put: operations["updateSoftware"];
+        post?: never;
+        /**
+         * Удалить ПО без версий
+         * @description ПО с версиями, вопросами или тестами не удаляется (`409 software_in_use`) — только архивируется.
+         */
+        delete: operations["deleteSoftware"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/software/{softwareId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                softwareId: components["parameters"]["SoftwareId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Добавить версию ПО (FR-PT-7, решение 71)
+         * @description Версия — мажор, минор и релиз (по умолчанию 0), каждое число от 0 до 9999.
+         *     Тройка уникальна в пределах ПО (`409 already_exists`). Номера потом не меняются:
+         *     на версию ссылаются вопросы и тесты.
+         */
+        post: operations["createSoftwareVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/software-versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versionId: components["parameters"]["VersionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Архивировать версию или вернуть из архива
+         * @description Меняется только признак активности; номера версии неизменны.
+         */
+        put: operations["updateSoftwareVersion"];
+        post?: never;
+        /**
+         * Удалить неиспользованную версию
+         * @description Версия, на которую ссылаются вопросы или тесты, не удаляется (`409 software_in_use`).
+         */
+        delete: operations["deleteSoftwareVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -616,6 +776,90 @@ export interface components {
         ClientList: {
             items: components["schemas"]["Client"][];
             total: number;
+        };
+        Project: {
+            id: components["schemas"]["Id"];
+            client_id: components["schemas"]["Id"];
+            client_name: string;
+            code: string;
+            name: string;
+            description: string | null;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ProjectList: {
+            items: components["schemas"]["Project"][];
+            total: number;
+        };
+        ProjectCreate: {
+            client_id: components["schemas"]["Id"];
+            code: string;
+            name: string;
+            description?: string | null;
+        };
+        ProjectUpdate: {
+            code: string;
+            name: string;
+            description?: string | null;
+            is_active: boolean;
+        };
+        Software: {
+            id: components["schemas"]["Id"];
+            /** @example 1С:Зарплата и управление персоналом */
+            name: string;
+            /** @example ЗУП */
+            short_name: string;
+            is_active: boolean;
+            versions_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SoftwareList: {
+            items: components["schemas"]["Software"][];
+            total: number;
+        };
+        SoftwareCreate: {
+            name: string;
+            short_name: string;
+        };
+        SoftwareUpdate: {
+            name: string;
+            short_name: string;
+            is_active: boolean;
+        };
+        SoftwareVersion: {
+            id: components["schemas"]["Id"];
+            software_id: components["schemas"]["Id"];
+            major: number;
+            minor: number;
+            release: number;
+            /**
+             * @description Для показа — «3.1.25», при релизе 0 — «3.1» (решение 71)
+             * @example 3.1.25
+             */
+            label: string;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SoftwareCard: {
+            software: components["schemas"]["Software"];
+            /** @description По возрастанию номера */
+            versions: components["schemas"]["SoftwareVersion"][];
+        };
+        SoftwareVersionCreate: {
+            major: number;
+            minor: number;
+            /** @default 0 */
+            release: number;
+        };
+        SoftwareVersionUpdate: {
+            is_active: boolean;
         };
         /** @description Пустые необязательные поля сохраняются как null. */
         ClientFields: {
@@ -806,6 +1050,9 @@ export interface components {
         XRequestedWith: string;
         UserId: components["schemas"]["Id"];
         ClientId: components["schemas"]["Id"];
+        ProjectId: components["schemas"]["Id"];
+        SoftwareId: components["schemas"]["Id"];
+        VersionId: components["schemas"]["Id"];
         ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
         Limit: number;
@@ -1676,6 +1923,413 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: {
+                /** @description Только проекты этого клиента */
+                client_id?: components["schemas"]["Id"];
+                /** @description Поиск по названию и коду (подстрока, без учёта регистра) */
+                q?: string;
+                /** @description false — архив */
+                is_active?: boolean;
+                /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
+                sort?: "name" | "-name" | "code" | "-code" | "client" | "-client" | "created_at" | "-created_at";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница списка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreate"];
+            };
+        };
+        responses: {
+            /** @description Проект создан */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Проект */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateProject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectUpdate"];
+            };
+        };
+        responses: {
+            /** @description Проект изменён */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteProject: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Проект удалён */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listSoftware: {
+        parameters: {
+            query?: {
+                /** @description Поиск по названию и краткому названию */
+                q?: string;
+                /** @description false — архив */
+                is_active?: boolean;
+                /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
+                sort?: "name" | "-name" | "short_name" | "-short_name" | "created_at" | "-created_at";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница списка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createSoftware: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoftwareCreate"];
+            };
+        };
+        responses: {
+            /** @description ПО добавлено */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Software"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getSoftware: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                softwareId: components["parameters"]["SoftwareId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ПО и версии по возрастанию номера */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareCard"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateSoftware: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                softwareId: components["parameters"]["SoftwareId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoftwareUpdate"];
+            };
+        };
+        responses: {
+            /** @description ПО изменено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Software"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteSoftware: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                softwareId: components["parameters"]["SoftwareId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ПО удалено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createSoftwareVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                softwareId: components["parameters"]["SoftwareId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoftwareVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description Версия добавлена */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    updateSoftwareVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                versionId: components["parameters"]["VersionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoftwareVersionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Версия изменена */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftwareVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteSoftwareVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                versionId: components["parameters"]["VersionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Версия удалена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

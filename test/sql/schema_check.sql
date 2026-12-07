@@ -115,6 +115,19 @@ UPDATE attempts SET status = 'finished', finished_at = now(), finish_reason = 'u
 SELECT pg_temp.expect_error(format($f$UPDATE attempts SET annulled_at = now(), annulled_by = 1 WHERE id = %s$f$, :t1), '23514', 'attempts_annul_ck');
 UPDATE attempts SET annulled_at = now(), annulled_by = 1, annul_reason = 'ответы за 2 секунды' WHERE id = :t1;
 
+-- версии ПО: релиз — третье число (миграция 000003, решение 71)
+SELECT pg_temp.expect_error($$INSERT INTO software_versions (software_id, major, minor) VALUES (1, 3, 1)$$, '23505', 'software_versions_number_uq');
+SELECT pg_temp.expect_error($$INSERT INTO software_versions (software_id, major, minor, release) VALUES (1, 3, 1, 10000)$$, '23514', 'software_versions_release_ck');
+INSERT INTO software_versions (software_id, major, minor, release) VALUES (1, 3, 1, 25), (1, 3, 1, 9), (1, 3, 10, 0);
+DO $$
+BEGIN
+    -- порядок: 3.1.0 < 3.1.9 < 3.1.25 < 3.2.0 < 3.10.0 (числа, а не строки)
+    IF (SELECT string_agg(format('%s.%s.%s', major, minor, release), ' ' ORDER BY sort_key)
+        FROM software_versions WHERE software_id = 1) <> '3.1.0 3.1.9 3.1.25 3.2.0 3.10.0' THEN
+        RAISE EXCEPTION 'FAIL: порядок версий по sort_key';
+    END IF;
+END $$;
+
 -- сотрудники: табельный номер уникален внутри клиента (миграция 000002, решение 70)
 UPDATE examinees SET personnel_no = '007' WHERE id = 1;
 INSERT INTO users (login, full_name) VALUES ('ivanov2', 'Иванов И.И.'), ('ivanov3', 'Иванов И.И.');

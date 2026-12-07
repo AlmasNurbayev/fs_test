@@ -1,6 +1,6 @@
 # Схема базы данных
 
-Версия 5 · соответствует требованиям v0.26 · 07.12.2026
+Версия 7 · соответствует требованиям v0.37 · 07.12.2026
 
 Схема описана миграциями в [`migrations/`](../migrations/): начальной [`000001_init`](../migrations/000001_init.up.sql) и инкрементными. Этот документ объясняет устройство схемы и решения; источник истины по колонкам — сами миграции.
 
@@ -10,6 +10,7 @@
 |---|---|
 | `000001_init` | Начальная схема |
 | `000002_examinees_personnel_no` | Уникальный табельный номер сотрудника у клиента: `examinees_client_personnel_no_uq` (решение 70) |
+| `000003_software_versions_release` | Релиз — третье число версии ПО: `release`, уникальность `software_versions_number_uq`, `sort_key` — `bigint` (решение 71) |
 
 Начальная миграция проверена на PostgreSQL 19.0:
 - накатывается и откатывается без ошибок;
@@ -89,9 +90,10 @@ attempts ──< attempt_events, attempt_annulments;   attempts ──○ certif
 
 ### 3.3. Версии ПО (FR-PT-7, FR-Q-11, FR-T-15)
 
-- `software_versions.sort_key = major * 10000 + minor` — сравнимый номер версии (вычисляемый столбец).
+- Версия — три числа: `major`, `minor`, `release` (релиз, по умолчанию 0; миграция `000003`, решение 71). Тройка уникальна в пределах ПО (`software_versions_number_uq`).
+- `software_versions.sort_key = major·10⁸ + minor·10⁴ + release` (`bigint`, вычисляемый столбец) — сравнимый номер версии: 3.1.9 < 3.1.25 < 3.10.0.
 - Вопрос: `software_id`, `version_from_id` (обязательна при ПО), `version_to_id` (`NULL` — по последнюю). Составные ключи `(version_*_id, software_id)` гарантируют, что обе версии принадлежат ПО вопроса. Порядок «по ≥ с» проверяет сервис.
-- Тест: необязательный `software_version_id`. Вопрос подходит, если он без ПО либо его диапазон включает версию теста.
+- Тест: необязательный `software_version_id`. Вопрос подходит, если он без ПО либо его диапазон включает версию теста. Обе границы включительные: «по 3.1.0» не включает 3.1.10, поэтому, добавляя промежуточную точку, методист проверяет вопросы, закрытые предыдущей (решение 71).
 
 ### 3.4. Неизменяемость (FR-Q-7, FR-T-14, FR-AC-6) — в сервисе
 
@@ -173,7 +175,8 @@ attempts ──< attempt_events, attempt_annulments;   attempts ──○ certif
 | `tests_project_client_fk`, `assignments_*_client_fk` | 23503 | тест, проект и сотрудник относятся к разным клиентам |
 | `attempts_one_active_uq`, `attempts_number_uq` | 23505 | попытка уже начата — вернуть существующую (FR-AC-7) |
 | `attempt_questions_selected_ck` | 23514 | выбранный вариант не относится к вопросу |
-| `users_login_uq`, `topics_sibling_name_uq`, `projects_client_code_uq`, `clients_code_uq` | 23505 | такое значение уже есть |
+| `users_login_uq`, `topics_sibling_name_uq`, `projects_client_code_uq`, `clients_code_uq`, `software_name_uq`, `software_short_name_uq`, `software_versions_number_uq` | 23505 | такое значение уже есть (`already_exists`) |
+| внешние ключи на `projects`, `software`, `software_versions` при удалении | 23503 | проект или ПО используются — только архив (`project_in_use`, `software_in_use`) |
 | `examinees_client_personnel_no_uq` | 23505 | табельный номер уже у другого сотрудника клиента (`personnel_no_taken`, решение 70) |
 | `user_clients_client_id_fkey` | 23503 | клиент не найден (привязка менеджера к клиенту) |
 

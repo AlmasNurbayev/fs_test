@@ -64,7 +64,8 @@ func newEnv(t *testing.T) *env {
 	pub, _ := url.Parse(e.srv.URL)
 	e.srv.Config.Handler = NewRouter(Deps{
 		Logger: discardLogger(), DB: pool, Version: "test",
-		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc), PublicURL: pub, CookieSecure: false,
+		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
+		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), PublicURL: pub, CookieSecure: false,
 	})
 
 	doc := loadSpec(t)
