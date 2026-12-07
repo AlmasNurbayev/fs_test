@@ -11,6 +11,7 @@ import { Alert, Tag } from '../../ui/Card'
 import { Select, SwitchInput } from '../../ui/inputs'
 import { toast } from '../../ui/toast'
 import { questionBody, questionToForm, versionRange } from './questionForm'
+import { ImageList } from './images'
 import { useTopicOptions, useVersionOptions } from './questionRefs'
 
 /**
@@ -65,6 +66,14 @@ export function UsedQuestion({ question: q }: { question: Question }) {
             <Markdown text={q.text} />
           </dd>
         </div>
+        {q.images.length > 0 && (
+          <div>
+            <dt>{t('question.images')}</dt>
+            <dd>
+              <ImageList ids={q.images.map((i) => i.id)} />
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t('question.options')}</dt>
           <dd>

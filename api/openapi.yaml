@@ -1519,6 +1519,11 @@ paths:
           description: Попадал ли вопрос в попытки (FR-Q-7)
           schema:
             type: boolean
+        - name: has_image
+          in: query
+          description: Есть ли у вопроса картинки
+          schema:
+            type: boolean
         - name: q
           in: query
           schema:
@@ -1554,6 +1559,10 @@ paths:
         Владелец вопроса — владелец темы (FR-OWN-1). Проверки (FR-Q-4): 2–10 непустых вариантов,
         хотя бы один правильный, у одиночного выбора ровно один — `422`, `fields.options` =
         `options_count`, `option_text`, `no_correct` или `single_correct`.
+
+        Картинки (`image_ids`, FR-IMG-1) — не больше 10 без повторов, порядок как в списке, того же
+        владельца, что и вопрос (FR-OWN-5): `422`, `fields.image_ids` = `invalid`, `too_many_images`
+        или `foreign_image`.
 
         ПО и версии (FR-Q-11): с ПО обязательна «версия с», «версия по» — не раньше неё
         (`fields.version_to_id = before_from`); архивные ПО и версии выбрать нельзя (`archived`).
@@ -1746,6 +1755,115 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
 
+  /images:
+    post:
+      tags: [questions]
+      operationId: uploadImage
+      summary: Загрузить картинку (FR-IMG-1, FR-IMG-3, FR-IMG-4)
+      description: |
+        Только администратор и методист (`questions.manage`). PNG, JPEG, GIF или WebP; тип
+        определяется по содержимому, SVG не принимается: `422`, `fields.file = not_image`.
+        Размер файла — не больше настройки `image_max_bytes` (по умолчанию 2 МБ):
+        `fields.file = too_large`, предел — в `details.max_bytes`. Ширина и высота — не больше
+        настройки `image_max_side` (по умолчанию 2000 пикселей): `fields.file = side_too_large`,
+        предел — в `details.max_side`.
+
+        Картинка принадлежит владельцу и используется только в его вопросах (FR-OWN-5). Тот же
+        файл у того же владельца повторно не сохраняется (`200`). У клиента в архиве —
+        `409 client_archived`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+        - name: owner
+          in: query
+          required: true
+          description: '`org` — библиотека организатора, `client:{id}` — материалы клиента'
+          schema:
+            type: string
+            pattern: '^(org|client:[1-9][0-9]*)$'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+              additionalProperties: false
+      responses:
+        '200':
+          description: Такой файл у владельца уже есть
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+        '201':
+          description: Картинка сохранена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /images/{imageId}:
+    get:
+      tags: [questions]
+      operationId: getImage
+      summary: Содержимое картинки (FR-IMG-1)
+      description: |
+        Только администратор и методист (`questions.manage`). `ETag` — по содержимому;
+        `Cache-Control: private, no-cache` — копия в браузере действует только после проверки
+        на сервере, поэтому права проверяются при каждом показе (NFR-S-3).
+      parameters:
+        - $ref: '#/components/parameters/ImageId'
+      responses:
+        '200':
+          description: Файл картинки
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Копия в браузере актуальна (`If-None-Match`)
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
 components:
   securitySchemes:
     session:
@@ -1803,6 +1921,12 @@ components:
         $ref: '#/components/schemas/Id'
     QuestionId:
       name: questionId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    ImageId:
+      name: imageId
       in: path
       required: true
       schema:
@@ -2482,7 +2606,7 @@ components:
 
     QuestionSummary:
       type: object
-      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, has_translation, options_count, source_question_id, created_at, updated_at]
+      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, has_translation, options_count, images_count, source_question_id, created_at, updated_at]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -2542,6 +2666,8 @@ components:
         has_translation:
           type: boolean
         options_count:
+          type: integer
+        images_count:
           type: integer
         source_question_id:
           type: integer
@@ -2559,7 +2685,7 @@ components:
 
     Question:
       type: object
-      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, has_translation, options_count, source_question_id, created_at, updated_at, explanation, options]
+      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, has_translation, options_count, images_count, source_question_id, created_at, updated_at, explanation, options, images]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -2619,6 +2745,8 @@ components:
         has_translation:
           type: boolean
         options_count:
+          type: integer
+        images_count:
           type: integer
         source_question_id:
           type: integer
@@ -2639,6 +2767,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AnswerOption'
+        images:
+          type: array
+          description: Картинки по порядку (FR-IMG-1); содержимое — `GET /images/{id}`
+          items:
+            $ref: '#/components/schemas/Image'
+      additionalProperties: false
+
+    Image:
+      type: object
+      required: [id, owner_client_id, mime, size_bytes, width, height]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        owner_client_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          description: Владелец; null — библиотека организатора (FR-OWN-5)
+        mime:
+          type: string
+          enum: [image/png, image/jpeg, image/gif, image/webp]
+        size_bytes:
+          type: integer
+          minimum: 1
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
       additionalProperties: false
 
     QuestionList:
@@ -2707,6 +2866,13 @@ components:
         is_active:
           type: boolean
           default: true
+        image_ids:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: Картинки по порядку (FR-IMG-1), загруженные через `POST /images` тем же владельцем
+          items:
+            $ref: '#/components/schemas/Id'
       additionalProperties: false
 
     QuestionBulk:
@@ -2733,7 +2899,7 @@ components:
 
     QuestionUpdate:
       type: object
-      required: [topic_id, type, text, options, is_active]
+      required: [topic_id, type, text, options, is_active, image_ids]
       properties:
         topic_id:
           $ref: '#/components/schemas/Id'
@@ -2783,6 +2949,13 @@ components:
           nullable: true
         is_active:
           type: boolean
+        image_ids:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: Картинки по порядку (FR-IMG-1), загруженные через `POST /images` тем же владельцем
+          items:
+            $ref: '#/components/schemas/Id'
       additionalProperties: false
 
     ClientFields:

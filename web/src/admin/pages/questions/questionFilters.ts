@@ -14,6 +14,7 @@ export interface QuestionFilters {
   difficulty?: '0' | '1' | '2' | '3'
   active?: 'yes' | 'no'
   used?: 'yes' | 'no'
+  image?: 'yes' | 'no'
   q: string
   /** Сначала новые — по умолчанию. */
   sort: 'id' | '-id'
@@ -46,6 +47,7 @@ export function parseFilters(search: string): QuestionFilters {
     difficulty: oneOf(p.get('difficulty'), ['0', '1', '2', '3']),
     active: oneOf(p.get('active'), ['yes', 'no']),
     used: oneOf(p.get('used'), ['yes', 'no']),
+    image: oneOf(p.get('image'), ['yes', 'no']),
     q: (p.get('q') ?? '').slice(0, 200),
     sort: oneOf(p.get('sort'), ['id', '-id']) ?? defaultFilters.sort,
     page: positive(p.get('page')) ?? 1,
@@ -64,6 +66,7 @@ export function filtersToSearch(f: QuestionFilters, extra: Record<string, string
     difficulty: f.difficulty,
     active: f.active,
     used: f.used,
+    image: f.image,
     q: f.q || undefined,
     sort: f.sort === defaultFilters.sort ? undefined : f.sort,
     page: f.page === 1 ? undefined : String(f.page),
@@ -85,6 +88,7 @@ export function apiQuery(f: QuestionFilters, fixedTopic?: number): ApiQuery {
     difficulty: f.difficulty === undefined ? undefined : Number(f.difficulty),
     is_active: yes(f.active),
     used: yes(f.used),
+    has_image: yes(f.image),
     q: f.q || undefined,
     sort: f.sort,
     limit: f.size,

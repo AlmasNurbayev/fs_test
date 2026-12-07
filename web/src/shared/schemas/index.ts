@@ -125,6 +125,8 @@ export const questionSchema = z
     version_to_id: z.string(),
     is_active: z.boolean(),
     options: z.array(answerOption).check(z.minLength(2, 'field.options_count'), z.maxLength(10, 'field.options_count')),
+    /** Загруженные картинки по порядку (FR-IMG-1). */
+    image_ids: z.array(z.number()),
   })
   .check(
     z.refine((v) => v.options.some((o) => o.is_correct), { path: ['options'], message: 'field.no_correct' }),

@@ -191,10 +191,15 @@ func IsLastClientOfManager(ctx context.Context, q db.DBTX, id int64) (bool, erro
 	return last, err
 }
 
-// DeleteClient удаляет клиента и привязки к нему пользователей. Если на клиента
-// ссылаются другие данные, база отклонит удаление по внешнему ключу.
+// DeleteClient удаляет клиента, привязки к нему пользователей и его картинки, не
+// прикреплённые к вопросам (загружены и не сохранены в вопросе). Если на клиента ссылаются
+// другие данные, база отклонит удаление по внешнему ключу.
 func DeleteClient(ctx context.Context, q db.DBTX, id int64) error {
 	if _, err := q.Exec(ctx, `DELETE FROM user_clients WHERE client_id = $1`, id); err != nil {
+		return err
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM images i WHERE i.owner_client_id = $1
+AND NOT EXISTS (SELECT 1 FROM question_images qi WHERE qi.image_id = i.id)`, id); err != nil {
 		return err
 	}
 	tag, err := q.Exec(ctx, `DELETE FROM clients WHERE id = $1`, id)

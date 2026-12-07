@@ -29,6 +29,7 @@ type QuestionContent struct {
 	VersionFromID *int64
 	VersionToID   *int64
 	Options       []Option
+	ImageIDs      []int64 // картинки по порядку (FR-IMG-1)
 }
 
 // VersionRef — номера версии ПО в диапазоне применимости (FR-Q-11).
@@ -51,7 +52,9 @@ type Question struct {
 	FirstUsedAt       *time.Time
 	HasTranslation    bool
 	OptionsCount      int
-	SourceQuestionID  *int64 // из какого вопроса сделана копия (решение 74)
+	ImagesCount       int
+	Images            []Image // только в GetQuestion
+	SourceQuestionID  *int64  // из какого вопроса сделана копия (решение 74)
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -60,7 +63,8 @@ const questionSelect = `SELECT q.id, q.topic_id, t.name, q.owner_client_id, cl.n
        q.type, q.text, q.weight, q.difficulty, q.explanation, q.software_id, q.version_from_id, q.version_to_id,
        s.short_name, vf.major, vf.minor, vf.release, vt.major, vt.minor, vt.release,
        q.is_active, q.first_used_at, q.text_kk IS NOT NULL,
-       (SELECT count(*) FROM answer_options o WHERE o.question_id = q.id), q.source_question_id, q.created_at, q.updated_at
+       (SELECT count(*) FROM answer_options o WHERE o.question_id = q.id),
+       (SELECT count(*) FROM question_images qi WHERE qi.question_id = q.id), q.source_question_id, q.created_at, q.updated_at
 FROM questions q
 JOIN topics t ON t.id = q.topic_id
 LEFT JOIN clients cl ON cl.id = q.owner_client_id
@@ -76,7 +80,7 @@ func scanQuestion(row pgx.Row) (Question, error) {
 	err := row.Scan(&q.ID, &q.TopicID, &q.TopicName, &q.OwnerClientID, &q.OwnerName,
 		&q.Type, &q.Text, &q.Weight, &q.Difficulty, &q.Explanation, &q.SoftwareID, &q.VersionFromID, &q.VersionToID,
 		&q.SoftwareShortName, &from[0], &from[1], &from[2], &to[0], &to[1], &to[2],
-		&q.IsActive, &q.FirstUsedAt, &q.HasTranslation, &q.OptionsCount, &q.SourceQuestionID, &q.CreatedAt, &q.UpdatedAt)
+		&q.IsActive, &q.FirstUsedAt, &q.HasTranslation, &q.OptionsCount, &q.ImagesCount, &q.SourceQuestionID, &q.CreatedAt, &q.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return q, ErrNotFound
 	}
@@ -90,7 +94,7 @@ func scanQuestion(row pgx.Row) (Question, error) {
 	return q, err
 }
 
-// GetQuestion — вопрос с вариантами по порядку.
+// GetQuestion — вопрос с вариантами и картинками по порядку.
 func GetQuestion(ctx context.Context, q db.DBTX, id int64) (Question, error) {
 	question, err := scanQuestion(q.QueryRow(ctx, questionSelect+` WHERE q.id = $1`, id))
 	if err != nil {
@@ -105,7 +109,16 @@ func GetQuestion(ctx context.Context, q db.DBTX, id int64) (Question, error) {
 		err := r.Scan(&o.Text, &o.IsCorrect)
 		return o, err
 	})
-	return question, err
+	if err != nil {
+		return question, err
+	}
+	if question.Images, err = QuestionImages(ctx, q, id); err != nil {
+		return question, err
+	}
+	for _, img := range question.Images {
+		question.ImageIDs = append(question.ImageIDs, img.ID)
+	}
+	return question, nil
 }
 
 // QuestionSorts — допустимые поля сортировки списка вопросов (NFR-P-5).
@@ -124,6 +137,7 @@ type QuestionFilter struct {
 	Difficulty    *int // 0 — сложность не задана
 	IsActive      *bool
 	Used          *bool // попадал ли в попытки
+	HasImage      *bool
 	Search        string
 	Sort          Sort
 	Page          Page
@@ -174,6 +188,9 @@ func ListQuestions(ctx context.Context, q db.DBTX, f QuestionFilter) ([]Question
 	}
 	if f.Used != nil {
 		where = append(where, "(q.first_used_at IS NOT NULL) = "+arg(*f.Used))
+	}
+	if f.HasImage != nil {
+		where = append(where, "EXISTS (SELECT 1 FROM question_images qi WHERE qi.question_id = q.id) = "+arg(*f.HasImage))
 	}
 	if strings.TrimSpace(f.Search) != "" {
 		n := arg(prefixQuery(f.Search))
@@ -279,7 +296,8 @@ func UpdateUsedQuestion(ctx context.Context, q db.DBTX, id, topicID int64, versi
 
 // DeleteUnusedQuestions удаляет вопросы, не попадавшие в попытки, вместе с отключениями для
 // клиентов; копии этих вопросов теряют ссылку на них. Возвращает число удалённых: если оно
-// меньше числа ids, транзакцию нужно откатить. Варианты и привязки картинок удаляются каскадом.
+// меньше числа ids, транзакцию нужно откатить. Варианты и привязки картинок удаляются каскадом,
+// а сами картинки — если больше нигде не прикреплены.
 func DeleteUnusedQuestions(ctx context.Context, q db.DBTX, ids []int64) (int, error) {
 	if _, err := q.Exec(ctx, `DELETE FROM client_question_exclusions WHERE question_id = ANY($1)`, ids); err != nil {
 		return 0, err
@@ -287,8 +305,19 @@ func DeleteUnusedQuestions(ctx context.Context, q db.DBTX, ids []int64) (int, er
 	if _, err := q.Exec(ctx, `UPDATE questions SET source_question_id = NULL, updated_at = now() WHERE source_question_id = ANY($1)`, ids); err != nil {
 		return 0, err
 	}
+	rows, err := q.Query(ctx, `SELECT DISTINCT image_id FROM question_images WHERE question_id = ANY($1)`, ids)
+	if err != nil {
+		return 0, err
+	}
+	images, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, err
+	}
 	tag, err := q.Exec(ctx, `DELETE FROM questions WHERE id = ANY($1) AND first_used_at IS NULL`, ids)
-	return int(tag.RowsAffected()), err
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), DeleteOrphanImages(ctx, q, images)
 }
 
 // CloneQuestion копирует вопрос с вариантами, переводом и картинками в ту же тему

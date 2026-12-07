@@ -25,7 +25,17 @@ type Settings struct {
 	mu       sync.Mutex
 	loadedAt time.Time
 	policy   auth.Policy
+	images   ImageLimits
 }
+
+// ImageLimits — пределы загружаемой картинки (FR-IMG-3).
+type ImageLimits struct {
+	MaxBytes int // размер файла
+	MaxSide  int // ширина и высота в пикселях
+}
+
+// defaultImageLimits — если настройки не заданы.
+var defaultImageLimits = ImageLimits{MaxBytes: 2 << 20, MaxSide: 2000}
 
 // NewSettings создаёт кеш настроек.
 func NewSettings(q db.DBTX, now func() time.Time) *Settings {
@@ -37,19 +47,41 @@ func NewSettings(q db.DBTX, now func() time.Time) *Settings {
 func (s *Settings) Policy(ctx context.Context) (auth.Policy, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.refresh(ctx); err != nil {
+		return auth.DefaultPolicy(), err
+	}
+	return s.policy, nil
+}
+
+// ImageLimits — пределы картинки из настроек.
+func (s *Settings) ImageLimits(ctx context.Context) (ImageLimits, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refresh(ctx); err != nil {
+		return defaultImageLimits, err
+	}
+	return s.images, nil
+}
+
+// refresh перечитывает настройки, если кеш устарел; вызывается под s.mu. Ошибка — только
+// когда прочитать нельзя и прежних значений нет.
+func (s *Settings) refresh(ctx context.Context) error {
 	if !s.loadedAt.IsZero() && s.now().Sub(s.loadedAt) < settingsTTL {
-		return s.policy, nil
+		return nil
 	}
 	raw, err := repo.LoadSettings(ctx, s.q)
 	if err != nil {
 		if s.loadedAt.IsZero() {
-			return auth.DefaultPolicy(), err
+			return err
 		}
-		return s.policy, nil
+		return nil
 	}
 	s.policy = policyFrom(raw)
+	s.images = defaultImageLimits
+	intSetting(raw, "image_max_bytes", func(v int) { s.images.MaxBytes = v })
+	intSetting(raw, "image_max_side", func(v int) { s.images.MaxSide = v })
 	s.loadedAt = s.now()
-	return s.policy, nil
+	return nil
 }
 
 // Invalidate сбрасывает кеш (после изменения настроек).

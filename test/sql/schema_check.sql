@@ -152,4 +152,13 @@ INSERT INTO attempts (assignment_id, number, deadline_at) VALUES (:a1, 2, now() 
 SELECT count(*) = 1 AS fts_works FROM questions WHERE search @@ plainto_tsquery('russian', 'отпускные документ');
 SELECT count(*) = 1 AS fts_kk_works FROM questions WHERE search @@ plainto_tsquery('simple', 'демалысты');
 
+-- лимиты картинок по умолчанию (FR-IMG-3, миграция 000005)
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM settings
+        WHERE (key, value) IN (('image_max_bytes', '2097152'), ('image_max_side', '2000'))) <> 2 THEN
+        RAISE EXCEPTION 'FAIL: неверные лимиты картинок в settings';
+    END IF;
+END $$;
+
 \echo ALL_CHECKS_PASSED

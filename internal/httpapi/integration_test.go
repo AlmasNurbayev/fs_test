@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/AlmasNurbayev/fs_test/internal/db"
+	"github.com/AlmasNurbayev/fs_test/internal/repo"
 	"github.com/AlmasNurbayev/fs_test/internal/service"
 )
 
@@ -65,7 +66,7 @@ func newEnv(t *testing.T) *env {
 	e.srv.Config.Handler = NewRouter(Deps{
 		Logger: discardLogger(), DB: pool, Version: "test",
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
-		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), PublicURL: pub, CookieSecure: false,
+		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: service.NewImages(authSvc, repo.PGBlobs{}), PublicURL: pub, CookieSecure: false,
 	})
 
 	doc := loadSpec(t)
@@ -108,22 +109,27 @@ type resp struct {
 	status int
 	header http.Header
 	body   map[string]any
+	raw    []byte
 }
 
 func (r resp) code() string { s, _ := r.body["code"].(string); return s }
 
-// do отправляет запрос, сверяя запрос и ответ со спецификацией.
+// do отправляет JSON-запрос, сверяя запрос и ответ со спецификацией.
 func (c *client) do(method, path string, body any, hdr ...string) resp {
-	t := c.e.t
-	t.Helper()
+	c.e.t.Helper()
 	var raw []byte
 	if body != nil {
 		raw, _ = json.Marshal(body)
+		hdr = append([]string{"Content-Type", "application/json"}, hdr...)
 	}
+	return c.send(method, path, raw, hdr...)
+}
+
+// send — то же для тела любого вида.
+func (c *client) send(method, path string, raw []byte, hdr ...string) resp {
+	t := c.e.t
+	t.Helper()
 	req, _ := http.NewRequest(method, c.e.srv.URL+"/api/v1"+path, bytes.NewReader(raw))
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	if method != http.MethodGet {
 		req.Header.Set("X-Requested-With", "fetch")
 		req.Header.Set("Origin", c.e.srv.URL)
@@ -173,7 +179,7 @@ func (c *client) do(method, path string, body any, hdr ...string) resp {
 		t.Fatalf("%s %s: ответ %d не по спецификации: %v\n%s", method, path, res.StatusCode, err, data)
 	}
 
-	r := resp{status: res.StatusCode, header: res.Header}
+	r := resp{status: res.StatusCode, header: res.Header, raw: data}
 	if strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") && len(data) > 0 {
 		_ = json.Unmarshal(data, &r.body)
 	}

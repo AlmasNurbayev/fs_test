@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useController, useFieldArray, useForm, useWatch, type Control } from 'react-hook-form'
 
 import { isApiError, type Question, type QuestionBody } from '@shared/api'
@@ -13,6 +14,7 @@ import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Alert } from '../../ui/Card'
 import { CheckboxInput } from '../../ui/inputs'
+import { ImagesInput } from './images'
 import { QUESTION_FIELDS, questionBody } from './questionForm'
 import { useSoftwareOptions, useTopicOptions, useVersionOptions } from './questionRefs'
 
@@ -39,6 +41,7 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
     defaultValues: defaults,
   })
   const options = useFieldArray({ control, name: 'options' })
+  const [uploading, setUploading] = useState(false)
   const [type, text, explanation, softwareId] = useWatch({ control, name: ['type', 'text', 'explanation', 'software_id'] })
   const topics = useTopicOptions(ownerClientId)
   const software = useSoftwareOptions(current?.software_id ?? null)
@@ -112,6 +115,7 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
 
       <TextAreaField control={control} name="text" label={t('question.text')} hint={t('question.markdownHint')} rows={4} required />
       <Preview text={text} />
+      <ImagesField control={control} ownerClientId={ownerClientId} onBusy={setUploading} />
 
       <fieldset className="fs-options">
         <legend>{type === 'single' ? t('question.optionsSingle') : t('question.optionsMulti')}</legend>
@@ -158,7 +162,7 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
       <SwitchField control={control} name="is_active" label={t('question.active')} hint={t('question.activeHint')} />
 
       {showAlert && <Alert tone="error" title={errorText(save.error, tryT)} />}
-      <Button variant="primary" type="submit" loading={save.isPending}>
+      <Button variant="primary" type="submit" loading={save.isPending} isDisabled={uploading}>
         {submitLabel}
       </Button>
     </form>
@@ -169,6 +173,17 @@ function CorrectMark({ control, index, onChange }: { control: Control<QuestionFo
   const { t } = useI18n()
   const { field } = useController({ control, name: `options.${index}.is_correct` })
   return <CheckboxInput label={t('question.correct')} value={field.value} onChange={onChange} />
+}
+
+function ImagesField({ control, ownerClientId, onBusy }: {
+  control: Control<QuestionForm>
+  ownerClientId: number | null
+  onBusy: (busy: boolean) => void
+}) {
+  const { field, fieldState } = useController({ control, name: 'image_ids' })
+  return (
+    <ImagesInput ownerClientId={ownerClientId} value={field.value} onChange={field.onChange} onBusy={onBusy} error={fieldState.error?.message} />
+  )
 }
 
 /** Как текст увидит тестируемый (FR-Q-6). */

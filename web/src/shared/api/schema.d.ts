@@ -755,6 +755,10 @@ export interface paths {
          *     хотя бы один правильный, у одиночного выбора ровно один — `422`, `fields.options` =
          *     `options_count`, `option_text`, `no_correct` или `single_correct`.
          *
+         *     Картинки (`image_ids`, FR-IMG-1) — не больше 10 без повторов, порядок как в списке, того же
+         *     владельца, что и вопрос (FR-OWN-5): `422`, `fields.image_ids` = `invalid`, `too_many_images`
+         *     или `foreign_image`.
+         *
          *     ПО и версии (FR-Q-11): с ПО обязательна «версия с», «версия по» — не раньше неё
          *     (`fields.version_to_id = before_from`); архивные ПО и версии выбрать нельзя (`archived`).
          *
@@ -844,6 +848,57 @@ export interface paths {
          *     тем (`409 topic_archived`).
          */
         post: operations["cloneQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Загрузить картинку (FR-IMG-1, FR-IMG-3, FR-IMG-4)
+         * @description Только администратор и методист (`questions.manage`). PNG, JPEG, GIF или WebP; тип
+         *     определяется по содержимому, SVG не принимается: `422`, `fields.file = not_image`.
+         *     Размер файла — не больше настройки `image_max_bytes` (по умолчанию 2 МБ):
+         *     `fields.file = too_large`, предел — в `details.max_bytes`. Ширина и высота — не больше
+         *     настройки `image_max_side` (по умолчанию 2000 пикселей): `fields.file = side_too_large`,
+         *     предел — в `details.max_side`.
+         *
+         *     Картинка принадлежит владельцу и используется только в его вопросах (FR-OWN-5). Тот же
+         *     файл у того же владельца повторно не сохраняется (`200`). У клиента в архиве —
+         *     `409 client_archived`.
+         */
+        post: operations["uploadImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Содержимое картинки (FR-IMG-1)
+         * @description Только администратор и методист (`questions.manage`). `ETag` — по содержимому;
+         *     `Cache-Control: private, no-cache` — копия в браузере действует только после проверки
+         *     на сервере, поэтому права проверяются при каждом показе (NFR-S-3).
+         */
+        get: operations["getImage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1160,6 +1215,7 @@ export interface components {
             first_used_at: string | null;
             has_translation: boolean;
             options_count: number;
+            images_count: number;
             /**
              * Format: int64
              * @description Из какого вопроса сделана копия «на основе»; null — не копия или исходный удалён (решение 74)
@@ -1199,6 +1255,7 @@ export interface components {
             first_used_at: string | null;
             has_translation: boolean;
             options_count: number;
+            images_count: number;
             /**
              * Format: int64
              * @description Из какого вопроса сделана копия «на основе»; null — не копия или исходный удалён (решение 74)
@@ -1210,6 +1267,21 @@ export interface components {
             updated_at: string;
             explanation: string | null;
             options: components["schemas"]["AnswerOption"][];
+            /** @description Картинки по порядку (FR-IMG-1); содержимое — `GET /images/{id}` */
+            images: components["schemas"]["Image"][];
+        };
+        Image: {
+            id: components["schemas"]["Id"];
+            /**
+             * Format: int64
+             * @description Владелец; null — библиотека организатора (FR-OWN-5)
+             */
+            owner_client_id: number | null;
+            /** @enum {string} */
+            mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+            size_bytes: number;
+            width: number;
+            height: number;
         };
         QuestionList: {
             items: components["schemas"]["QuestionSummary"][];
@@ -1237,6 +1309,8 @@ export interface components {
             version_to_id?: number | null;
             /** @default true */
             is_active: boolean;
+            /** @description Картинки по порядку (FR-IMG-1), загруженные через `POST /images` тем же владельцем */
+            image_ids?: components["schemas"]["Id"][];
         };
         QuestionBulk: {
             /** @enum {string} */
@@ -1269,6 +1343,8 @@ export interface components {
             /** Format: int64 */
             version_to_id?: number | null;
             is_active: boolean;
+            /** @description Картинки по порядку (FR-IMG-1), загруженные через `POST /images` тем же владельцем */
+            image_ids: components["schemas"]["Id"][];
         };
         /** @description Пустые необязательные поля сохраняются как null. */
         ClientFields: {
@@ -1464,6 +1540,7 @@ export interface components {
         VersionId: components["schemas"]["Id"];
         TopicId: components["schemas"]["Id"];
         QuestionId: components["schemas"]["Id"];
+        ImageId: components["schemas"]["Id"];
         ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
         Limit: number;
@@ -2909,6 +2986,8 @@ export interface operations {
                 is_active?: boolean;
                 /** @description Попадал ли вопрос в попытки (FR-Q-7) */
                 used?: boolean;
+                /** @description Есть ли у вопроса картинки */
+                has_image?: boolean;
                 q?: string;
                 /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
                 sort?: "id" | "-id" | "updated_at" | "-updated_at";
@@ -3120,6 +3199,91 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    uploadImage: {
+        parameters: {
+            query: {
+                /** @description `org` — библиотека организатора, `client:{id}` — материалы клиента */
+                owner: string;
+            };
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Такой файл у владельца уже есть */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Image"];
+                };
+            };
+            /** @description Картинка сохранена */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Image"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: components["parameters"]["ImageId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Файл картинки */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/gif": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Копия в браузере актуальна (`If-None-Match`) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
 }

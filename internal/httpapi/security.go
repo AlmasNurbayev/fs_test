@@ -9,8 +9,10 @@ import (
 	"github.com/AlmasNurbayev/fs_test/internal/apierr"
 )
 
-// SecurityHeaders — заголовки безопасности ответов API (NFR-S-4). API отдаёт только JSON
-// и YAML, поэтому CSP запрещает всё. CSP страниц фронтенда задаёт nginx; HSTS — прокси с TLS.
+// SecurityHeaders — заголовки безопасности ответов API (NFR-S-4). API не отдаёт страниц
+// (JSON, YAML и картинки вопросов), поэтому CSP запрещает всё. Кеширование запрещено; картинки
+// заменяют Cache-Control на «только с проверкой на сервере». CSP страниц фронтенда задаёт
+// nginx; HSTS — прокси с TLS.
 func SecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()

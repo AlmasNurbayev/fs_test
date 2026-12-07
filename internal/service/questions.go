@@ -124,6 +124,27 @@ func checkVersions(ctx context.Context, q db.DBTX, c repo.QuestionContent, cur *
 	return nil
 }
 
+// checkImages — картинки вопроса существуют и принадлежат его владельцу (FR-OWN-5).
+// Заодно блокирует их от удаления до конца транзакции.
+func checkImages(ctx context.Context, q db.DBTX, ids []int64, owner *int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	found, err := repo.ShareImages(ctx, q, ids)
+	if err != nil {
+		return err
+	}
+	if len(found) != len(ids) {
+		return apierr.FieldErrors(map[string]string{"image_ids": "invalid"})
+	}
+	for _, img := range found {
+		if ownerKey(img.OwnerClientID) != ownerKey(owner) {
+			return apierr.FieldErrors(map[string]string{"image_ids": "foreign_image"})
+		}
+	}
+	return nil
+}
+
 // Create заводит вопрос в теме; владелец вопроса — владелец темы (FR-OWN-1). У клиента в
 // архиве и в архивной ветке тем вопросы не заводят (FR-ARC-1, FR-ARC-2).
 func (s *Questions) Create(ctx context.Context, p *auth.Principal, in QuestionInput) (repo.Question, error) {
@@ -147,11 +168,17 @@ func (s *Questions) Create(ctx context.Context, p *auth.Principal, in QuestionIn
 		if err := checkVersions(ctx, tx, in.QuestionContent, nil); err != nil {
 			return err
 		}
+		if err := checkImages(ctx, tx, in.ImageIDs, t.OwnerClientID); err != nil {
+			return err
+		}
 		id, err := repo.CreateQuestion(ctx, tx, t.ID, t.OwnerClientID, in.QuestionContent, in.IsActive, p.UserID)
 		if err != nil {
 			return err
 		}
 		if err := repo.ReplaceOptions(ctx, tx, id, in.Options); err != nil {
+			return err
+		}
+		if err := repo.ReplaceQuestionImages(ctx, tx, id, t.OwnerClientID, in.ImageIDs); err != nil {
 			return err
 		}
 		out, err = repo.GetQuestion(ctx, tx, id)
@@ -203,6 +230,9 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 				if err := repo.ReplaceOptions(ctx, tx, id, in.Options); err != nil {
 					return err
 				}
+				if err := replaceImages(ctx, tx, cur, in.ImageIDs); err != nil {
+					return err
+				}
 			}
 		}
 		if !updated { // использован — в том числе попал в попытку прямо сейчас
@@ -217,6 +247,21 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 		return err
 	})
 	return out, err
+}
+
+// replaceImages меняет картинки неиспользованного вопроса и удаляет снятые, если они больше
+// нигде не нужны.
+func replaceImages(ctx context.Context, q db.DBTX, cur repo.Question, ids []int64) error {
+	if slices.Equal(cur.ImageIDs, ids) {
+		return nil
+	}
+	if err := checkImages(ctx, q, ids, cur.OwnerClientID); err != nil {
+		return err
+	}
+	if err := repo.ReplaceQuestionImages(ctx, q, cur.ID, cur.OwnerClientID, ids); err != nil {
+		return err
+	}
+	return repo.DeleteOrphanImages(ctx, q, cur.ImageIDs)
 }
 
 // Clone — копия вопроса в той же теме, а значит у того же владельца (FR-Q-7, FR-OWN-3).

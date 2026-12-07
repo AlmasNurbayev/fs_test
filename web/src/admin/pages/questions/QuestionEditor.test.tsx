@@ -11,8 +11,12 @@ import { I18nProvider } from '../../i18n'
 import { QuestionEditor } from './QuestionEditor'
 import { emptyQuestion } from './questionForm'
 
-function setup() {
-  mockApi(() => ({ status: 200, body: { items: [], total: 0 } }))
+function setup(handler: Parameters<typeof mockApi>[0] = () => ({ status: 200, body: { items: [], total: 0 } })) {
+  const calls: Request[] = []
+  mockApi((req) => {
+    calls.push(req)
+    return handler(req)
+  })
   const send = vi.fn<(body: QuestionBody) => Promise<Question>>().mockResolvedValue({ id: 1 } as Question)
   const onSaved = vi.fn<(q: Question) => void>()
   render(
@@ -22,10 +26,34 @@ function setup() {
       </I18nProvider>
     </QueryClientProvider>,
   )
-  return { user: userEvent.setup(), send, onSaved }
+  return { user: userEvent.setup(), send, onSaved, calls }
 }
 
 describe('форма вопроса', () => {
+  it('загружает картинки владельца и объясняет отказ (FR-IMG-1, FR-IMG-4)', async () => {
+    const { user, send, calls } = setup((req) => {
+      if (!req.url.includes('/images')) return { status: 200, body: { items: [], total: 0 } }
+      return calls.filter((c) => c.url.includes('/images')).length === 1
+        ? { status: 201, body: { id: 5, owner_client_id: null, mime: 'image/png', size_bytes: 3, width: 1, height: 1 } }
+        : { status: 422, body: { code: 'validation_failed', message: '', details: { fields: { file: 'not_image' } } } }
+    })
+    const file = (name: string) => new File(['abc'], name, { type: 'image/png' })
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, [file('схема.png'), file('подделка.png')])
+
+    expect(await screen.findByRole('img', { name: 'Картинка 1' })).toHaveProperty('src', expect.stringContaining('/api/v1/images/5'))
+    expect(await screen.findByText(/Файл «подделка.png» не добавлен. Это не картинка/)).toBeTruthy()
+    expect(calls.find((c) => c.url.includes('/images'))!.url).toContain('owner=org')
+
+    await user.type(screen.getByLabelText(/Текст вопроса/), 'Что на схеме?')
+    await user.type(screen.getByLabelText('Вариант 1'), 'Отпуск')
+    await user.type(screen.getByLabelText('Вариант 2'), 'Приказ')
+    await user.click(screen.getAllByRole('checkbox', { name: 'Верный' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Создать' }))
+    await waitFor(() => expect(send).toHaveBeenCalled())
+    expect(send.mock.calls[0]![0].image_ids).toEqual([5])
+  })
+
   it('проверяет варианты и отправляет один правильный ответ (FR-Q-2, FR-Q-4)', async () => {
     const { user, send, onSaved } = setup()
     await user.type(screen.getByLabelText(/Текст вопроса/), 'Каким документом оформляется отпуск?')

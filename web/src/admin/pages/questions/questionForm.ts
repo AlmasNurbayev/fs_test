@@ -13,6 +13,7 @@ export const QUESTION_FIELDS = [
   'software_id',
   'version_from_id',
   'version_to_id',
+  'image_ids',
 ] as const
 
 const str = (v: number | null) => (v === null ? '' : String(v))
@@ -34,6 +35,7 @@ export function emptyQuestion(topicId: number): QuestionForm {
       { text: '', is_correct: false },
       { text: '', is_correct: false },
     ],
+    image_ids: [],
   }
 }
 
@@ -50,6 +52,7 @@ export function questionToForm(q: Question): QuestionForm {
     version_to_id: str(q.version_to_id),
     is_active: q.is_active,
     options: q.options.map((o) => ({ text: o.text, is_correct: o.is_correct })),
+    image_ids: q.images.map((i) => i.id),
   }
 }
 
@@ -67,6 +70,7 @@ export function questionBody(v: QuestionForm): QuestionBody {
     version_to_id: software === null ? null : num(v.version_to_id),
     is_active: v.is_active,
     options: v.options,
+    image_ids: v.image_ids,
   }
 }
 

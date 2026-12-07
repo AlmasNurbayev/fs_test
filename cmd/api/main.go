@@ -24,6 +24,7 @@ import (
 	"github.com/AlmasNurbayev/fs_test/internal/db"
 	"github.com/AlmasNurbayev/fs_test/internal/httpapi"
 	"github.com/AlmasNurbayev/fs_test/internal/logging"
+	"github.com/AlmasNurbayev/fs_test/internal/repo"
 	"github.com/AlmasNurbayev/fs_test/internal/service"
 	"github.com/AlmasNurbayev/fs_test/migrations"
 )
@@ -83,7 +84,7 @@ func run() error {
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Logger: log, DB: pool, Version: version,
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
-		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc),
+		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: service.NewImages(authSvc, repo.PGBlobs{}),
 		PublicURL: cfg.PublicURL, CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 	})
 

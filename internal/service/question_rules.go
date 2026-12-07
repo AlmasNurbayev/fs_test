@@ -15,6 +15,7 @@ const (
 
 	MinOptions = 2
 	MaxOptions = 10
+	maxImages  = 10 // картинок у вопроса (FR-IMG-1)
 
 	maxQuestionText = 4000
 	maxOptionText   = 1000
@@ -41,6 +42,9 @@ func normalizeQuestion(c *repo.QuestionContent) map[string]string {
 	c.Options = slices.Clone(c.Options)
 	if code := checkOptions(c.Type, c.Options); code != "" {
 		errs["options"] = code
+	}
+	if code := checkImageIDs(c.ImageIDs); code != "" {
+		errs["image_ids"] = code
 	}
 	return errs
 }
@@ -76,7 +80,22 @@ func sameContent(a, b repo.QuestionContent) bool {
 	return a.Type == b.Type && a.Text == b.Text && math.Abs(a.Weight-b.Weight) < 1e-6 &&
 		samePtr(a.Difficulty, b.Difficulty) && samePtr(a.Explanation, b.Explanation) &&
 		samePtr(a.SoftwareID, b.SoftwareID) && samePtr(a.VersionFromID, b.VersionFromID) &&
-		slices.Equal(a.Options, b.Options)
+		slices.Equal(a.Options, b.Options) && slices.Equal(a.ImageIDs, b.ImageIDs)
+}
+
+// checkImageIDs — не больше maxImages картинок и без повторов (FR-IMG-1).
+func checkImageIDs(ids []int64) string {
+	if len(ids) > maxImages {
+		return "too_many_images"
+	}
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if id < 1 || seen[id] {
+			return "invalid"
+		}
+		seen[id] = true
+	}
+	return ""
 }
 
 func samePtr[T comparable](a, b *T) bool {

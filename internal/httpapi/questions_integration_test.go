@@ -38,7 +38,8 @@ func TestQuestions(t *testing.T) {
 	body := func(change map[string]any) map[string]any {
 		b := map[string]any{
 			"topic_id": topic, "type": "single", "text": " Каким документом оформляется отпуск? ",
-			"options": []map[string]any{{"text": "Отпуск", "is_correct": true}, {"text": "Приказ", "is_correct": false}},
+			"options":   []map[string]any{{"text": "Отпуск", "is_correct": true}, {"text": "Приказ", "is_correct": false}},
+			"image_ids": []int64{},
 		}
 		maps.Copy(b, change)
 		return b

@@ -39,6 +39,7 @@ type questionSummaryDTO struct {
 	FirstUsedAt       *time.Time `json:"first_used_at"`
 	HasTranslation    bool       `json:"has_translation"`
 	OptionsCount      int        `json:"options_count"`
+	ImagesCount       int        `json:"images_count"`
 	SourceQuestionID  *int64     `json:"source_question_id"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
@@ -48,6 +49,7 @@ type questionDTO struct {
 	questionSummaryDTO
 	Explanation *string     `json:"explanation"`
 	Options     []optionDTO `json:"options"`
+	Images      []imageDTO  `json:"images"`
 }
 
 func versionText(v *repo.VersionRef) *string {
@@ -65,7 +67,7 @@ func toQuestionSummary(q repo.Question) questionSummaryDTO {
 		SoftwareID: q.SoftwareID, SoftwareShortName: q.SoftwareShortName,
 		VersionFromID: q.VersionFromID, VersionToID: q.VersionToID,
 		VersionFrom: versionText(q.VersionFrom), VersionTo: versionText(q.VersionTo),
-		IsActive: q.IsActive, HasTranslation: q.HasTranslation, OptionsCount: q.OptionsCount, SourceQuestionID: q.SourceQuestionID,
+		IsActive: q.IsActive, HasTranslation: q.HasTranslation, OptionsCount: q.OptionsCount, ImagesCount: q.ImagesCount, SourceQuestionID: q.SourceQuestionID,
 		CreatedAt: q.CreatedAt.UTC(), UpdatedAt: q.UpdatedAt.UTC(),
 	}
 	if q.FirstUsedAt != nil {
@@ -80,7 +82,11 @@ func toQuestion(q repo.Question) questionDTO {
 	for _, o := range q.Options {
 		options = append(options, optionDTO(o))
 	}
-	return questionDTO{questionSummaryDTO: toQuestionSummary(q), Explanation: q.Explanation, Options: options}
+	images := make([]imageDTO, 0, len(q.Images))
+	for _, i := range q.Images {
+		images = append(images, toImage(i))
+	}
+	return questionDTO{questionSummaryDTO: toQuestionSummary(q), Explanation: q.Explanation, Options: options, Images: images}
 }
 
 type questionReq struct {
@@ -95,10 +101,12 @@ type questionReq struct {
 	VersionToID   *int64      `json:"version_to_id"`
 	IsActive      *bool       `json:"is_active"`
 	Options       []optionDTO `json:"options"`
+	ImageIDs      *[]int64    `json:"image_ids"`
 }
 
 // readQuestion разбирает тело запроса; вес по умолчанию 1, новый вопрос активен (FR-Q-1).
-func readQuestion(w http.ResponseWriter, r *http.Request, requireActive bool) (service.QuestionInput, error) {
+// При изменении (full) активность и картинки обязательны, чтобы не сбросить их молча.
+func readQuestion(w http.ResponseWriter, r *http.Request, full bool) (service.QuestionInput, error) {
 	var req questionReq
 	if err := decodeJSON(w, r, &req); err != nil {
 		return service.QuestionInput{}, err
@@ -107,8 +115,11 @@ func readQuestion(w http.ResponseWriter, r *http.Request, requireActive bool) (s
 	if req.TopicID < 1 {
 		errs["topic_id"] = "required"
 	}
-	if requireActive && req.IsActive == nil {
+	if full && req.IsActive == nil {
 		errs["is_active"] = "required"
+	}
+	if full && req.ImageIDs == nil {
+		errs["image_ids"] = "required"
 	}
 	if len(errs) > 0 {
 		return service.QuestionInput{}, apierr.FieldErrors(errs)
@@ -122,6 +133,9 @@ func readQuestion(w http.ResponseWriter, r *http.Request, requireActive bool) (s
 	}
 	if req.Weight != nil {
 		in.Weight = *req.Weight
+	}
+	if req.ImageIDs != nil {
+		in.ImageIDs = *req.ImageIDs
 	}
 	for _, o := range req.Options {
 		in.Options = append(in.Options, repo.Option(o))
@@ -165,6 +179,9 @@ func questionFilter(r *http.Request) (f repo.QuestionFilter, err error) {
 		return f, err
 	}
 	if f.Used, err = queryBool(r, "used"); err != nil {
+		return f, err
+	}
+	if f.HasImage, err = queryBool(r, "has_image"); err != nil {
 		return f, err
 	}
 	if f.Search, err = querySearch(r); err != nil {

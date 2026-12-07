@@ -90,6 +90,15 @@ func TestSameContent(t *testing.T) {
 	if sameContent(a, b) {
 		t.Fatal("пояснение — изменение")
 	}
+	b = validContent()
+	b.ImageIDs = []int64{1}
+	if sameContent(a, b) {
+		t.Fatal("картинки — изменение (FR-Q-7)")
+	}
+	b.ImageIDs = []int64{}
+	if !sameContent(a, b) {
+		t.Fatal("пустой список картинок — не изменение")
+	}
 }
 
 func TestBulkProblems(t *testing.T) {

@@ -225,6 +225,16 @@ function Filters({ filters: f, change, fixedTopic }: { filters: QuestionFilters;
           { value: 'no', label: t('question.usedNo') },
         ]}
       />
+      <Select
+        label={t('question.filterImage')}
+        allLabel={t('common.all')}
+        value={f.image}
+        onChange={(image) => change({ image })}
+        options={[
+          { value: 'yes', label: t('question.imageYes') },
+          { value: 'no', label: t('question.imageNo') },
+        ]}
+      />
     </div>
   )
 }
