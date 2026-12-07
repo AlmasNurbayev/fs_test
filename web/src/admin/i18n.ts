@@ -48,7 +48,7 @@ const ru = {
   'nav.logout': 'Выйти',
 
   'login.title': 'Вход для сотрудников',
-  'login.lead': 'Администраторы, методисты и менеджеры организатора.',
+  'login.lead': 'Администраторы и менеджеры организатора.',
   'login.examineeHint': 'Проходите тест?',
   'login.examineeLink': 'Вход для тестируемых',
   'login.login': 'Логин или e-mail',

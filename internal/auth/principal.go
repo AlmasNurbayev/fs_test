@@ -39,7 +39,7 @@ func (p *Principal) Can(perm Permission) bool {
 func (p *Principal) Permissions() []Permission { return PermissionsOf(p.Roles) }
 
 // ClientScope — область видимости по клиентам (FR-ROLE-2, FR-RA-2):
-// администратор и методист видят всех клиентов; менеджер без привязок — всех,
+// администратор и методист (роль пока не используется) видят всех клиентов; менеджер без привязок — всех,
 // с привязками — только их; представитель клиента — только своего.
 // all=false и пустой ids — клиентов не видно (например, у тестируемого).
 func (p *Principal) ClientScope() (all bool, ids []int64) {

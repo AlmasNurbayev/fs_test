@@ -22,7 +22,7 @@ import { SOFTWARE_FIELDS } from './softwareForm'
 
 const PAGE_SIZE = 50
 
-/** Справочник ПО (FR-PT-7): ведёт методист и администратор, читают все внутренние роли. */
+/** Справочник ПО (FR-PT-7): ведут администратор и менеджер, читают все внутренние роли. */
 export default function SoftwareListPage() {
   const { t, tryT } = useI18n()
   const me = useMe().data

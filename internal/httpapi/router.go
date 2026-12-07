@@ -134,7 +134,7 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/projects/{projectId}", ph.get)
 			a.Put("/projects/{projectId}", ph.update)
 			a.Delete("/projects/{projectId}", ph.remove)
-			// Справочник ПО и версий (FR-PT-7, решение 71): ведут методист и администратор.
+			// Справочник ПО и версий (FR-PT-7, решение 71): ведут администратор и менеджер.
 			a.Get("/software", sh.list)
 			a.Post("/software", sh.create)
 			a.Get("/software/{softwareId}", sh.get)

@@ -54,7 +54,7 @@ export function canReadProjects(me: Me | null | undefined): boolean {
   return can(me, 'clients.manage') || can(me, 'tests.manage')
 }
 
-/** Темы читают методист, администратор и менеджер (библиотеку и своих клиентов), решение 72. */
+/** Темы читают администратор и менеджер (библиотеку и своих клиентов), решения 72, 85. */
 export function canReadTopics(me: Me | null | undefined): boolean {
   return can(me, 'catalog.manage') || can(me, 'tests.manage') || can(me, 'clients.manage')
 }
