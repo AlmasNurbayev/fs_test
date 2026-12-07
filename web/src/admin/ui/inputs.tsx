@@ -256,14 +256,15 @@ export function CheckboxInput({ label, value, onChange }: { label: string; value
 }
 
 /** Поиск: запрос уходит по Enter, крестик очищает. */
-export function SearchInput({ label, placeholder, onSubmit }: {
+export function SearchInput({ label, placeholder, defaultValue, onSubmit }: {
   label: string
   placeholder?: string
+  defaultValue?: string
   onSubmit: (q: string) => void
 }) {
   const { t } = useI18n()
   return (
-    <AriaSearchField className="ui-search" onSubmit={(v) => onSubmit(v.trim())} onClear={() => onSubmit('')}>
+    <AriaSearchField className="ui-search" defaultValue={defaultValue} onSubmit={(v) => onSubmit(v.trim())} onClear={() => onSubmit('')}>
       <Label className="ui-field__label">{label}</Label>
       <Group className="ui-input-group">
         <Input className="ui-input" placeholder={placeholder} />

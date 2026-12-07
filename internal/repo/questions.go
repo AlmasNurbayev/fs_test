@@ -108,11 +108,36 @@ func GetQuestion(ctx context.Context, q db.DBTX, id int64) (Question, error) {
 	return question, err
 }
 
-// QuestionFilter — фильтр списка вопросов.
+// QuestionSorts — допустимые поля сортировки списка вопросов (NFR-P-5).
+var QuestionSorts = map[string]string{
+	"id":         "q.id",
+	"updated_at": "q.updated_at",
+}
+
+// QuestionFilter — фильтры списка вопросов (FR-Q-5). Нулевые значения не фильтруют.
 type QuestionFilter struct {
-	TopicID  int64 // 0 — все темы
-	IsActive *bool
-	Page     Page
+	ByOwner       bool // только вопросы владельца OwnerClientID (nil — библиотека)
+	OwnerClientID *int64
+	TopicID       int64
+	Subtopics     bool // вместе с подтемами темы TopicID
+	Type          string
+	Difficulty    *int // 0 — сложность не задана
+	IsActive      *bool
+	Used          *bool // попадал ли в попытки
+	Search        string
+	Sort          Sort
+	Page          Page
+}
+
+// prefixQuery переводит строку поиска в tsquery: все слова обязательны и ищутся по началу,
+// чтобы «отпуск» находил и «отпускные». Слова берутся в кавычки, а кавычки и обратные косые из
+// них убираются, поэтому операторы tsquery из ввода не исполняются.
+func prefixQuery(s string) string {
+	var terms []string
+	for _, w := range strings.Fields(strings.NewReplacer(`'`, " ", `\`, " ").Replace(s)) {
+		terms = append(terms, "'"+w+"':*")
+	}
+	return strings.Join(terms, " & ")
 }
 
 // ListQuestions — страница вопросов (без вариантов) и общее число подходящих.
@@ -125,11 +150,34 @@ func ListQuestions(ctx context.Context, q db.DBTX, f QuestionFilter) ([]Question
 		args = append(args, v)
 		return "$" + strconv.Itoa(len(args))
 	}
-	if f.TopicID != 0 {
+	if f.ByOwner {
+		where = append(where, "q.owner_key = coalesce("+arg(f.OwnerClientID)+"::bigint, 0)")
+	}
+	switch {
+	case f.TopicID != 0 && f.Subtopics:
+		where = append(where, `q.topic_id IN (
+    WITH RECURSIVE branch AS (
+        SELECT id FROM topics WHERE id = `+arg(f.TopicID)+`
+        UNION ALL SELECT t.id FROM topics t JOIN branch b ON t.parent_id = b.id)
+    SELECT id FROM branch)`)
+	case f.TopicID != 0:
 		where = append(where, "q.topic_id = "+arg(f.TopicID))
+	}
+	if f.Type != "" {
+		where = append(where, "q.type = "+arg(f.Type))
+	}
+	if f.Difficulty != nil {
+		where = append(where, "coalesce(q.difficulty, 0) = "+arg(*f.Difficulty))
 	}
 	if f.IsActive != nil {
 		where = append(where, "q.is_active = "+arg(*f.IsActive))
+	}
+	if f.Used != nil {
+		where = append(where, "(q.first_used_at IS NOT NULL) = "+arg(*f.Used))
+	}
+	if strings.TrimSpace(f.Search) != "" {
+		n := arg(prefixQuery(f.Search))
+		where = append(where, "q.search @@ (to_tsquery('russian', "+n+") || to_tsquery('simple', "+n+"))")
 	}
 	cond := ""
 	if len(where) > 0 {
@@ -139,13 +187,43 @@ func ListQuestions(ctx context.Context, q db.DBTX, f QuestionFilter) ([]Question
 	if err := q.QueryRow(ctx, `SELECT count(*) FROM questions q`+cond, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	sql := questionSelect + cond + ` ORDER BY q.id LIMIT ` + arg(f.Page.Limit) + ` OFFSET ` + arg(f.Page.Offset)
+	sql := questionSelect + cond + ` ORDER BY ` + f.Sort.SQL(QuestionSorts, "id") + `, q.id LIMIT ` + arg(f.Page.Limit) + ` OFFSET ` + arg(f.Page.Offset)
 	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, 0, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Question, error) { return scanQuestion(r) })
 	return list, total, err
+}
+
+// QuestionState — то, что нужно массовым действиям.
+type QuestionState struct {
+	ID            int64
+	OwnerClientID *int64
+	Used          bool
+}
+
+// LockQuestions блокирует строки вопросов до конца транзакции; отсутствующих в ответе нет.
+func LockQuestions(ctx context.Context, q db.DBTX, ids []int64) ([]QuestionState, error) {
+	rows, err := q.Query(ctx, `SELECT id, owner_client_id, first_used_at IS NOT NULL FROM questions
+WHERE id = ANY($1) ORDER BY id FOR UPDATE`, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[QuestionState])
+}
+
+// MoveQuestions переносит вопросы в тему того же владельца; возвращает число перенесённых.
+func MoveQuestions(ctx context.Context, q db.DBTX, ids []int64, topicID int64, now time.Time) (int, error) {
+	tag, err := q.Exec(ctx, `UPDATE questions SET topic_id = $2, updated_at = $3 WHERE id = ANY($1) AND topic_id <> $2`,
+		ids, topicID, now)
+	return int(tag.RowsAffected()), err
+}
+
+// DeactivateQuestions отключает вопросы; возвращает число отключённых.
+func DeactivateQuestions(ctx context.Context, q db.DBTX, ids []int64, now time.Time) (int, error) {
+	tag, err := q.Exec(ctx, `UPDATE questions SET is_active = false, updated_at = $2 WHERE id = ANY($1) AND is_active`, ids, now)
+	return int(tag.RowsAffected()), err
 }
 
 // CreateQuestion добавляет вопрос (без вариантов) и возвращает его ID.
@@ -199,18 +277,18 @@ func UpdateUsedQuestion(ctx context.Context, q db.DBTX, id, topicID int64, versi
 	return err
 }
 
-// DeleteUnusedQuestion удаляет вопрос, не попадавший в попытки, вместе с отключениями для
-// клиентов; копии этого вопроса теряют ссылку на него. false — вопрос использован, тогда
-// транзакцию нужно откатить. Варианты и привязки картинок удаляются каскадом.
-func DeleteUnusedQuestion(ctx context.Context, q db.DBTX, id int64) (bool, error) {
-	if _, err := q.Exec(ctx, `DELETE FROM client_question_exclusions WHERE question_id = $1`, id); err != nil {
-		return false, err
+// DeleteUnusedQuestions удаляет вопросы, не попадавшие в попытки, вместе с отключениями для
+// клиентов; копии этих вопросов теряют ссылку на них. Возвращает число удалённых: если оно
+// меньше числа ids, транзакцию нужно откатить. Варианты и привязки картинок удаляются каскадом.
+func DeleteUnusedQuestions(ctx context.Context, q db.DBTX, ids []int64) (int, error) {
+	if _, err := q.Exec(ctx, `DELETE FROM client_question_exclusions WHERE question_id = ANY($1)`, ids); err != nil {
+		return 0, err
 	}
-	if _, err := q.Exec(ctx, `UPDATE questions SET source_question_id = NULL, updated_at = now() WHERE source_question_id = $1`, id); err != nil {
-		return false, err
+	if _, err := q.Exec(ctx, `UPDATE questions SET source_question_id = NULL, updated_at = now() WHERE source_question_id = ANY($1)`, ids); err != nil {
+		return 0, err
 	}
-	tag, err := q.Exec(ctx, `DELETE FROM questions WHERE id = $1 AND first_used_at IS NULL`, id)
-	return err == nil && tag.RowsAffected() == 1, err
+	tag, err := q.Exec(ctx, `DELETE FROM questions WHERE id = ANY($1) AND first_used_at IS NULL`, ids)
+	return int(tag.RowsAffected()), err
 }
 
 // CloneQuestion копирует вопрос с вариантами, переводом и картинками в ту же тему

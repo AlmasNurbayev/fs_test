@@ -1475,21 +1475,62 @@ paths:
     get:
       tags: [questions]
       operationId: listQuestions
-      summary: Список вопросов (FR-Q-5)
+      summary: Список вопросов с фильтрами и поиском (FR-Q-5)
       description: |
         Только администратор и методист (`questions.manage`): менеджеру правильные ответы
-        недоступны. Без вариантов ответа. Порядок — по ID. Остальные фильтры, поиск и массовые
-        действия — часть 2.2.
+        недоступны. Без вариантов ответа. Фильтры складываются. Поиск — по тексту вопроса
+        (русскому и казахскому): все слова обязательны и ищутся по началу.
       parameters:
+        - name: owner
+          in: query
+          description: '`org` — библиотека организатора, `client:{id}` — материалы клиента; без параметра — все'
+          schema:
+            type: string
+            pattern: '^(org|client:[1-9][0-9]*)$'
         - name: topic_id
           in: query
-          description: Только вопросы этой темы, без подтем
+          description: Только вопросы этой темы
           schema:
             $ref: '#/components/schemas/Id'
+        - name: subtopics
+          in: query
+          description: Вместе с подтемами темы `topic_id`
+          schema:
+            type: boolean
+            default: false
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [single, multi]
+        - name: difficulty
+          in: query
+          description: Сложность 1–3; 0 — не задана
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 3
         - name: is_active
           in: query
           schema:
             type: boolean
+        - name: used
+          in: query
+          description: Попадал ли вопрос в попытки (FR-Q-7)
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: sort
+          in: query
+          description: Поле сортировки, с минусом — по убыванию (NFR-P-5)
+          schema:
+            type: string
+            enum: [id, -id, updated_at, -updated_at]
+            default: id
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
@@ -1541,6 +1582,51 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /questions/bulk:
+    post:
+      tags: [questions]
+      operationId: bulkQuestions
+      summary: Массовое действие над вопросами (FR-Q-5)
+      description: |
+        `move` — перенести в тему `topic_id`, `deactivate` — отключить, `delete` — удалить.
+        Выполняется целиком или никак: если часть вопросов не подходит, ничего не меняется и
+        возвращается `409 bulk_rejected`, `details.items` — `[{id, code}]`, где `code`:
+        `not_found`, `foreign_owner` (тема другого владельца, FR-OWN-3) или `question_used`
+        (удаляется только не попадавший в попытки, FR-Q-7). Архивная тема назначения —
+        `409 topic_archived`. Массового включения нет: вопросы включают по одному (4.13).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionBulk'
+      responses:
+        '200':
+          description: Выполнено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changed]
+                properties:
+                  changed:
+                    type: integer
+                    minimum: 0
+                    description: Сколько вопросов изменено (уже отключённые и уже лежащие в теме не считаются)
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
@@ -2622,6 +2708,28 @@ components:
           type: boolean
           default: true
       additionalProperties: false
+
+    QuestionBulk:
+      type: object
+      required: [action, ids]
+      properties:
+        action:
+          type: string
+          enum: [move, deactivate, delete]
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/Id'
+        topic_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          description: Тема назначения для `move`
+      additionalProperties: false
+
 
     QuestionUpdate:
       type: object

@@ -9,15 +9,17 @@ import { useI18n } from '../i18n'
 /** Выбранный клиент или «все клиенты». */
 export type ClientChoice = number | 'all'
 
-type Item = { id: number | 'all'; name: string; code?: string; archived?: boolean }
+type Item = { id: number | 'all' | 'org'; name: string; code?: string; archived?: boolean }
 
 /**
  * Выбор клиента с поиском на сервере по названию и коду (FR-CL-2): клиентов может быть
  * много, поэтому в списке — первые 20 совпадений. С allowAll первый вариант — «Все клиенты».
  */
-export function ClientPicker({ value, onChange, allowAll, allLabel, label }: {
-  value: ClientChoice | undefined
+export function ClientPicker({ value, onChange, allowAll, allLabel, label, library }: {
+  value: ClientChoice | 'org' | undefined
   onChange: (v: ClientChoice) => void
+  /** Ещё один вариант не из клиентов — библиотека организатора, когда она не то же, что «все». */
+  library?: { label: string; onSelect: () => void }
   allowAll?: boolean
   /** Подпись варианта 'all'; по умолчанию — «Все клиенты». */
   allLabel?: string
@@ -34,7 +36,7 @@ export function ClientPicker({ value, onChange, allowAll, allLabel, label }: {
     enabled: clientId !== undefined,
   })
   const allName = allLabel ?? t('clientPicker.all')
-  const selectedName = value === 'all' ? allName : selected.data?.name
+  const selectedName = value === 'all' ? allName : value === 'org' ? library?.label : selected.data?.name
   const text = typed ?? selectedName ?? ''
   const search = typed === null || typed === selectedName ? '' : typed.trim()
   const list = useQuery({
@@ -44,6 +46,7 @@ export function ClientPicker({ value, onChange, allowAll, allLabel, label }: {
   })
   const items: Item[] = [
     ...(allowAll && search === '' ? [{ id: 'all' as const, name: allName }] : []),
+    ...(library && search === '' ? [{ id: 'org' as const, name: library.label }] : []),
     ...(list.data?.items ?? []).map((c) => ({ id: c.id, name: c.name, code: c.code, archived: !c.is_active })),
   ]
 
@@ -55,7 +58,8 @@ export function ClientPicker({ value, onChange, allowAll, allLabel, label }: {
       onSelectionChange={(k: Key | null) => {
         if (k === null) return
         setTyped(null)
-        onChange(k === 'all' ? 'all' : Number(k))
+        if (k === 'org') library?.onSelect()
+        else onChange(k === 'all' ? 'all' : Number(k))
       }}
       inputValue={text}
       onInputChange={setTyped}

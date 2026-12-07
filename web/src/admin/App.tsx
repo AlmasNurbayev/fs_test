@@ -27,6 +27,7 @@ const SoftwareListPage = lazy(() => import('./pages/software/SoftwareListPage'))
 const SoftwarePage = lazy(() => import('./pages/software/SoftwarePage'))
 const TopicsPage = lazy(() => import('./pages/topics/TopicsPage'))
 const TopicPage = lazy(() => import('./pages/topics/TopicPage'))
+const QuestionsPage = lazy(() => import('./pages/questions/QuestionsPage'))
 const QuestionPage = lazy(() => import('./pages/questions/QuestionPage'))
 const QuestionCreatePage = lazy(() => import('./pages/questions/QuestionCreatePage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
@@ -66,6 +67,7 @@ export function App() {
           {canReadTopics(user) && (
             <Route path="/topics/:id">{(p) => (/^\d+$/.test(p.id) ? <TopicPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
           )}
+          {can(user, 'questions.manage') && <Route path="/questions" component={QuestionsPage} />}
           {can(user, 'questions.manage') && <Route path="/questions/new" component={QuestionCreatePage} />}
           {can(user, 'questions.manage') && (
             <Route path="/questions/:id">{(p) => (/^\d+$/.test(p.id) ? <QuestionPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>

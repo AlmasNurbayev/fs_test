@@ -20,7 +20,7 @@ import { Select } from '../../ui/inputs'
 import { ConfirmButton } from '../../ui/overlays'
 import { Tabs } from '../../ui/Tabs'
 import { toast } from '../../ui/toast'
-import { TopicQuestions } from '../questions/TopicQuestions'
+import { QuestionList } from '../questions/QuestionList'
 import { buildTree, subtreeIds } from './tree'
 import { TopicCreateModal } from './TopicCreateModal'
 import { fetchTopicsTree, ownerParam, topicsTreeKey } from './topicsApi'
@@ -88,7 +88,7 @@ export default function TopicPage({ id }: { id: number }) {
   // Список вопросов с правильными ответами — только по questions.manage; остальным — количество.
   const questions = (
     <>
-      {can(me, 'questions.manage') && <TopicQuestions topicId={topic.id} canCreate={branchActive} />}
+      {can(me, 'questions.manage') && <QuestionList topic={{ id: topic.id, canCreate: branchActive }} />}
       <Counts card={c} />
     </>
   )

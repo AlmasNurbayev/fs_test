@@ -129,27 +129,62 @@ func readQuestion(w http.ResponseWriter, r *http.Request, requireActive bool) (s
 	return in, nil
 }
 
-// list — GET /questions?topic_id= (FR-Q-5: фильтры и поиск — часть 2.2).
-func (h *questionHandlers) list(w http.ResponseWriter, r *http.Request) {
-	page, err := queryPage(r)
-	if err != nil {
-		WriteError(w, r, err)
-		return
+// questionFilter разбирает фильтры, поиск, сортировку и страницу списка (FR-Q-5, NFR-P-5).
+func questionFilter(r *http.Request) (f repo.QuestionFilter, err error) {
+	bad := func(name string) error { return apierr.ErrBadRequest.WithDetails(map[string]any{"param": name}) }
+	query := r.URL.Query()
+	if query.Get("owner") != "" {
+		if f.OwnerClientID, err = parseOwner(r); err != nil {
+			return f, err
+		}
+		f.ByOwner = true
 	}
-	active, err := queryBool(r, "is_active")
-	if err != nil {
-		WriteError(w, r, err)
-		return
-	}
-	var topicID int64
-	if s := r.URL.Query().Get("topic_id"); s != "" {
-		if topicID, err = strconv.ParseInt(s, 10, 64); err != nil || topicID < 1 {
-			WriteError(w, r, apierr.ErrBadRequest.WithDetails(map[string]any{"param": "topic_id"}))
-			return
+	if s := query.Get("topic_id"); s != "" {
+		if f.TopicID, err = strconv.ParseInt(s, 10, 64); err != nil || f.TopicID < 1 {
+			return f, bad("topic_id")
 		}
 	}
-	list, total, err := h.svc.List(r.Context(), PrincipalFrom(r.Context()),
-		repo.QuestionFilter{TopicID: topicID, IsActive: active, Page: page})
+	subtopics, err := queryBool(r, "subtopics")
+	if err != nil {
+		return f, err
+	}
+	f.Subtopics = subtopics != nil && *subtopics
+	switch f.Type = query.Get("type"); f.Type {
+	case "", service.QuestionSingle, service.QuestionMulti:
+	default:
+		return f, bad("type")
+	}
+	if query.Get("difficulty") != "" {
+		n, err := queryInt(r, "difficulty", 0, 0, 3)
+		if err != nil {
+			return f, err
+		}
+		f.Difficulty = &n
+	}
+	if f.IsActive, err = queryBool(r, "is_active"); err != nil {
+		return f, err
+	}
+	if f.Used, err = queryBool(r, "used"); err != nil {
+		return f, err
+	}
+	if f.Search, err = querySearch(r); err != nil {
+		return f, err
+	}
+	if f.Sort, err = querySort(r, repo.QuestionSorts, "id"); err != nil {
+		return f, err
+	}
+	f.Page, err = queryPage(r)
+	return f, err
+}
+
+// list — GET /questions (FR-Q-5).
+func (h *questionHandlers) list(w http.ResponseWriter, r *http.Request) {
+	f, err := questionFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	list, total, err := h.svc.List(r.Context(), PrincipalFrom(r.Context()), f)
 	if err != nil {
 		WriteError(w, r, err)
 		return
@@ -159,6 +194,31 @@ func (h *questionHandlers) list(w http.ResponseWriter, r *http.Request) {
 		items = append(items, toQuestionSummary(q))
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+}
+
+type bulkReq struct {
+	Action  string  `json:"action"`
+	IDs     []int64 `json:"ids"`
+	TopicID *int64  `json:"topic_id"`
+}
+
+// bulk — POST /questions/bulk: перенос, отключение, удаление (FR-Q-5).
+func (h *questionHandlers) bulk(w http.ResponseWriter, r *http.Request) {
+	var req bulkReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	in := service.BulkInput{Action: req.Action, IDs: req.IDs}
+	if req.TopicID != nil {
+		in.TopicID = *req.TopicID
+	}
+	changed, err := h.svc.Bulk(r.Context(), PrincipalFrom(r.Context()), in)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"changed": changed})
 }
 
 // create — POST /questions (FR-Q-4).

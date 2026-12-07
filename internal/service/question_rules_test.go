@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,5 +89,25 @@ func TestSameContent(t *testing.T) {
 	b.Explanation = new("п")
 	if sameContent(a, b) {
 		t.Fatal("пояснение — изменение")
+	}
+}
+
+func TestBulkProblems(t *testing.T) {
+	client := int64(5)
+	found := []repo.QuestionState{{ID: 1}, {ID: 2, OwnerClientID: &client}, {ID: 3, Used: true}}
+	library := ownerKey(nil)
+	for name, c := range map[string]struct {
+		action string
+		target *int64
+		want   []BulkProblem
+	}{
+		"перенос в библиотеку": {BulkMove, &library, []BulkProblem{{2, "foreign_owner"}, {4, "not_found"}}},
+		"отключение":           {BulkDeactivate, nil, []BulkProblem{{4, "not_found"}}},
+		"удаление":             {BulkDelete, nil, []BulkProblem{{3, "question_used"}, {4, "not_found"}}},
+	} {
+		got := bulkProblems(c.action, []int64{1, 2, 3, 4}, found, c.target)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, ждали %v", name, got, c.want)
+		}
 	}
 }

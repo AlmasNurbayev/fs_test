@@ -148,6 +148,7 @@ func NewRouter(d Deps) http.Handler {
 			a.Delete("/topics/{topicId}", th.remove)
 			a.Get("/questions", qh.list)
 			a.Post("/questions", qh.create)
+			a.Post("/questions/bulk", qh.bulk)
 			a.Get("/questions/{questionId}", qh.get)
 			a.Put("/questions/{questionId}", qh.update)
 			a.Delete("/questions/{questionId}", qh.remove)

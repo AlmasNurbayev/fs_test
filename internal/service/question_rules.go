@@ -87,3 +87,32 @@ func samePtr[T comparable](a, b *T) bool {
 func versionNumber(v repo.SoftwareVersion) int64 {
 	return int64(v.Major)*100_000_000 + int64(v.Minor)*10_000 + int64(v.Release)
 }
+
+// BulkProblem — почему вопрос не подходит для массового действия.
+type BulkProblem struct {
+	ID   int64  `json:"id"`
+	Code string `json:"code"`
+}
+
+// bulkProblems — вопросы, из-за которых действие отклоняется целиком: нет такого (not_found),
+// другой владелец при переносе (foreign_owner, FR-OWN-3), использованный при удалении
+// (question_used, FR-Q-7). target — ключ владельца темы назначения, только для переноса.
+func bulkProblems(action string, ids []int64, found []repo.QuestionState, target *int64) []BulkProblem {
+	byID := make(map[int64]repo.QuestionState, len(found))
+	for _, q := range found {
+		byID[q.ID] = q
+	}
+	var out []BulkProblem
+	for _, id := range ids {
+		q, ok := byID[id]
+		switch {
+		case !ok:
+			out = append(out, BulkProblem{id, "not_found"})
+		case action == BulkMove && ownerKey(q.OwnerClientID) != *target:
+			out = append(out, BulkProblem{id, "foreign_owner"})
+		case action == BulkDelete && q.Used:
+			out = append(out, BulkProblem{id, "question_used"})
+		}
+	}
+	return out
+}

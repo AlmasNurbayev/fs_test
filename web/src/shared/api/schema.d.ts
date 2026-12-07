@@ -742,10 +742,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Список вопросов (FR-Q-5)
+         * Список вопросов с фильтрами и поиском (FR-Q-5)
          * @description Только администратор и методист (`questions.manage`): менеджеру правильные ответы
-         *     недоступны. Без вариантов ответа. Порядок — по ID. Остальные фильтры, поиск и массовые
-         *     действия — часть 2.2.
+         *     недоступны. Без вариантов ответа. Фильтры складываются. Поиск — по тексту вопроса
+         *     (русскому и казахскому): все слова обязательны и ищутся по началу.
          */
         get: operations["listQuestions"];
         put?: never;
@@ -762,6 +762,31 @@ export interface paths {
          *     (`409 topic_archived`).
          */
         post: operations["createQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Массовое действие над вопросами (FR-Q-5)
+         * @description `move` — перенести в тему `topic_id`, `deactivate` — отключить, `delete` — удалить.
+         *     Выполняется целиком или никак: если часть вопросов не подходит, ничего не меняется и
+         *     возвращается `409 bulk_rejected`, `details.items` — `[{id, code}]`, где `code`:
+         *     `not_found`, `foreign_owner` (тема другого владельца, FR-OWN-3) или `question_used`
+         *     (удаляется только не попадавший в попытки, FR-Q-7). Архивная тема назначения —
+         *     `409 topic_archived`. Массового включения нет: вопросы включают по одному (4.13).
+         */
+        post: operations["bulkQuestions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1212,6 +1237,16 @@ export interface components {
             version_to_id?: number | null;
             /** @default true */
             is_active: boolean;
+        };
+        QuestionBulk: {
+            /** @enum {string} */
+            action: "move" | "deactivate" | "delete";
+            ids: components["schemas"]["Id"][];
+            /**
+             * Format: int64
+             * @description Тема назначения для `move`
+             */
+            topic_id?: number | null;
         };
         QuestionUpdate: {
             topic_id: components["schemas"]["Id"];
@@ -2862,9 +2897,21 @@ export interface operations {
     listQuestions: {
         parameters: {
             query?: {
-                /** @description Только вопросы этой темы, без подтем */
+                /** @description `org` — библиотека организатора, `client:{id}` — материалы клиента; без параметра — все */
+                owner?: string;
+                /** @description Только вопросы этой темы */
                 topic_id?: components["schemas"]["Id"];
+                /** @description Вместе с подтемами темы `topic_id` */
+                subtopics?: boolean;
+                type?: "single" | "multi";
+                /** @description Сложность 1–3; 0 — не задана */
+                difficulty?: number;
                 is_active?: boolean;
+                /** @description Попадал ли вопрос в попытки (FR-Q-7) */
+                used?: boolean;
+                q?: string;
+                /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
+                sort?: "id" | "-id" | "updated_at" | "-updated_at";
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };
@@ -2917,6 +2964,41 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    bulkQuestions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionBulk"];
+            };
+        };
+        responses: {
+            /** @description Выполнено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Сколько вопросов изменено (уже отключённые и уже лежащие в теме не считаются) */
+                        changed: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };

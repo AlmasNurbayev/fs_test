@@ -14,13 +14,19 @@ type Option = { value: string; label: string }
  * Архивные помечены: сервер не даст положить в них вопрос (FR-ARC-2).
  */
 export function useTopicOptions(ownerClientId: number | null): Option[] {
+  return useTopicTree(ownerClientId).options
+}
+
+/** То же и признак, что у владельца нет ни одной темы (а не «ещё загружаются»). */
+export function useTopicTree(ownerClientId: number | null): { options: Option[]; empty: boolean } {
   const { t } = useI18n()
   const owner = ownerParam(ownerClientId)
   const tree = useQuery({ queryKey: topicsTreeKey(owner), queryFn: () => fetchTopicsTree(owner) })
-  return buildTree(tree.data?.items ?? []).map((r) => ({
+  const options = buildTree(tree.data?.items ?? []).map((r) => ({
     value: String(r.topic.id),
     label: `${'· '.repeat(r.depth)}${r.topic.name}${!r.topic.is_active || r.archivedByParent ? ` (${t('question.inArchive')})` : ''}`,
   }))
+  return { options, empty: tree.isSuccess && options.length === 0 }
 }
 
 /** ПО из справочника: действующее и уже выбранное в вопросе, даже если оно в архиве (FR-ARC-2). */

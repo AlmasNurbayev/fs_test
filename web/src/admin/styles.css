@@ -358,8 +358,70 @@ form .fs-inline-fields > .ui-select {
 /* Длинный текст вопроса в списке — не больше двух строк. */
 .fs-clamp {
   display: -webkit-box;
+  min-width: 220px;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* Действия над отмеченными строками списка. */
+.fs-bulk {
+  margin-bottom: var(--fs-space-md);
+}
+
+.fs-bulk .fs-row-actions {
+  align-items: center;
+}
+
+.fs-filters > .ui-switch,
+.fs-filters > .ui-field {
+  margin-bottom: 0;
+}
+
+.fs-list-actions {
+  align-items: center;
+}
+
+/*
+ * Фильтры списка вопросов — в одну строку уже на 1536 px (1080p при масштабе 125 %):
+ * поля делят ширину и ужимаются, длинное значение обрезается. На узком экране — перенос.
+ */
+.fs-question-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--fs-space-sm);
+  margin-bottom: var(--fs-space-md);
+}
+
+.fs-question-filters > * {
+  flex: 1 1 115px;
+  min-width: 0;
+}
+
+.fs-question-filters > .ui-search,
+.fs-question-filters > .fs-filter-topic {
+  flex: 1.5 1 170px;
+}
+
+.fs-question-filters > .fs-filter-owner {
+  flex: 1.5 1 220px;
+}
+
+.fs-question-filters .ui-combobox,
+.fs-question-filters .ui-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.fs-question-filters .ui-select__button {
+  width: 100%;
+  min-width: 0;
+}
+
+.fs-question-filters .ui-select__value {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

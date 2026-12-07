@@ -7,6 +7,7 @@ import (
 	"context"
 	"maps"
 	"net/http"
+	"slices"
 	"testing"
 )
 
@@ -169,4 +170,127 @@ func TestQuestions(t *testing.T) {
 		http.StatusConflict, "client_archived")
 	expect(t, author.do(http.MethodPut, "/questions/"+itoa(cq), body(map[string]any{"topic_id": clientTopic, "is_active": true})),
 		http.StatusConflict, "client_archived")
+}
+
+func TestQuestionsListAndBulk(t *testing.T) {
+	e := newEnv(t)
+	login, password := e.admin()
+	adm := e.client()
+	expect(t, adm.login(login, password), http.StatusOK, "")
+	tag := unique()
+	own := newClient(t, adm, "qb"+tag, "Клиент списка "+tag)
+	author := e.staff(adm, []string{"author"}, nil)
+	mgr := e.staff(adm, []string{"manager"}, []int64{own})
+
+	id := func(r resp) int64 {
+		t.Helper()
+		expect(t, r, http.StatusCreated, "")
+		return int64(r.body["id"].(float64))
+	}
+	topic := id(author.do(http.MethodPost, "/topics", map[string]any{"name": "Список " + tag}))
+	child := id(author.do(http.MethodPost, "/topics", map[string]any{"name": "Подтема " + tag, "parent_id": topic}))
+	clientTopic := id(author.do(http.MethodPost, "/topics", map[string]any{"owner_client_id": own, "name": "Клиентская " + tag}))
+	question := func(topicID int64, text string, change map[string]any) int64 {
+		b := map[string]any{
+			"topic_id": topicID, "type": "single", "text": text,
+			"options": []map[string]any{{"text": "Да", "is_correct": true}, {"text": "Нет", "is_correct": false}},
+		}
+		maps.Copy(b, change)
+		return id(author.do(http.MethodPost, "/questions", b))
+	}
+	vacation := question(topic, "Как оформляется отпуск?", map[string]any{"difficulty": 2})
+	pay := question(topic, "Как начисляются отпускные?", map[string]any{"type": "multi"})
+	sick := question(child, "Кто оплачивает больничный?", map[string]any{"is_active": false})
+	foreign := question(clientTopic, "Отпуск у клиента", nil)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `UPDATE questions SET first_used_at = now() WHERE id = $1`, pay); err != nil {
+		t.Fatal(err)
+	}
+
+	// Фильтры, поиск и сортировка (FR-Q-5, NFR-P-5).
+	found := func(query string) []int64 {
+		t.Helper()
+		r := author.do(http.MethodGet, "/questions?"+query, nil)
+		expect(t, r, http.StatusOK, "")
+		var out []int64
+		for _, item := range r.body["items"].([]any) {
+			out = append(out, int64(item.(map[string]any)["id"].(float64)))
+		}
+		return out
+	}
+	base := "topic_id=" + itoa(topic)
+	for query, want := range map[string][]int64{
+		base:                                             {vacation, pay},
+		base + "&subtopics=true":                         {vacation, pay, sick},
+		base + "&subtopics=true&sort=-id":                {sick, pay, vacation},
+		base + "&type=multi":                             {pay},
+		base + "&difficulty=2":                           {vacation},
+		base + "&difficulty=0":                           {pay},
+		base + "&used=true":                              {pay},
+		base + "&used=false":                             {vacation},
+		base + "&subtopics=true&is_active=false":         {sick},
+		base + "&q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA": {vacation, pay}, // «отпуск» — и «отпускные»
+		base + "&q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA+%D0%BD%D0%B0%D1%87%D0%B8%D1%81%D0%BB": {pay}, // «отпуск начисл»
+		base + "&q=%27+%7C+%21":                  nil, // «' | !» — не оператор и не ошибка
+		"owner=client:" + itoa(own):              {foreign},
+		"owner=org&" + base:                      {vacation, pay},
+		"owner=client:" + itoa(own) + "&" + base: nil,
+	} {
+		if got := found(query); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, ждали %v", query, got, want)
+		}
+	}
+
+	// Библиотека — без материала клиентов (FR-OWN-4): самый новый из них не попадает в начало списка.
+	if got := found("owner=org&sort=-id&limit=200"); slices.Contains(got, foreign) || !slices.Contains(got, vacation) {
+		t.Errorf("библиотека: %v", got)
+	}
+
+	// Массовые действия: целиком или никак.
+	bulk := func(action string, topicID int64, ids ...int64) resp {
+		b := map[string]any{"action": action, "ids": ids}
+		if topicID != 0 {
+			b["topic_id"] = topicID
+		}
+		return author.do(http.MethodPost, "/questions/bulk", b)
+	}
+	rejected := func(r resp, want map[int64]string) {
+		t.Helper()
+		expect(t, r, http.StatusConflict, "bulk_rejected")
+		got := map[int64]string{}
+		for _, item := range r.body["details"].(map[string]any)["items"].([]any) {
+			m := item.(map[string]any)
+			got[int64(m["id"].(float64))] = m["code"].(string)
+		}
+		if !maps.Equal(got, want) {
+			t.Fatalf("причины: %v, ждали %v", got, want)
+		}
+	}
+	changed := func(r resp, want int) {
+		t.Helper()
+		expect(t, r, http.StatusOK, "")
+		if r.body["changed"] != float64(want) {
+			t.Fatalf("изменено: %v, ждали %d", r.body, want)
+		}
+	}
+	expect(t, mgr.do(http.MethodPost, "/questions/bulk", map[string]any{"action": "delete", "ids": []int64{vacation}}),
+		http.StatusForbidden, "forbidden")
+	expect(t, bulk("move", 0, vacation), http.StatusUnprocessableEntity, "validation_failed")
+
+	rejected(bulk("delete", 0, vacation, pay, 999999999), map[int64]string{pay: "question_used", 999999999: "not_found"})
+	rejected(bulk("move", child, vacation, foreign), map[int64]string{foreign: "foreign_owner"})
+	if got := found(base); !slices.Equal(got, []int64{vacation, pay}) {
+		t.Fatalf("после отказа ничего не должно меняться: %v", got)
+	}
+
+	changed(bulk("move", child, vacation, pay, sick), 2) // использованный переносится, лежащий там не считается
+	changed(bulk("deactivate", 0, vacation, pay, sick), 2)
+	changed(bulk("delete", 0, vacation, sick), 2)
+	if got := found("topic_id=" + itoa(child)); !slices.Equal(got, []int64{pay}) {
+		t.Fatalf("после удаления: %v", got)
+	}
+
+	expect(t, author.do(http.MethodPut, "/topics/"+itoa(topic), map[string]any{"parent_id": nil, "name": "Список " + tag, "is_active": false}),
+		http.StatusOK, "")
+	expect(t, bulk("move", child, pay), http.StatusConflict, "topic_archived")
 }

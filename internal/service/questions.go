@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -256,10 +257,86 @@ func (s *Questions) Delete(ctx context.Context, p *auth.Principal, id int64) err
 		if _, err := repo.GetQuestion(ctx, tx, id); err != nil {
 			return notFound(err)
 		}
-		ok, err := repo.DeleteUnusedQuestion(ctx, tx, id)
-		if err == nil && !ok {
+		n, err := repo.DeleteUnusedQuestions(ctx, tx, []int64{id})
+		if err == nil && n != 1 {
 			return apierr.ErrQuestionUsed // транзакция откатит и удаление отключений
 		}
 		return err
 	})
+}
+
+// Массовые действия над вопросами (FR-Q-5).
+const (
+	BulkMove       = "move"
+	BulkDeactivate = "deactivate"
+	BulkDelete     = "delete"
+	// MaxBulk — сколько вопросов берётся за раз: наибольшая страница списка.
+	MaxBulk = 200
+)
+
+// BulkInput — массовое действие; TopicID — только для переноса.
+type BulkInput struct {
+	Action  string
+	IDs     []int64
+	TopicID int64
+}
+
+// Bulk выполняет действие над всеми выбранными вопросами или ни над одним: если хотя бы один
+// не подходит, возвращает bulk_rejected с причиной по каждому такому. Включения здесь нет —
+// вопросы включают по одному (раздел 4.13 требований). Возвращает число изменённых.
+func (s *Questions) Bulk(ctx context.Context, p *auth.Principal, in BulkInput) (int, error) {
+	if err := s.allow(p); err != nil {
+		return 0, err
+	}
+	slices.Sort(in.IDs)
+	in.IDs = slices.Compact(in.IDs)
+	errs := map[string]string{}
+	if len(in.IDs) == 0 || len(in.IDs) > MaxBulk {
+		errs["ids"] = "invalid"
+	}
+	switch in.Action {
+	case BulkMove:
+		if in.TopicID < 1 {
+			errs["topic_id"] = "required"
+		}
+	case BulkDeactivate, BulkDelete:
+	default:
+		errs["action"] = "invalid"
+	}
+	if len(errs) > 0 {
+		return 0, apierr.FieldErrors(errs)
+	}
+	now := s.auth.now()
+	changed := 0
+	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
+		var target *int64 // ключ владельца темы назначения
+		if in.Action == BulkMove {
+			t, err := targetTopic(ctx, tx, in.TopicID)
+			if err != nil {
+				return err
+			}
+			key := ownerKey(t.OwnerClientID)
+			target = &key
+		}
+		found, err := repo.LockQuestions(ctx, tx, in.IDs)
+		if err != nil {
+			return err
+		}
+		if problems := bulkProblems(in.Action, in.IDs, found, target); len(problems) > 0 {
+			return apierr.ErrBulkRejected.WithDetails(map[string]any{"items": problems})
+		}
+		switch in.Action {
+		case BulkMove:
+			changed, err = repo.MoveQuestions(ctx, tx, in.IDs, in.TopicID, now)
+		case BulkDeactivate:
+			changed, err = repo.DeactivateQuestions(ctx, tx, in.IDs, now)
+		case BulkDelete:
+			changed, err = repo.DeleteUnusedQuestions(ctx, tx, in.IDs)
+		}
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return changed, nil
 }
