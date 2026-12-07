@@ -30,6 +30,39 @@ function setup(handler: Parameters<typeof mockApi>[0] = () => ({ status: 200, bo
 }
 
 describe('форма вопроса', () => {
+  it('требует каждый начатый язык целиком и хотя бы один из них (FR-LANG-2)', async () => {
+    const { user, send } = setup()
+    await user.click(screen.getByRole('button', { name: 'Создать' }))
+    expect(await screen.findByText('Заполните вопрос на русском или казахском')).toBeTruthy()
+
+    await user.type(screen.getByLabelText('Вариант 1 (каз)'), 'Бұйрық')
+    expect(await screen.findByText('Заполните и текст вопроса на этом языке')).toBeTruthy()
+    expect(screen.getByText('Заполните все варианты на казахском')).toBeTruthy()
+    expect(screen.queryByText('Заполните вопрос на русском или казахском')).toBeNull()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('создаёт вопрос только на казахском с пояснением на русском (FR-LANG-1)', async () => {
+    const { user, send } = setup()
+    await user.type(screen.getByLabelText('Текст вопроса (каз)'), 'Демалыс немен рәсімделеді?')
+    await user.type(screen.getByLabelText('Вариант 1 (каз)'), 'Бұйрық')
+    await user.type(screen.getByLabelText('Вариант 2 (каз)'), 'Хат')
+    await user.type(screen.getByLabelText('Пояснение к правильному ответу (рус)'), 'Приказом')
+    await user.click(screen.getAllByRole('checkbox', { name: 'Верный' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Создать' }))
+    await waitFor(() => expect(send).toHaveBeenCalled())
+    expect(send.mock.calls[0]![0]).toMatchObject({
+      text: null,
+      text_kk: 'Демалыс немен рәсімделеді?',
+      explanation: 'Приказом',
+      explanation_kk: null,
+      options: [
+        { text: null, text_kk: 'Бұйрық' },
+        { text: null, text_kk: 'Хат' },
+      ],
+    })
+  })
+
   it('загружает картинки владельца и объясняет отказ (FR-IMG-1, FR-IMG-4)', async () => {
     const { user, send, calls } = setup((req) => {
       if (!req.url.includes('/images')) return { status: 200, body: { items: [], total: 0 } }
@@ -45,9 +78,9 @@ describe('форма вопроса', () => {
     expect(await screen.findByText(/Файл «подделка.png» не добавлен. Это не картинка/)).toBeTruthy()
     expect(calls.find((c) => c.url.includes('/images'))!.url).toContain('owner=org')
 
-    await user.type(screen.getByLabelText(/Текст вопроса/), 'Что на схеме?')
-    await user.type(screen.getByLabelText('Вариант 1'), 'Отпуск')
-    await user.type(screen.getByLabelText('Вариант 2'), 'Приказ')
+    await user.type(screen.getByLabelText('Текст вопроса (рус)'), 'Что на схеме?')
+    await user.type(screen.getByLabelText('Вариант 1 (рус)'), 'Отпуск')
+    await user.type(screen.getByLabelText('Вариант 2 (рус)'), 'Приказ')
     await user.click(screen.getAllByRole('checkbox', { name: 'Верный' })[0]!)
     await user.click(screen.getByRole('button', { name: 'Создать' }))
     await waitFor(() => expect(send).toHaveBeenCalled())
@@ -56,9 +89,9 @@ describe('форма вопроса', () => {
 
   it('проверяет варианты и отправляет один правильный ответ (FR-Q-2, FR-Q-4)', async () => {
     const { user, send, onSaved } = setup()
-    await user.type(screen.getByLabelText(/Текст вопроса/), 'Каким документом оформляется отпуск?')
-    await user.type(screen.getByLabelText('Вариант 1'), 'Отпуск')
-    await user.type(screen.getByLabelText('Вариант 2'), 'Приказ')
+    await user.type(screen.getByLabelText('Текст вопроса (рус)'), 'Каким документом оформляется отпуск?')
+    await user.type(screen.getByLabelText('Вариант 1 (рус)'), 'Отпуск')
+    await user.type(screen.getByLabelText('Вариант 2 (рус)'), 'Приказ')
     await user.click(screen.getByRole('button', { name: 'Создать' }))
     expect(await screen.findByText('Отметьте правильный вариант')).toBeTruthy()
     expect(send).not.toHaveBeenCalled()
@@ -90,6 +123,6 @@ describe('форма вопроса', () => {
     const add = screen.getByRole('button', { name: 'Добавить вариант' }) as HTMLButtonElement
     for (let i = 0; i < 8; i++) await user.click(add)
     expect(add.disabled).toBe(true)
-    expect(screen.getByLabelText('Вариант 10')).toBeTruthy()
+    expect(screen.getByLabelText('Вариант 10 (рус)')).toBeTruthy()
   })
 })

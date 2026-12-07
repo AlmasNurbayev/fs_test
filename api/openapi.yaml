@@ -1524,6 +1524,12 @@ paths:
           description: Есть ли у вопроса картинки
           schema:
             type: boolean
+        - name: languages
+          in: query
+          description: Языки вопроса (FR-LANG-3) — оба, только русский или только казахский
+          schema:
+            type: string
+            enum: [both, ru, kk]
         - name: q
           in: query
           schema:
@@ -1558,7 +1564,14 @@ paths:
       description: |
         Владелец вопроса — владелец темы (FR-OWN-1). Проверки (FR-Q-4): 2–10 непустых вариантов,
         хотя бы один правильный, у одиночного выбора ровно один — `422`, `fields.options` =
-        `options_count`, `option_text`, `no_correct` или `single_correct`.
+        `options_count`, `option_text`, `too_long`, `no_correct` или `single_correct`.
+
+        Языки (FR-LANG-2): вопрос ведётся на русском (`text`), казахском (`text_kk`) или обоих,
+        нужен хотя бы один. Если на языке заполнен текст или любой вариант, обязательны текст и
+        все варианты на нём: `422`, `fields.text` или `fields.text_kk` = `language_text`,
+        `fields.options` = `options_ru` или `options_kk`; не заполнен ни один — `fields.text =
+        any_language`. `explanation` и `explanation_kk` необязательны и независимы. Пустые
+        строки — как null.
 
         Картинки (`image_ids`, FR-IMG-1) — не больше 10 без повторов, порядок как в списке, того же
         владельца, что и вопрос (FR-OWN-5): `422`, `fields.image_ids` = `invalid`, `too_many_images`
@@ -1674,7 +1687,10 @@ paths:
         Включить вопрос клиента в архиве нельзя (`409 client_archived`).
 
         У использованного вопроса (`first_used_at` заполнено) можно изменить только тему,
-        «версию по» и `is_active`; любое другое изменение — `409 question_used`.
+        «версию по» и `is_active` и добавить отсутствовавший язык: текст вопроса и всех вариантов
+        сразу, а пояснение — только как перевод имеющегося на другом языке (FR-LANG-4).
+        Заполненные тексты не меняются;
+        любое другое изменение — `409 question_used`.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       requestBody:
@@ -1731,7 +1747,7 @@ paths:
       operationId: cloneQuestion
       summary: Создать вопрос на основе (FR-Q-7)
       description: |
-        Копия с вариантами, переводом и картинками в той же теме, то есть у того же владельца
+        Копия с вариантами, обоими языками и картинками в той же теме, то есть у того же владельца
         (FR-OWN-3). Копия активна (решение 73) и ссылается на исходный (`source_question_id`); исходный
         вопрос не меняется. Нельзя: у клиента в архиве (`409 client_archived`), в архивной ветке
         тем (`409 topic_archived`).
@@ -2426,7 +2442,7 @@ components:
 
     Topic:
       type: object
-      required: [id, parent_id, owner_client_id, owner_name, name, description, is_active,
+      required: [id, parent_id, owner_client_id, owner_name, name, name_kk, description, is_active,
                  questions_total, questions_active, created_at, updated_at]
       properties:
         id:
@@ -2448,6 +2464,10 @@ components:
           description: Название клиента-владельца; null — библиотека
         name:
           type: string
+        name_kk:
+          type: string
+          nullable: true
+          description: Казахское название (решение 80)
         description:
           type: string
           nullable: true
@@ -2498,6 +2518,11 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        name_kk:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: Казахское название, необязательно (решение 80); нет поля или пусто — null
         description:
           type: string
           nullable: true
@@ -2517,6 +2542,11 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        name_kk:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: Казахское название, необязательно (решение 80); нет поля или пусто — null
         description:
           type: string
           nullable: true
@@ -2594,19 +2624,26 @@ components:
 
     AnswerOption:
       type: object
-      required: [text, is_correct]
+      required: [is_correct]
+      description: Текст заполнен хотя бы на одном языке (FR-LANG-2)
       properties:
         text:
           type: string
-          minLength: 1
+          nullable: true
           maxLength: 1000
+          description: Русский текст (FR-LANG-1)
+        text_kk:
+          type: string
+          nullable: true
+          maxLength: 1000
+          description: Казахский текст (FR-LANG-1)
         is_correct:
           type: boolean
       additionalProperties: false
 
     QuestionSummary:
       type: object
-      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, has_translation, options_count, images_count, source_question_id, created_at, updated_at]
+      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, text_kk, options_count, images_count, source_question_id, created_at, updated_at]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -2627,6 +2664,12 @@ components:
           enum: [single, multi]
         text:
           type: string
+          nullable: true
+          description: Русский текст вопроса; null — вопрос только на казахском (FR-LANG-1)
+        text_kk:
+          type: string
+          nullable: true
+          description: Казахский текст вопроса; null — вопрос только на русском
         weight:
           type: number
         difficulty:
@@ -2663,8 +2706,6 @@ components:
           format: date-time
           nullable: true
           description: Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
-        has_translation:
-          type: boolean
         options_count:
           type: integer
         images_count:
@@ -2685,7 +2726,7 @@ components:
 
     Question:
       type: object
-      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, has_translation, options_count, images_count, source_question_id, created_at, updated_at, explanation, options, images]
+      required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, options_count, images_count, source_question_id, created_at, updated_at, explanation, text_kk, explanation_kk, options, images]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -2706,6 +2747,8 @@ components:
           enum: [single, multi]
         text:
           type: string
+          nullable: true
+          description: Русский текст вопроса; null — вопрос только на казахском (FR-LANG-1)
         weight:
           type: number
         difficulty:
@@ -2742,8 +2785,6 @@ components:
           format: date-time
           nullable: true
           description: Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
-        has_translation:
-          type: boolean
         options_count:
           type: integer
         images_count:
@@ -2761,6 +2802,13 @@ components:
           type: string
           format: date-time
         explanation:
+          type: string
+          nullable: true
+        text_kk:
+          type: string
+          nullable: true
+          description: Казахский текст вопроса (FR-LANG-1)
+        explanation_kk:
           type: string
           nullable: true
         options:
@@ -2815,7 +2863,7 @@ components:
 
     QuestionCreate:
       type: object
-      required: [topic_id, type, text, options]
+      required: [topic_id, type, options]
       properties:
         topic_id:
           $ref: '#/components/schemas/Id'
@@ -2824,8 +2872,9 @@ components:
           enum: [single, multi]
         text:
           type: string
-          minLength: 1
+          nullable: true
           maxLength: 4000
+          description: Русский текст вопроса; нужен он или `text_kk` (FR-LANG-2)
         options:
           type: array
           minItems: 2
@@ -2845,6 +2894,15 @@ components:
           maximum: 3
           nullable: true
         explanation:
+          type: string
+          nullable: true
+          maxLength: 4000
+        text_kk:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: Казахский текст вопроса; нужен он или `text` (FR-LANG-2)
+        explanation_kk:
           type: string
           nullable: true
           maxLength: 4000
@@ -2899,7 +2957,7 @@ components:
 
     QuestionUpdate:
       type: object
-      required: [topic_id, type, text, options, is_active, image_ids]
+      required: [topic_id, type, options, is_active, image_ids]
       properties:
         topic_id:
           $ref: '#/components/schemas/Id'
@@ -2908,8 +2966,9 @@ components:
           enum: [single, multi]
         text:
           type: string
-          minLength: 1
+          nullable: true
           maxLength: 4000
+          description: Русский текст вопроса; нужен он или `text_kk` (FR-LANG-2)
         options:
           type: array
           minItems: 2
@@ -2929,6 +2988,15 @@ components:
           maximum: 3
           nullable: true
         explanation:
+          type: string
+          nullable: true
+          maxLength: 4000
+        text_kk:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: Казахский текст вопроса; нужен он или `text` (FR-LANG-2)
+        explanation_kk:
           type: string
           nullable: true
           maxLength: 4000

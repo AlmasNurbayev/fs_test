@@ -93,15 +93,24 @@ export type SoftwareForm = z.infer<typeof softwareSchema>
 /** Тема банка (FR-PT-1a); родитель выбирается отдельно от формы. */
 export const topicSchema = z.object({
   name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(200, tooLong)),
+  /** Казахское название необязательно (решение 80). */
+  name_kk: optionalText(200),
   description: optionalText(2000),
   is_active: z.boolean(),
 })
 export type TopicForm = z.infer<typeof topicSchema>
 
 const answerOption = z.object({
-  text: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(1000, tooLong)),
+  text: optionalText(1000),
+  text_kk: optionalText(1000),
   is_correct: z.boolean(),
 })
+
+type Languages = { text: string; text_kk: string; options: { text: string; text_kk: string }[] }
+
+/** Начат ли язык: тогда на нём нужны текст вопроса и все варианты (FR-LANG-2). */
+const started = (v: Languages, key: 'text' | 'text_kk') => v[key] !== '' || v.options.some((o) => o[key] !== '')
+const anyLanguage = (v: Languages) => started(v, 'text') || started(v, 'text_kk')
 
 /**
  * Вопрос банка (FR-Q-1…4, FR-Q-11). Списки выбора в форме — строки, пустая — «не задано»;
@@ -111,7 +120,8 @@ export const questionSchema = z
   .object({
     topic_id: z.string().check(z.minLength(1, required)),
     type: z.enum(['single', 'multi']),
-    text: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(4000, tooLong)),
+    /** Русский и казахский равноправны, нужен хотя бы один (FR-LANG-1). */
+    text: optionalText(4000),
     weight: z
       .string()
       .check(
@@ -120,6 +130,8 @@ export const questionSchema = z
       ),
     difficulty: z.enum(['', '1', '2', '3']),
     explanation: optionalText(4000),
+    text_kk: optionalText(4000),
+    explanation_kk: optionalText(4000),
     software_id: z.string(),
     version_from_id: z.string(),
     version_to_id: z.string(),
@@ -129,6 +141,13 @@ export const questionSchema = z
     image_ids: z.array(z.number()),
   })
   .check(
+    // Сначала заполненность языков: пустые тексты важнее отметок правильных ответов.
+    z.refine(anyLanguage, { path: ['text'], message: 'field.any_language' }),
+    z.refine(anyLanguage, { path: ['options'], message: 'field.option_text' }),
+    z.refine((v) => !started(v, 'text') || v.text !== '', { path: ['text'], message: 'field.language_text' }),
+    z.refine((v) => !started(v, 'text_kk') || v.text_kk !== '', { path: ['text_kk'], message: 'field.language_text' }),
+    z.refine((v) => !started(v, 'text') || v.options.every((o) => o.text !== ''), { path: ['options'], message: 'field.options_ru' }),
+    z.refine((v) => !started(v, 'text_kk') || v.options.every((o) => o.text_kk !== ''), { path: ['options'], message: 'field.options_kk' }),
     z.refine((v) => v.options.some((o) => o.is_correct), { path: ['options'], message: 'field.no_correct' }),
     z.refine((v) => v.type !== 'single' || v.options.filter((o) => o.is_correct).length <= 1, {
       path: ['options'],

@@ -42,7 +42,10 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
   })
   const options = useFieldArray({ control, name: 'options' })
   const [uploading, setUploading] = useState(false)
-  const [type, text, explanation, softwareId] = useWatch({ control, name: ['type', 'text', 'explanation', 'software_id'] })
+  const [type, text, textKk, explanation, explanationKk, softwareId] = useWatch({
+    control,
+    name: ['type', 'text', 'text_kk', 'explanation', 'explanation_kk', 'software_id'],
+  })
   const topics = useTopicOptions(ownerClientId)
   const software = useSoftwareOptions(current?.software_id ?? null)
   const versions = useVersionOptions(softwareId, [current?.version_from_id ?? null, current?.version_to_id ?? null])
@@ -64,6 +67,11 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
     formState.errors.options?.message ??
     (isApiError(save.error, 'validation_failed') ? save.error.fields.options : undefined)
   const showAlert = save.isError && !isApiError(save.error, 'validation_failed')
+
+  /** Заполненность языка зависит от всех его полей сразу — проверяем их вместе при каждой правке. */
+  const recheckLanguages = () => {
+    if (formState.isSubmitted) void trigger(['text', 'text_kk', 'options'])
+  }
 
   /** У вопроса с одним ответом отметка переносится на выбранный вариант (FR-Q-2). */
   const markCorrect = (index: number, value: boolean) => {
@@ -113,17 +121,27 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
         required
       />
 
-      <TextAreaField control={control} name="text" label={t('question.text')} hint={t('question.markdownHint')} rows={4} required />
-      <Preview text={text} />
+      <p className="ui-muted">{t('question.languagesHint')}</p>
+      <div className="fs-bilingual" onChange={recheckLanguages}>
+        <div>
+          <TextAreaField control={control} name="text" label={t('question.textRu')} hint={t('question.markdownHint')} rows={4} />
+          <Preview text={text} />
+        </div>
+        <div>
+          <TextAreaField control={control} name="text_kk" label={t('question.textKk')} hint={t('question.markdownHint')} rows={4} />
+          <Preview text={textKk} />
+        </div>
+      </div>
       <ImagesField control={control} ownerClientId={ownerClientId} onBusy={setUploading} />
 
-      <fieldset className="fs-options">
+      <fieldset className="fs-options" onChange={recheckLanguages}>
         <legend>{type === 'single' ? t('question.optionsSingle') : t('question.optionsMulti')}</legend>
         {options.fields.map((f, i) => (
           <div key={f.id} className="fs-option">
             <CorrectMark control={control} index={i} onChange={(v) => markCorrect(i, v)} />
-            <div className="fs-option__text">
-              <TextAreaField control={control} name={`options.${i}.text`} label={t('question.option', { n: i + 1 })} rows={2} />
+            <div className="fs-option__text fs-bilingual">
+              <TextAreaField control={control} name={`options.${i}.text`} label={t('question.optionRu', { n: i + 1 })} rows={2} />
+              <TextAreaField control={control} name={`options.${i}.text_kk`} label={t('question.optionKk', { n: i + 1 })} rows={2} />
             </div>
             <Button
               size="sm"
@@ -137,7 +155,7 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
           </div>
         ))}
         {optionsCode && <Alert tone="error" title={fieldText(optionsCode, tryT)} />}
-        <Button size="sm" isDisabled={options.fields.length >= MAX_OPTIONS} onPress={() => options.append({ text: '', is_correct: false })}>
+        <Button size="sm" isDisabled={options.fields.length >= MAX_OPTIONS} onPress={() => options.append({ text: '', text_kk: '', is_correct: false })}>
           {t('question.addOption')}
         </Button>
       </fieldset>
@@ -157,8 +175,16 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
         />
       </div>
 
-      <TextAreaField control={control} name="explanation" label={t('question.explanation')} hint={t('question.explanationHint')} rows={3} />
-      <Preview text={explanation} />
+      <div className="fs-bilingual">
+        <div>
+          <TextAreaField control={control} name="explanation" label={t('question.explanationRu')} hint={t('question.explanationHint')} rows={3} />
+          <Preview text={explanation} />
+        </div>
+        <div>
+          <TextAreaField control={control} name="explanation_kk" label={t('question.explanationKk')} hint={t('question.explanationHint')} rows={3} />
+          <Preview text={explanationKk} />
+        </div>
+      </div>
       <SwitchField control={control} name="is_active" label={t('question.active')} hint={t('question.activeHint')} />
 
       {showAlert && <Alert tone="error" title={errorText(save.error, tryT)} />}

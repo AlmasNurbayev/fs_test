@@ -15,8 +15,9 @@ type questionHandlers struct {
 }
 
 type optionDTO struct {
-	Text      string `json:"text"`
-	IsCorrect bool   `json:"is_correct"`
+	Text      *string `json:"text"`
+	TextKK    *string `json:"text_kk"`
+	IsCorrect bool    `json:"is_correct"`
 }
 
 type questionSummaryDTO struct {
@@ -26,7 +27,8 @@ type questionSummaryDTO struct {
 	OwnerClientID     *int64     `json:"owner_client_id"`
 	OwnerName         *string    `json:"owner_name"`
 	Type              string     `json:"type"`
-	Text              string     `json:"text"`
+	Text              *string    `json:"text"`
+	TextKK            *string    `json:"text_kk"`
 	Weight            float64    `json:"weight"`
 	Difficulty        *int       `json:"difficulty"`
 	SoftwareID        *int64     `json:"software_id"`
@@ -37,7 +39,6 @@ type questionSummaryDTO struct {
 	VersionTo         *string    `json:"version_to"`
 	IsActive          bool       `json:"is_active"`
 	FirstUsedAt       *time.Time `json:"first_used_at"`
-	HasTranslation    bool       `json:"has_translation"`
 	OptionsCount      int        `json:"options_count"`
 	ImagesCount       int        `json:"images_count"`
 	SourceQuestionID  *int64     `json:"source_question_id"`
@@ -47,9 +48,10 @@ type questionSummaryDTO struct {
 
 type questionDTO struct {
 	questionSummaryDTO
-	Explanation *string     `json:"explanation"`
-	Options     []optionDTO `json:"options"`
-	Images      []imageDTO  `json:"images"`
+	Explanation   *string     `json:"explanation"`
+	ExplanationKK *string     `json:"explanation_kk"`
+	Options       []optionDTO `json:"options"`
+	Images        []imageDTO  `json:"images"`
 }
 
 func versionText(v *repo.VersionRef) *string {
@@ -63,11 +65,11 @@ func versionText(v *repo.VersionRef) *string {
 func toQuestionSummary(q repo.Question) questionSummaryDTO {
 	d := questionSummaryDTO{
 		ID: q.ID, TopicID: q.TopicID, TopicName: q.TopicName, OwnerClientID: q.OwnerClientID, OwnerName: q.OwnerName,
-		Type: q.Type, Text: q.Text, Weight: q.Weight, Difficulty: q.Difficulty,
+		Type: q.Type, Text: q.Text, TextKK: q.TextKK, Weight: q.Weight, Difficulty: q.Difficulty,
 		SoftwareID: q.SoftwareID, SoftwareShortName: q.SoftwareShortName,
 		VersionFromID: q.VersionFromID, VersionToID: q.VersionToID,
 		VersionFrom: versionText(q.VersionFrom), VersionTo: versionText(q.VersionTo),
-		IsActive: q.IsActive, HasTranslation: q.HasTranslation, OptionsCount: q.OptionsCount, ImagesCount: q.ImagesCount, SourceQuestionID: q.SourceQuestionID,
+		IsActive: q.IsActive, OptionsCount: q.OptionsCount, ImagesCount: q.ImagesCount, SourceQuestionID: q.SourceQuestionID,
 		CreatedAt: q.CreatedAt.UTC(), UpdatedAt: q.UpdatedAt.UTC(),
 	}
 	if q.FirstUsedAt != nil {
@@ -86,16 +88,21 @@ func toQuestion(q repo.Question) questionDTO {
 	for _, i := range q.Images {
 		images = append(images, toImage(i))
 	}
-	return questionDTO{questionSummaryDTO: toQuestionSummary(q), Explanation: q.Explanation, Options: options, Images: images}
+	return questionDTO{
+		questionSummaryDTO: toQuestionSummary(q), Explanation: q.Explanation, ExplanationKK: q.ExplanationKK,
+		Options: options, Images: images,
+	}
 }
 
 type questionReq struct {
 	TopicID       int64       `json:"topic_id"`
 	Type          string      `json:"type"`
-	Text          string      `json:"text"`
+	Text          *string     `json:"text"`
 	Weight        *float64    `json:"weight"`
 	Difficulty    *int        `json:"difficulty"`
 	Explanation   *string     `json:"explanation"`
+	TextKK        *string     `json:"text_kk"`
+	ExplanationKK *string     `json:"explanation_kk"`
 	SoftwareID    *int64      `json:"software_id"`
 	VersionFromID *int64      `json:"version_from_id"`
 	VersionToID   *int64      `json:"version_to_id"`
@@ -128,6 +135,7 @@ func readQuestion(w http.ResponseWriter, r *http.Request, full bool) (service.Qu
 		TopicID: req.TopicID, IsActive: req.IsActive == nil || *req.IsActive,
 		QuestionContent: repo.QuestionContent{
 			Type: req.Type, Text: req.Text, Weight: 1, Difficulty: req.Difficulty, Explanation: req.Explanation,
+			TextKK: req.TextKK, ExplanationKK: req.ExplanationKK,
 			SoftwareID: req.SoftwareID, VersionFromID: req.VersionFromID, VersionToID: req.VersionToID,
 		},
 	}
@@ -183,6 +191,11 @@ func questionFilter(r *http.Request) (f repo.QuestionFilter, err error) {
 	}
 	if f.HasImage, err = queryBool(r, "has_image"); err != nil {
 		return f, err
+	}
+	switch f.Languages = query.Get("languages"); f.Languages {
+	case "", repo.LanguagesBoth, string(repo.LangRU), string(repo.LangKK):
+	default:
+		return f, bad("languages")
 	}
 	if f.Search, err = querySearch(r); err != nil {
 		return f, err

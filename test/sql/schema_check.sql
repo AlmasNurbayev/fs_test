@@ -49,7 +49,23 @@ INSERT INTO questions (topic_id, owner_client_id, type, text) VALUES (3, 1, 'sin
 -- казахский перевод (4.3.2)
 UPDATE questions SET text_kk = 'Жыл сайынғы демалысты қандай құжат есептейді?' WHERE id = 1;
 SELECT pg_temp.expect_error($$UPDATE questions SET text_kk = '   ' WHERE id = 2$$, '23514', 'questions_text_kk_ck');
-SELECT pg_temp.expect_error($$UPDATE questions SET explanation_kk = 'түсініктеме' WHERE id = 2$$, '23514', 'questions_explanation_kk_ck');
+-- казахское название темы (решение 80)
+UPDATE topics SET name_kk = 'Демалыс есебі' WHERE id = 1;
+SELECT pg_temp.expect_error($$UPDATE topics SET name_kk = ' ' WHERE id = 1$$, '23514', 'topics_name_kk_ck');
+-- языки равноправны (решение 79, миграция 000006): казахское пояснение не зависит от перевода,
+-- вопрос без русского текста разрешён и находится поиском, без обоих текстов — нет
+UPDATE questions SET explanation_kk = 'түсініктеме' WHERE id = 2;
+SELECT pg_temp.expect_error($$UPDATE questions SET explanation_kk = ' ' WHERE id = 2$$, '23514', 'questions_explanation_kk_ck');
+SELECT pg_temp.expect_error($$UPDATE questions SET text = NULL WHERE id = 2$$, '23514', 'questions_text_any_ck');
+UPDATE questions SET explanation_kk = NULL WHERE id = 2;  -- иначе откат 000006 не пройдёт
+BEGIN;
+UPDATE questions SET text = NULL WHERE id = 1;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM questions WHERE id = 1 AND search @@ to_tsquery('simple', 'демалысты')) THEN
+        RAISE EXCEPTION 'FAIL: вопрос только на казахском не находится поиском';
+    END IF;
+END $$;
+ROLLBACK;
 UPDATE questions SET explanation_kk = 'түсініктеме' WHERE id = 1;
 SELECT pg_temp.expect_error($$INSERT INTO questions (topic_id, type, text) VALUES (3, 'single', 'владелец не совпал')$$, '23503', 'questions_topic_owner_fk');
 SELECT pg_temp.expect_error($$INSERT INTO questions (topic_id, version_from_id, type, text) VALUES (1, 1, 'single', 'x')$$, '23514', 'questions_software_versions_ck');
@@ -64,6 +80,7 @@ INSERT INTO images (owner_client_id, mime, size_bytes, width, height, sha256)
     VALUES (NULL, 'image/png', 10, 1, 1, sha256('a')), (1, 'image/png', 10, 1, 1, sha256('a'));
 UPDATE answer_options SET text_kk = 'Демалыс' WHERE question_id = 1 AND position = 1;
 SELECT pg_temp.expect_error($$UPDATE answer_options SET text_kk = '' WHERE question_id = 1 AND position = 2$$, '23514', 'answer_options_text_kk_ck');
+SELECT pg_temp.expect_error($$UPDATE answer_options SET text = NULL WHERE question_id = 1 AND position = 2$$, '23514', 'answer_options_text_any_ck');
 
 SELECT pg_temp.expect_error($$INSERT INTO images (mime, size_bytes, width, height, sha256) VALUES ('image/png', 10, 1, 1, sha256('a'))$$, '23505', 'images_owner_sha256_uq');
 SELECT pg_temp.expect_error($$INSERT INTO question_images (question_id, image_id, owner_key, position) VALUES (1, 2, 0, 1)$$, '23503', 'question_images_image_owner_fk');

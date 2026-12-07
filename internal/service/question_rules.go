@@ -26,8 +26,10 @@ const (
 // запроса; для вариантов одна ошибка на весь список.
 func normalizeQuestion(c *repo.QuestionContent) map[string]string {
 	errs := map[string]string{}
-	c.Text = requiredText(errs, "text", c.Text, maxQuestionText)
+	c.Text = optionalText(errs, "text", c.Text, maxQuestionText)
 	c.Explanation = optionalText(errs, "explanation", c.Explanation, maxQuestionText)
+	c.TextKK = optionalText(errs, "text_kk", c.TextKK, maxQuestionText)
+	c.ExplanationKK = optionalText(errs, "explanation_kk", c.ExplanationKK, maxQuestionText)
 	if c.Type != QuestionSingle && c.Type != QuestionMulti {
 		errs["type"] = "invalid"
 	}
@@ -40,8 +42,14 @@ func normalizeQuestion(c *repo.QuestionContent) map[string]string {
 		errs["difficulty"] = "invalid"
 	}
 	c.Options = slices.Clone(c.Options)
-	if code := checkOptions(c.Type, c.Options); code != "" {
-		errs["options"] = code
+	optionsCode := checkOptions(c.Type, c.Options)
+	if optionsCode == "options_count" {
+		errs["options"] = optionsCode
+	}
+	checkLanguages(*c, errs)
+	// Незаполненные тексты вариантов важнее отметок правильных ответов.
+	if errs["options"] == "" && optionsCode != "" {
+		errs["options"] = optionsCode
 	}
 	if code := checkImageIDs(c.ImageIDs); code != "" {
 		errs["image_ids"] = code
@@ -49,23 +57,65 @@ func normalizeQuestion(c *repo.QuestionContent) map[string]string {
 	return errs
 }
 
-// checkOptions — 2–10 непустых вариантов, хотя бы один правильный, у одиночного выбора
-// ровно один (FR-Q-4). Возвращает код ошибки или пустую строку; обрезает тексты на месте.
-func checkOptions(questionType string, options []repo.Option) string {
-	if len(options) < MinOptions || len(options) > MaxOptions {
-		return "options_count"
+// checkLanguages — каждый язык заполнен целиком (текст вопроса и всех вариантов) или не
+// заполнен вовсе, и хотя бы один заполнен (FR-LANG-2). Пояснения на это не влияют. Не затирает
+// уже найденные ошибки тех же полей.
+func checkLanguages(c repo.QuestionContent, errs map[string]string) {
+	fail := func(field, code string) {
+		if errs[field] == "" {
+			errs[field] = code
+		}
 	}
+	started := false
+	for _, lang := range []struct {
+		field, optionsCode string
+		text               *string
+		option             func(repo.Option) *string
+	}{
+		{"text", "options_ru", c.Text, func(o repo.Option) *string { return o.Text }},
+		{"text_kk", "options_kk", c.TextKK, func(o repo.Option) *string { return o.TextKK }},
+	} {
+		filled := 0
+		for _, o := range c.Options {
+			if lang.option(o) != nil {
+				filled++
+			}
+		}
+		if lang.text == nil && filled == 0 {
+			continue
+		}
+		started = true
+		if lang.text == nil {
+			fail(lang.field, "language_text")
+		}
+		if filled < len(c.Options) {
+			fail("options", lang.optionsCode)
+		}
+	}
+	if !started {
+		fail("text", "any_language")
+		fail("options", "option_text")
+	}
+}
+
+// checkOptions — 2–10 вариантов, хотя бы один правильный, у одиночного выбора ровно один
+// (FR-Q-4). Возвращает код ошибки или пустую строку; обрезает тексты на месте, пустые — nil.
+// Заполненность по языкам проверяет checkLanguages.
+func checkOptions(questionType string, options []repo.Option) string {
 	errs := map[string]string{}
 	correct := 0
 	for i := range options {
-		options[i].Text = requiredText(errs, "text", options[i].Text, maxOptionText)
+		options[i].Text = optionalText(errs, "text", options[i].Text, maxOptionText)
+		options[i].TextKK = optionalText(errs, "text_kk", options[i].TextKK, maxOptionText)
 		if options[i].IsCorrect {
 			correct++
 		}
 	}
 	switch {
-	case errs["text"] != "":
-		return "option_text"
+	case len(options) < MinOptions || len(options) > MaxOptions:
+		return "options_count"
+	case len(errs) > 0:
+		return "too_long"
 	case correct == 0:
 		return "no_correct"
 	case questionType == QuestionSingle && correct > 1:
@@ -74,13 +124,32 @@ func checkOptions(questionType string, options []repo.Option) string {
 	return ""
 }
 
-// sameContent — не изменилось ли то, что у использованного вопроса менять нельзя (FR-Q-7).
-// «Версия по», тема и активность сюда не входят: их менять можно.
-func sameContent(a, b repo.QuestionContent) bool {
-	return a.Type == b.Type && a.Text == b.Text && math.Abs(a.Weight-b.Weight) < 1e-6 &&
-		samePtr(a.Difficulty, b.Difficulty) && samePtr(a.Explanation, b.Explanation) &&
-		samePtr(a.SoftwareID, b.SoftwareID) && samePtr(a.VersionFromID, b.VersionFromID) &&
-		slices.Equal(a.Options, b.Options) && slices.Equal(a.ImageIDs, b.ImageIDs)
+// keepsContent — не меняет ли next то, что у использованного вопроса cur менять нельзя
+// (FR-Q-7). «Версия по», тема и активность сюда не входят: их менять можно. Отсутствовавший
+// язык можно добавить, заполненные тексты не меняются (FR-LANG-4).
+func keepsContent(cur, next repo.QuestionContent) bool {
+	return cur.Type == next.Type && math.Abs(cur.Weight-next.Weight) < 1e-6 &&
+		samePtr(cur.Difficulty, next.Difficulty) &&
+		samePtr(cur.SoftwareID, next.SoftwareID) && samePtr(cur.VersionFromID, next.VersionFromID) &&
+		slices.Equal(cur.ImageIDs, next.ImageIDs) &&
+		keepsText(cur.Text, next.Text) && keepsText(cur.TextKK, next.TextKK) &&
+		keepsExplanation(cur.Explanation, next.Explanation, cur.ExplanationKK) &&
+		keepsExplanation(cur.ExplanationKK, next.ExplanationKK, cur.Explanation) &&
+		slices.EqualFunc(cur.Options, next.Options, func(a, b repo.Option) bool {
+			return a.IsCorrect == b.IsCorrect && keepsText(a.Text, b.Text) && keepsText(a.TextKK, b.TextKK)
+		})
+}
+
+// keepsText — текст не тронут: его не было или он остался тем же.
+func keepsText(was, now *string) bool { return was == nil || samePtr(was, now) }
+
+// keepsExplanation — пояснение не тронуто. Отсутствовавшее добавляется только как перевод:
+// когда пояснение уже есть на другом языке (other).
+func keepsExplanation(was, now, other *string) bool {
+	if was == nil {
+		return now == nil || other != nil
+	}
+	return samePtr(was, now)
 }
 
 // checkImageIDs — не больше maxImages картинок и без повторов (FR-IMG-1).

@@ -753,7 +753,14 @@ export interface paths {
          * Создать вопрос (FR-Q-1…4, FR-Q-11)
          * @description Владелец вопроса — владелец темы (FR-OWN-1). Проверки (FR-Q-4): 2–10 непустых вариантов,
          *     хотя бы один правильный, у одиночного выбора ровно один — `422`, `fields.options` =
-         *     `options_count`, `option_text`, `no_correct` или `single_correct`.
+         *     `options_count`, `option_text`, `too_long`, `no_correct` или `single_correct`.
+         *
+         *     Языки (FR-LANG-2): вопрос ведётся на русском (`text`), казахском (`text_kk`) или обоих,
+         *     нужен хотя бы один. Если на языке заполнен текст или любой вариант, обязательны текст и
+         *     все варианты на нём: `422`, `fields.text` или `fields.text_kk` = `language_text`,
+         *     `fields.options` = `options_ru` или `options_kk`; не заполнен ни один — `fields.text =
+         *     any_language`. `explanation` и `explanation_kk` необязательны и независимы. Пустые
+         *     строки — как null.
          *
          *     Картинки (`image_ids`, FR-IMG-1) — не больше 10 без повторов, порядок как в списке, того же
          *     владельца, что и вопрос (FR-OWN-5): `422`, `fields.image_ids` = `invalid`, `too_many_images`
@@ -815,7 +822,10 @@ export interface paths {
          *     Включить вопрос клиента в архиве нельзя (`409 client_archived`).
          *
          *     У использованного вопроса (`first_used_at` заполнено) можно изменить только тему,
-         *     «версию по» и `is_active`; любое другое изменение — `409 question_used`.
+         *     «версию по» и `is_active` и добавить отсутствовавший язык: текст вопроса и всех вариантов
+         *     сразу, а пояснение — только как перевод имеющегося на другом языке (FR-LANG-4).
+         *     Заполненные тексты не меняются;
+         *     любое другое изменение — `409 question_used`.
          */
         put: operations["updateQuestion"];
         post?: never;
@@ -842,7 +852,7 @@ export interface paths {
         put?: never;
         /**
          * Создать вопрос на основе (FR-Q-7)
-         * @description Копия с вариантами, переводом и картинками в той же теме, то есть у того же владельца
+         * @description Копия с вариантами, обоими языками и картинками в той же теме, то есть у того же владельца
          *     (FR-OWN-3). Копия активна (решение 73) и ссылается на исходный (`source_question_id`); исходный
          *     вопрос не меняется. Нельзя: у клиента в архиве (`409 client_archived`), в архивной ветке
          *     тем (`409 topic_archived`).
@@ -1123,6 +1133,8 @@ export interface components {
             /** @description Название клиента-владельца; null — библиотека */
             owner_name: string | null;
             name: string;
+            /** @description Казахское название (решение 80) */
+            name_kk: string | null;
             description: string | null;
             /** @description Признак самой темы; тема ещё может быть в архиве через родителя (решение 72) */
             is_active: boolean;
@@ -1146,12 +1158,16 @@ export interface components {
             /** Format: int64 */
             parent_id?: number | null;
             name: string;
+            /** @description Казахское название, необязательно (решение 80); нет поля или пусто — null */
+            name_kk?: string | null;
             description?: string | null;
         };
         TopicUpdate: {
             /** Format: int64 */
             parent_id: number | null;
             name: string;
+            /** @description Казахское название, необязательно (решение 80); нет поля или пусто — null */
+            name_kk?: string | null;
             description?: string | null;
             is_active: boolean;
         };
@@ -1182,8 +1198,12 @@ export interface components {
             versions: components["schemas"]["TopicVersionCount"][];
             no_software: components["schemas"]["QuestionCounts"];
         };
+        /** @description Текст заполнен хотя бы на одном языке (FR-LANG-2) */
         AnswerOption: {
-            text: string;
+            /** @description Русский текст (FR-LANG-1) */
+            text?: string | null;
+            /** @description Казахский текст (FR-LANG-1) */
+            text_kk?: string | null;
             is_correct: boolean;
         };
         QuestionSummary: {
@@ -1195,7 +1215,10 @@ export interface components {
             owner_name: string | null;
             /** @enum {string} */
             type: "single" | "multi";
-            text: string;
+            /** @description Русский текст вопроса; null — вопрос только на казахском (FR-LANG-1) */
+            text: string | null;
+            /** @description Казахский текст вопроса; null — вопрос только на русском */
+            text_kk: string | null;
             weight: number;
             difficulty: number | null;
             /** Format: int64 */
@@ -1213,7 +1236,6 @@ export interface components {
              * @description Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
              */
             first_used_at: string | null;
-            has_translation: boolean;
             options_count: number;
             images_count: number;
             /**
@@ -1235,7 +1257,8 @@ export interface components {
             owner_name: string | null;
             /** @enum {string} */
             type: "single" | "multi";
-            text: string;
+            /** @description Русский текст вопроса; null — вопрос только на казахском (FR-LANG-1) */
+            text: string | null;
             weight: number;
             difficulty: number | null;
             /** Format: int64 */
@@ -1253,7 +1276,6 @@ export interface components {
              * @description Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
              */
             first_used_at: string | null;
-            has_translation: boolean;
             options_count: number;
             images_count: number;
             /**
@@ -1266,6 +1288,9 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             explanation: string | null;
+            /** @description Казахский текст вопроса (FR-LANG-1) */
+            text_kk: string | null;
+            explanation_kk: string | null;
             options: components["schemas"]["AnswerOption"][];
             /** @description Картинки по порядку (FR-IMG-1); содержимое — `GET /images/{id}` */
             images: components["schemas"]["Image"][];
@@ -1291,7 +1316,8 @@ export interface components {
             topic_id: components["schemas"]["Id"];
             /** @enum {string} */
             type: "single" | "multi";
-            text: string;
+            /** @description Русский текст вопроса; нужен он или `text_kk` (FR-LANG-2) */
+            text?: string | null;
             /** @description Порядок — как в списке */
             options: components["schemas"]["AnswerOption"][];
             /**
@@ -1301,6 +1327,9 @@ export interface components {
             weight: number;
             difficulty?: number | null;
             explanation?: string | null;
+            /** @description Казахский текст вопроса; нужен он или `text` (FR-LANG-2) */
+            text_kk?: string | null;
+            explanation_kk?: string | null;
             /** Format: int64 */
             software_id?: number | null;
             /** Format: int64 */
@@ -1326,7 +1355,8 @@ export interface components {
             topic_id: components["schemas"]["Id"];
             /** @enum {string} */
             type: "single" | "multi";
-            text: string;
+            /** @description Русский текст вопроса; нужен он или `text_kk` (FR-LANG-2) */
+            text?: string | null;
             /** @description Порядок — как в списке */
             options: components["schemas"]["AnswerOption"][];
             /**
@@ -1336,6 +1366,9 @@ export interface components {
             weight: number;
             difficulty?: number | null;
             explanation?: string | null;
+            /** @description Казахский текст вопроса; нужен он или `text` (FR-LANG-2) */
+            text_kk?: string | null;
+            explanation_kk?: string | null;
             /** Format: int64 */
             software_id?: number | null;
             /** Format: int64 */
@@ -2988,6 +3021,8 @@ export interface operations {
                 used?: boolean;
                 /** @description Есть ли у вопроса картинки */
                 has_image?: boolean;
+                /** @description Языки вопроса (FR-LANG-3) — оба, только русский или только казахский */
+                languages?: "both" | "ru" | "kk";
                 q?: string;
                 /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
                 sort?: "id" | "-id" | "updated_at" | "-updated_at";

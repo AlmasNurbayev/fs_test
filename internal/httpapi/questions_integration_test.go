@@ -19,7 +19,6 @@ func TestQuestions(t *testing.T) {
 	tag := unique()
 	own := newClient(t, adm, "qo"+tag, "Клиент вопросов "+tag)
 	author := e.staff(adm, []string{"author"}, nil)
-	mgr := e.staff(adm, []string{"manager"}, []int64{own})
 
 	id := func(r resp, status int) int64 {
 		t.Helper()
@@ -65,11 +64,6 @@ func TestQuestions(t *testing.T) {
 	} {
 		expect(t, author.do(http.MethodPost, "/questions", body(bad)), http.StatusUnprocessableEntity, "validation_failed")
 	}
-
-	// Права: менеджер не видит вопросы с правильными ответами.
-	expect(t, mgr.do(http.MethodGet, "/questions", nil), http.StatusForbidden, "forbidden")
-	expect(t, mgr.do(http.MethodGet, path, nil), http.StatusForbidden, "forbidden")
-	expect(t, mgr.do(http.MethodPost, "/questions", body(nil)), http.StatusForbidden, "forbidden")
 
 	// Правка неиспользованного вопроса: варианты заменяются, порядок сохраняется.
 	r = author.do(http.MethodPut, path, body(map[string]any{
@@ -181,7 +175,6 @@ func TestQuestionsListAndBulk(t *testing.T) {
 	tag := unique()
 	own := newClient(t, adm, "qb"+tag, "Клиент списка "+tag)
 	author := e.staff(adm, []string{"author"}, nil)
-	mgr := e.staff(adm, []string{"manager"}, []int64{own})
 
 	id := func(r resp) int64 {
 		t.Helper()
@@ -274,8 +267,6 @@ func TestQuestionsListAndBulk(t *testing.T) {
 			t.Fatalf("изменено: %v, ждали %d", r.body, want)
 		}
 	}
-	expect(t, mgr.do(http.MethodPost, "/questions/bulk", map[string]any{"action": "delete", "ids": []int64{vacation}}),
-		http.StatusForbidden, "forbidden")
 	expect(t, bulk("move", 0, vacation), http.StatusUnprocessableEntity, "validation_failed")
 
 	rejected(bulk("delete", 0, vacation, pay, 999999999), map[int64]string{pay: "question_used", 999999999: "not_found"})

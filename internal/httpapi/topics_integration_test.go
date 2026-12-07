@@ -39,6 +39,16 @@ func TestTopics(t *testing.T) {
 	// Дерево библиотеки: подтема получает владельца родителя.
 	a := create(map[string]any{"name": "Расчёт " + tag})
 	a1 := create(map[string]any{"parent_id": a, "name": "Отпускные"})
+	// Казахское название необязательно, пустое — null (решение 80).
+	kk := create(map[string]any{"parent_id": a, "name": "Двуязычная", "name_kk": " Демалыс есебі "})
+	if got := card(kk)["topic"].(map[string]any); got["name_kk"] != "Демалыс есебі" {
+		t.Fatalf("название на казахском: %v", got)
+	}
+	r0 := author.do(http.MethodPut, "/topics/"+itoa(kk), map[string]any{"parent_id": a, "name": "Двуязычная", "name_kk": " ", "is_active": true})
+	if expect(t, r0, http.StatusOK, ""); r0.body["name_kk"] != nil {
+		t.Fatalf("название на казахском не очистилось: %v", r0.body)
+	}
+	expect(t, author.do(http.MethodDelete, "/topics/"+itoa(kk), nil), http.StatusNoContent, "")
 	a1a := create(map[string]any{"parent_id": a1, "name": "Средний заработок"})
 	a2 := create(map[string]any{"parent_id": a, "name": "Больничные"})
 	c := create(map[string]any{"owner_client_id": own, "name": "Тема клиента " + tag})
@@ -51,13 +61,12 @@ func TestTopics(t *testing.T) {
 	r := author.do(http.MethodPost, "/topics", map[string]any{"owner_client_id": own, "parent_id": a, "name": "Х"})
 	expect(t, r, http.StatusUnprocessableEntity, "validation_failed")
 
-	// Права и область видимости: менеджер читает библиотеку и своих клиентов, не меняет.
+	// Область видимости: менеджер читает библиотеку и своих клиентов (изменения — в TestBankScope).
 	expect(t, mgr.do(http.MethodGet, "/topics?owner=org", nil), http.StatusOK, "")
 	expect(t, mgr.do(http.MethodGet, "/topics?owner=client:"+itoa(own), nil), http.StatusOK, "")
 	expect(t, mgr.do(http.MethodGet, "/topics?owner=client:"+itoa(foreign), nil), http.StatusNotFound, "not_found")
 	fc := create(map[string]any{"owner_client_id": foreign, "name": "Чужая " + tag})
 	expect(t, mgr.do(http.MethodGet, "/topics/"+itoa(fc), nil), http.StatusNotFound, "not_found")
-	expect(t, mgr.do(http.MethodPost, "/topics", map[string]any{"name": "Взлом"}), http.StatusForbidden, "forbidden")
 
 	// Перенос: без циклов и только внутри владельца.
 	expect(t, put(a, map[string]any{"parent_id": a1a, "name": "Расчёт " + tag, "is_active": true}),

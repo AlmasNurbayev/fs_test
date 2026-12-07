@@ -19,7 +19,7 @@ type BlobStore interface {
 }
 
 // Images — картинки вопросов (FR-IMG-1, FR-IMG-3, FR-IMG-4). Доступны тем же, кто ведёт банк
-// вопросов (questions.manage); выдача тестируемому в рамках попытки — отдельная (FR-IMG-9).
+// вопросов (questions.manage), в пределах области видимости (FR-ROLE-2); выдача тестируемому в рамках попытки — отдельная (FR-IMG-9).
 type Images struct {
 	auth  *Auth
 	blobs BlobStore
@@ -57,6 +57,9 @@ func (s *Images) Upload(ctx context.Context, p *auth.Principal, owner *int64, da
 	if err != nil {
 		return img, false, err
 	}
+	if !canSeeOwner(p, owner) {
+		return img, false, apierr.ErrNotFound
+	}
 	if len(data) > limits.MaxBytes {
 		return img, false, fileLimit("too_large", "max_bytes", limits.MaxBytes)
 	}
@@ -90,12 +93,18 @@ func (s *Images) Get(ctx context.Context, p *auth.Principal, id int64) (repo.Ima
 		return repo.Image{}, err
 	}
 	img, err := repo.GetImage(ctx, s.auth.pool, id)
-	return img, notFound(err)
+	if err != nil {
+		return img, notFound(err)
+	}
+	if !canSeeOwner(p, img.OwnerClientID) {
+		return repo.Image{}, apierr.ErrNotFound
+	}
+	return img, nil
 }
 
 // Data — содержимое картинки.
 func (s *Images) Data(ctx context.Context, p *auth.Principal, id int64) ([]byte, error) {
-	if err := s.allow(p); err != nil {
+	if _, err := s.Get(ctx, p, id); err != nil {
 		return nil, err
 	}
 	data, err := s.blobs.Get(ctx, s.auth.pool, id)

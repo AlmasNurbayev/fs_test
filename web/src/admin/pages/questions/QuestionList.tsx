@@ -120,7 +120,8 @@ export function QuestionList({ topic }: { topic?: { id: number; canCreate: boole
                   <Cell>
                     {/* Ссылка React Aria: нажатие по ней открывает вопрос и не ставит отметку. */}
                     <AriaLink href={`/questions/${q.id}`} className="ui-link fs-clamp">
-                      {q.text}
+                      {/* Вопрос без русского текста показывается по-казахски (FR-LANG-3). */}
+                      {q.text ?? <span lang="kk">{q.text_kk}</span>}
                     </AriaLink>
                   </Cell>
                   <Cell>
@@ -133,6 +134,7 @@ export function QuestionList({ topic }: { topic?: { id: number; canCreate: boole
                   <Cell>
                     {q.is_active ? <Tag tone="success">{t('question.statusActive')}</Tag> : <Tag>{t('question.statusInactive')}</Tag>}
                     {q.first_used_at && <Tag tone="accent">{t('question.statusUsed')}</Tag>}
+                    {q.text_kk && <Tag>{t(q.text ? 'question.langBoth' : 'question.langKk')}</Tag>}
                   </Cell>
                 </Row>
               )}
@@ -231,8 +233,19 @@ function Filters({ filters: f, change, fixedTopic }: { filters: QuestionFilters;
         value={f.image}
         onChange={(image) => change({ image })}
         options={[
-          { value: 'yes', label: t('question.imageYes') },
-          { value: 'no', label: t('question.imageNo') },
+          { value: 'yes', label: t('question.yes') },
+          { value: 'no', label: t('question.no') },
+        ]}
+      />
+      <Select
+        label={t('question.filterLanguages')}
+        allLabel={t('common.all')}
+        value={f.lang}
+        onChange={(lang) => change({ lang })}
+        options={[
+          { value: 'both', label: t('question.langBoth') },
+          { value: 'ru', label: t('question.langRu') },
+          { value: 'kk', label: t('question.langKk') },
         ]}
       />
     </div>

@@ -60,7 +60,6 @@ func TestImages(t *testing.T) {
 	tag := unique()
 	own := newClient(t, adm, "img"+tag, "Клиент картинок "+tag)
 	author := e.staff(adm, []string{"author"}, nil)
-	mgr := e.staff(adm, []string{"manager"}, []int64{own})
 	clientOwner := "client:" + itoa(own)
 
 	id := func(r resp, status int) int64 {
@@ -123,9 +122,6 @@ func TestImages(t *testing.T) {
 	if r = author.do(http.MethodGet, path, nil, "If-None-Match", etag); r.status != http.StatusNotModified || len(r.raw) != 0 {
 		t.Fatalf("повторный запрос: %d", r.status)
 	}
-	expect(t, mgr.do(http.MethodGet, path, nil), http.StatusForbidden, "forbidden")
-	expect(t, mgr.do(http.MethodGet, path, nil, "If-None-Match", etag), http.StatusForbidden, "forbidden")
-	expect(t, mgr.upload("org", "x.png", pngFile(t)), http.StatusForbidden, "forbidden")
 	expect(t, e.client().do(http.MethodGet, path, nil), http.StatusUnauthorized, "unauthenticated")
 	expect(t, author.do(http.MethodGet, "/images/999999999", nil), http.StatusNotFound, "not_found")
 

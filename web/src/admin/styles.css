@@ -304,7 +304,34 @@ body {
 
 /* Форма вопроса (FR-Q-4). */
 .fs-question-form {
+  max-width: 1180px;
+}
+
+/* Списки выбора не растягиваются на ширину двух колонок. */
+.fs-question-form > .ui-select {
   max-width: 760px;
+}
+
+/* Русское и казахское рядом (FR-LANG-3); на узком экране — одно под другим. */
+.fs-bilingual {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-items: start;
+  column-gap: var(--fs-space-md);
+}
+
+.fs-source {
+  padding-top: var(--fs-space-lg);
+  overflow-wrap: anywhere;
+}
+
+.fs-translation {
+  margin-top: var(--fs-space-xs);
+  overflow-wrap: anywhere;
+}
+
+.fs-translation > .ui-muted {
+  margin-right: var(--fs-space-xs);
 }
 
 .fs-question-form .fs-inline-fields > .ui-select {
@@ -395,7 +422,14 @@ form .fs-inline-fields > .ui-select {
   margin-bottom: var(--fs-space-md);
 }
 
-/* Восемь фильтров в одну строку на 1536 px, в том числе с полосой прокрутки. */
+/* Все фильтры в одну строку на 1536 px, в том числе с полосой прокрутки: начиная с этой
+   ширины строка не переносится, а поля сжимаются. */
+@media (min-width: 1500px) {
+  .fs-question-filters {
+    flex-wrap: nowrap;
+  }
+}
+
 .fs-question-filters > * {
   flex: 1 1 108px;
   min-width: 0;

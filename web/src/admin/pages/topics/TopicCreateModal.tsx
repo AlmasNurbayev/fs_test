@@ -29,15 +29,18 @@ export function TopicCreateModal({ clientId, parent, onClose }: {
   const [, navigate] = useLocation()
   const { control, handleSubmit, setError } = useForm<TopicForm>({
     resolver: zodResolver(topicSchema),
-    defaultValues: { name: '', description: '', is_active: true },
+    defaultValues: { name: '', name_kk: '', description: '', is_active: true },
   })
   const create = useMutation({
     mutationFn: (v: TopicForm) =>
       unwrap(
         api.POST('/topics', {
-          body: parent
-            ? { parent_id: parent.id, name: v.name, description: textOrNull(v.description) }
-            : { owner_client_id: clientId, name: v.name, description: textOrNull(v.description) },
+          body: {
+            ...(parent ? { parent_id: parent.id } : { owner_client_id: clientId }),
+            name: v.name,
+            name_kk: textOrNull(v.name_kk),
+            description: textOrNull(v.description),
+          },
         }),
       ),
     onSuccess: async (topic) => {
@@ -45,7 +48,7 @@ export function TopicCreateModal({ clientId, parent, onClose }: {
       navigate(`/topics/${topic.id}`)
     },
     onError: (err) => {
-      applyServerErrors(err, setError, ['name', 'description'], tryT)
+      applyServerErrors(err, setError, ['name', 'name_kk', 'description'], tryT)
       if (isApiError(err, 'already_exists')) setError('name', { type: 'server', message: t('topic.nameTaken') })
     },
   })
@@ -67,6 +70,7 @@ export function TopicCreateModal({ clientId, parent, onClose }: {
     >
       <form id="create-topic" noValidate onSubmit={handleSubmit((v) => create.mutate(v))}>
         <TextField control={control} name="name" label={t('topic.name')} hint={t('topic.nameHint')} autoComplete="off" required />
+        <TextField control={control} name="name_kk" label={t('topic.nameKk')} hint={t('topic.nameKkHint')} autoComplete="off" />
         <TextAreaField control={control} name="description" label={t('topic.description')} rows={3} />
         {showAlert && <Alert tone="error" title={errorText(create.error, tryT)} />}
       </form>

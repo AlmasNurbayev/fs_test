@@ -12,19 +12,23 @@ import (
 	"github.com/AlmasNurbayev/fs_test/internal/db"
 )
 
-// Option — вариант ответа; порядок задаётся положением в списке.
+// Option — вариант ответа; порядок задаётся положением в списке. Заполнен хотя бы один из
+// языков (FR-LANG-1).
 type Option struct {
-	Text      string
+	Text      *string
+	TextKK    *string
 	IsCorrect bool
 }
 
 // QuestionContent — то, что задаёт автор вопроса (FR-Q-1).
 type QuestionContent struct {
 	Type          string
-	Text          string
+	Text          *string // язык есть у вопроса и всех вариантов или ни у чего (FR-LANG-2)
 	Weight        float64
 	Difficulty    *int
 	Explanation   *string
+	TextKK        *string
+	ExplanationKK *string // пояснения на двух языках независимы
 	SoftwareID    *int64
 	VersionFromID *int64
 	VersionToID   *int64
@@ -50,7 +54,6 @@ type Question struct {
 	VersionTo         *VersionRef
 	IsActive          bool
 	FirstUsedAt       *time.Time
-	HasTranslation    bool
 	OptionsCount      int
 	ImagesCount       int
 	Images            []Image // только в GetQuestion
@@ -60,9 +63,9 @@ type Question struct {
 }
 
 const questionSelect = `SELECT q.id, q.topic_id, t.name, q.owner_client_id, cl.name,
-       q.type, q.text, q.weight, q.difficulty, q.explanation, q.software_id, q.version_from_id, q.version_to_id,
+       q.type, q.text, q.weight, q.difficulty, q.explanation, q.text_kk, q.explanation_kk, q.software_id, q.version_from_id, q.version_to_id,
        s.short_name, vf.major, vf.minor, vf.release, vt.major, vt.minor, vt.release,
-       q.is_active, q.first_used_at, q.text_kk IS NOT NULL,
+       q.is_active, q.first_used_at,
        (SELECT count(*) FROM answer_options o WHERE o.question_id = q.id),
        (SELECT count(*) FROM question_images qi WHERE qi.question_id = q.id), q.source_question_id, q.created_at, q.updated_at
 FROM questions q
@@ -78,9 +81,9 @@ func scanQuestion(row pgx.Row) (Question, error) {
 		from, to [3]*int
 	)
 	err := row.Scan(&q.ID, &q.TopicID, &q.TopicName, &q.OwnerClientID, &q.OwnerName,
-		&q.Type, &q.Text, &q.Weight, &q.Difficulty, &q.Explanation, &q.SoftwareID, &q.VersionFromID, &q.VersionToID,
+		&q.Type, &q.Text, &q.Weight, &q.Difficulty, &q.Explanation, &q.TextKK, &q.ExplanationKK, &q.SoftwareID, &q.VersionFromID, &q.VersionToID,
 		&q.SoftwareShortName, &from[0], &from[1], &from[2], &to[0], &to[1], &to[2],
-		&q.IsActive, &q.FirstUsedAt, &q.HasTranslation, &q.OptionsCount, &q.ImagesCount, &q.SourceQuestionID, &q.CreatedAt, &q.UpdatedAt)
+		&q.IsActive, &q.FirstUsedAt, &q.OptionsCount, &q.ImagesCount, &q.SourceQuestionID, &q.CreatedAt, &q.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return q, ErrNotFound
 	}
@@ -100,13 +103,13 @@ func GetQuestion(ctx context.Context, q db.DBTX, id int64) (Question, error) {
 	if err != nil {
 		return question, err
 	}
-	rows, err := q.Query(ctx, `SELECT text, is_correct FROM answer_options WHERE question_id = $1 ORDER BY position`, id)
+	rows, err := q.Query(ctx, `SELECT text, text_kk, is_correct FROM answer_options WHERE question_id = $1 ORDER BY position`, id)
 	if err != nil {
 		return question, err
 	}
 	question.Options, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Option, error) {
 		var o Option
-		err := r.Scan(&o.Text, &o.IsCorrect)
+		err := r.Scan(&o.Text, &o.TextKK, &o.IsCorrect)
 		return o, err
 	})
 	if err != nil {
@@ -131,6 +134,8 @@ var QuestionSorts = map[string]string{
 type QuestionFilter struct {
 	ByOwner       bool // только вопросы владельца OwnerClientID (nil — библиотека)
 	OwnerClientID *int64
+	Scoped        bool // область видимости: только библиотека и клиенты ScopeClients (FR-ROLE-2)
+	ScopeClients  []int64
 	TopicID       int64
 	Subtopics     bool // вместе с подтемами темы TopicID
 	Type          string
@@ -138,6 +143,7 @@ type QuestionFilter struct {
 	IsActive      *bool
 	Used          *bool // попадал ли в попытки
 	HasImage      *bool
+	Languages     string // языки вопроса: both, ru или kk — только этот (FR-LANG-3)
 	Search        string
 	Sort          Sort
 	Page          Page
@@ -167,6 +173,9 @@ func ListQuestions(ctx context.Context, q db.DBTX, f QuestionFilter) ([]Question
 	if f.ByOwner {
 		where = append(where, "q.owner_key = coalesce("+arg(f.OwnerClientID)+"::bigint, 0)")
 	}
+	if f.Scoped {
+		where = append(where, "(q.owner_client_id IS NULL OR q.owner_client_id = ANY("+arg(f.ScopeClients)+"::bigint[]))")
+	}
 	switch {
 	case f.TopicID != 0 && f.Subtopics:
 		where = append(where, `q.topic_id IN (
@@ -191,6 +200,14 @@ func ListQuestions(ctx context.Context, q db.DBTX, f QuestionFilter) ([]Question
 	}
 	if f.HasImage != nil {
 		where = append(where, "EXISTS (SELECT 1 FROM question_images qi WHERE qi.question_id = q.id) = "+arg(*f.HasImage))
+	}
+	switch f.Languages {
+	case LanguagesBoth:
+		where = append(where, "q.text IS NOT NULL AND q.text_kk IS NOT NULL")
+	case string(LangRU):
+		where = append(where, "q.text_kk IS NULL")
+	case string(LangKK):
+		where = append(where, "q.text IS NULL")
 	}
 	if strings.TrimSpace(f.Search) != "" {
 		n := arg(prefixQuery(f.Search))
@@ -248,10 +265,10 @@ func CreateQuestion(ctx context.Context, q db.DBTX, topicID int64, owner *int64,
 	var id int64
 	err := q.QueryRow(ctx, `INSERT INTO questions
     (topic_id, owner_client_id, type, text, weight, difficulty, explanation, software_id, version_from_id, version_to_id,
-     is_active, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+     is_active, created_by, text_kk, explanation_kk)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
 		topicID, owner, c.Type, c.Text, c.Weight, c.Difficulty, c.Explanation, c.SoftwareID, c.VersionFromID, c.VersionToID,
-		active, by).Scan(&id)
+		active, by, c.TextKK, c.ExplanationKK).Scan(&id)
 	return id, err
 }
 
@@ -263,8 +280,8 @@ func ReplaceOptions(ctx context.Context, q db.DBTX, questionID int64, options []
 	}
 	for i, o := range options {
 		if _, err := q.Exec(ctx,
-			`INSERT INTO answer_options (question_id, position, text, is_correct) VALUES ($1, $2, $3, $4)`,
-			questionID, i+1, o.Text, o.IsCorrect); err != nil {
+			`INSERT INTO answer_options (question_id, position, text, text_kk, is_correct) VALUES ($1, $2, $3, $4, $5)`,
+			questionID, i+1, o.Text, o.TextKK, o.IsCorrect); err != nil {
 			return err
 		}
 	}
@@ -275,10 +292,11 @@ func ReplaceOptions(ctx context.Context, q db.DBTX, questionID int64, options []
 // UPDATE (DB_SCHEMA.md, разд. 3.4): false — вопрос уже попал в попытку (FR-Q-7).
 func UpdateUnusedQuestion(ctx context.Context, q db.DBTX, id, topicID int64, c QuestionContent, active bool, now time.Time) (bool, error) {
 	tag, err := q.Exec(ctx, `UPDATE questions SET topic_id = $2, type = $3, text = $4, weight = $5, difficulty = $6,
-    explanation = $7, software_id = $8, version_from_id = $9, version_to_id = $10, is_active = $11, updated_at = $12
+    explanation = $7, software_id = $8, version_from_id = $9, version_to_id = $10, is_active = $11, updated_at = $12,
+    text_kk = $13, explanation_kk = $14
 WHERE id = $1 AND first_used_at IS NULL`,
 		id, topicID, c.Type, c.Text, c.Weight, c.Difficulty, c.Explanation, c.SoftwareID, c.VersionFromID, c.VersionToID,
-		active, now)
+		active, now, c.TextKK, c.ExplanationKK)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 
@@ -292,6 +310,53 @@ func UpdateUsedQuestion(ctx context.Context, q db.DBTX, id, topicID int64, versi
 		return ErrNotFound
 	}
 	return err
+}
+
+// Lang — язык содержимого вопроса (4.3.2).
+type Lang string
+
+const (
+	LangRU Lang = "ru"
+	LangKK Lang = "kk"
+	// LanguagesBoth — фильтр списка: вопросы на обоих языках.
+	LanguagesBoth = "both"
+)
+
+// addSQL — запросы добавления языка; имена колонок берутся только отсюда.
+var addSQL = map[Lang]struct{ question, option, explanation string }{
+	LangRU: {
+		question:    `UPDATE questions SET text = $2 WHERE id = $1 AND text IS NULL`,
+		option:      `UPDATE answer_options SET text = $3 WHERE question_id = $1 AND position = $2 AND text IS NULL`,
+		explanation: `UPDATE questions SET explanation = $2 WHERE id = $1 AND explanation IS NULL`,
+	},
+	LangKK: {
+		question:    `UPDATE questions SET text_kk = $2 WHERE id = $1 AND text_kk IS NULL`,
+		option:      `UPDATE answer_options SET text_kk = $3 WHERE question_id = $1 AND position = $2 AND text_kk IS NULL`,
+		explanation: `UPDATE questions SET explanation_kk = $2 WHERE id = $1 AND explanation_kk IS NULL`,
+	},
+}
+
+// AddLanguage дописывает вопросу и его вариантам отсутствовавший язык — так он появляется у
+// использованного вопроса (FR-LANG-4). Пустота проверяется в самом UPDATE: false — язык уже
+// есть. Порядок options — как в GetQuestion.
+func AddLanguage(ctx context.Context, q db.DBTX, id int64, lang Lang, text string, options []*string) (bool, error) {
+	tag, err := q.Exec(ctx, addSQL[lang].question, id, text)
+	if err != nil || tag.RowsAffected() != 1 {
+		return false, err
+	}
+	for i, o := range options {
+		if _, err := q.Exec(ctx, addSQL[lang].option, id, i+1, o); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// AddExplanation дописывает отсутствовавшее пояснение на языке lang (FR-LANG-4); false —
+// пояснение уже есть.
+func AddExplanation(ctx context.Context, q db.DBTX, id int64, lang Lang, explanation string) (bool, error) {
+	tag, err := q.Exec(ctx, addSQL[lang].explanation, id, explanation)
+	return err == nil && tag.RowsAffected() == 1, err
 }
 
 // DeleteUnusedQuestions удаляет вопросы, не попадавшие в попытки, вместе с отключениями для

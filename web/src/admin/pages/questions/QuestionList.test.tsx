@@ -31,7 +31,7 @@ const question = (id: number, text: string): QuestionSummary => ({
   version_to: null,
   is_active: true,
   first_used_at: null,
-  has_translation: false,
+  text_kk: null,
   options_count: 2, images_count: 0,
   source_question_id: null,
   created_at: '2026-12-07T10:00:00Z',

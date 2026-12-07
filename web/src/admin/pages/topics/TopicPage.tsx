@@ -22,6 +22,7 @@ import { Tabs } from '../../ui/Tabs'
 import { toast } from '../../ui/toast'
 import { QuestionList } from '../questions/QuestionList'
 import { buildTree, subtreeIds } from './tree'
+import { NameKk } from './NameKk'
 import { TopicCreateModal } from './TopicCreateModal'
 import { fetchTopicsTree, ownerParam, topicsTreeKey } from './topicsApi'
 
@@ -75,6 +76,10 @@ export default function TopicPage({ id }: { id: number }) {
         <EditTopicForm key={topic.updated_at} topic={topic} items={items} />
       ) : (
         <dl className="fs-details">
+          <div>
+            <dt>{t('topic.nameKk')}</dt>
+            <dd lang="kk">{topic.name_kk ?? '—'}</dd>
+          </div>
           <div>
             <dt>{t('topic.description')}</dt>
             <dd>{topic.description ?? '—'}</dd>
@@ -138,7 +143,7 @@ function EditTopicForm({ topic, items }: { topic: Topic; items: Topic[] }) {
   const [parent, setParent] = useState(topic.parent_id === null ? undefined : String(topic.parent_id))
   const { control, handleSubmit, setError } = useForm<TopicForm>({
     resolver: zodResolver(topicSchema),
-    defaultValues: { name: topic.name, description: topic.description ?? '', is_active: topic.is_active },
+    defaultValues: { name: topic.name, name_kk: topic.name_kk ?? '', description: topic.description ?? '', is_active: topic.is_active },
   })
   // Новым родителем не может быть сама тема и её подтемы; архивные помечены — сервер их отклонит.
   const excluded = subtreeIds(items, topic.id)
@@ -157,6 +162,7 @@ function EditTopicForm({ topic, items }: { topic: Topic; items: Topic[] }) {
           body: {
             parent_id: parent === undefined ? null : Number(parent),
             name: v.name,
+            name_kk: textOrNull(v.name_kk),
             description: textOrNull(v.description),
             is_active: v.is_active,
           },
@@ -168,7 +174,7 @@ function EditTopicForm({ topic, items }: { topic: Topic; items: Topic[] }) {
       else toast.success(saved.is_active ? t('topic.restored') : t('topic.archivedDone'))
     },
     onError: (err) => {
-      applyServerErrors(err, setError, ['name', 'description'], tryT)
+      applyServerErrors(err, setError, ['name', 'name_kk', 'description'], tryT)
       if (isApiError(err, 'already_exists')) setError('name', { type: 'server', message: t('topic.nameTaken') })
     },
   })
@@ -178,6 +184,7 @@ function EditTopicForm({ topic, items }: { topic: Topic; items: Topic[] }) {
   return (
     <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="fs-narrow-form">
       <TextField control={control} name="name" label={t('topic.name')} hint={t('topic.nameHint')} autoComplete="off" required />
+      <TextField control={control} name="name_kk" label={t('topic.nameKk')} hint={t('topic.nameKkHint')} autoComplete="off" />
       <TextAreaField control={control} name="description" label={t('topic.description')} rows={3} />
       <Select label={t('topic.parent')} allLabel={t('topic.parentRoot')} value={parent} onChange={setParent} options={parentOptions} />
       {parentError && <Alert tone="error" title={fieldText(parentError, tryT)} />}
@@ -209,6 +216,7 @@ function Subtopics({ topic, items, canCreate }: { topic: Topic; items: Topic[]; 
               <Link href={`/topics/${x.id}`} className="ui-link">
                 {x.name}
               </Link>
+              <NameKk name={x.name_kk} />
               {!x.is_active && <Tag>{t('topics.archived')}</Tag>}
               <span className="ui-muted fs-tree__counts">
                 {t('topics.counts', { active: x.questions_active, total: x.questions_total })}

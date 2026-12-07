@@ -102,9 +102,9 @@ func TestSoftware(t *testing.T) {
 	sid := itoa(int64(r.body["id"].(float64)))
 	expect(t, author.do(http.MethodPost, "/software", map[string]any{"name": "1с:зуп " + tag, "short_name": "Другое" + tag}),
 		http.StatusConflict, "already_exists")
-	// Менеджер читает справочник, но не ведёт его.
-	expect(t, mgr.do(http.MethodPost, "/software", map[string]any{"name": "Х" + tag, "short_name": "Х" + tag}),
-		http.StatusForbidden, "forbidden")
+	// Менеджер читает справочник и ведёт его (решение 85).
+	expect(t, mgr.do(http.MethodPost, "/software", map[string]any{"name": "Менеджера " + unique(), "short_name": "М" + unique()}),
+		http.StatusCreated, "")
 	expect(t, mgr.do(http.MethodGet, "/software?q="+tag, nil), http.StatusOK, "")
 
 	// Версии: три числа, релиз по умолчанию 0; порядок — числовой (решение 71).

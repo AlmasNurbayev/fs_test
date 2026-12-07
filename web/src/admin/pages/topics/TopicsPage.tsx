@@ -12,6 +12,7 @@ import { Button } from '../../ui/Button'
 import { Alert, Card, Tag } from '../../ui/Card'
 import { Select, SwitchInput } from '../../ui/inputs'
 import { buildTree, visibleRow, type TreeRow } from './tree'
+import { NameKk } from './NameKk'
 import { TopicCreateModal } from './TopicCreateModal'
 import { fetchTopicsTree, parseOwnerParam, topicsTreeKey, type OwnerParam } from './topicsApi'
 
@@ -117,6 +118,7 @@ function TreeItem({ row: r }: { row: TreeRow }) {
       <Link href={`/topics/${r.topic.id}`} className="ui-link">
         {r.topic.name}
       </Link>
+      <NameKk name={r.topic.name_kk} />
       <span className="ui-muted">#{r.topic.id}</span>
       {!r.topic.is_active && <Tag>{t('topics.archived')}</Tag>}
       {r.topic.is_active && r.archivedByParent && <Tag>{t('topics.archivedByParent')}</Tag>}

@@ -13,8 +13,8 @@ import (
 	"github.com/AlmasNurbayev/fs_test/internal/repo"
 )
 
-// Topics — темы банка вопросов (FR-PT-1a…4). Ведут методист и администратор (catalog.manage);
-// читают ещё менеджер (материалы своих клиентов и библиотека, FR-Q-10) и все, кто собирает тесты.
+// Topics — темы банка вопросов (FR-PT-1a…4). Ведут администратор и менеджер (catalog.manage,
+// решение 85); менеджер, ограниченный списком клиентов, — библиотеку и своих клиентов (FR-ROLE-2).
 //
 // Архивация (решение 72, FR-ARC-2): признак ставится только самой теме, её подтемы архивны
 // через родителя, вопросы не меняются. Поэтому возврат темы восстанавливает ветку как была.
@@ -55,6 +55,7 @@ func ownerKey(clientID *int64) int64 {
 func normalizeTopic(f *repo.TopicFields) map[string]string {
 	errs := map[string]string{}
 	f.Name = requiredText(errs, "name", f.Name, 200)
+	f.NameKK = optionalText(errs, "name_kk", f.NameKK, 200)
 	f.Description = optionalText(errs, "description", f.Description, 2000)
 	return errs
 }
@@ -127,9 +128,9 @@ func branchActive(path []repo.TopicRef) bool {
 
 // checkParent проверяет нового родителя темы id (0 — тема ещё не создана): тот же владелец
 // (FR-PT-1a), не сама тема и не её потомок, ветка не в архиве (решение 72).
-func checkParent(ctx context.Context, q db.DBTX, id, parentID int64, owner *int64) error {
+func checkParent(ctx context.Context, q db.DBTX, p *auth.Principal, id, parentID int64, owner *int64) error {
 	parent, err := repo.GetTopic(ctx, q, parentID)
-	if errors.Is(err, repo.ErrNotFound) {
+	if errors.Is(err, repo.ErrNotFound) || (err == nil && !canSeeOwner(p, parent.OwnerClientID)) {
 		return apierr.FieldErrors(map[string]string{"parent_id": "invalid"})
 	}
 	if err != nil {
@@ -169,9 +170,12 @@ func (s *Topics) Create(ctx context.Context, p *auth.Principal, owner *int64, f 
 			if err != nil && !errors.Is(err, repo.ErrNotFound) {
 				return err
 			}
-			if err == nil && owner == nil {
+			if err == nil && owner == nil && canSeeOwner(p, parent.OwnerClientID) {
 				owner = parent.OwnerClientID
 			}
+		}
+		if !canSeeOwner(p, owner) {
+			return apierr.ErrNotFound
 		}
 		if owner != nil {
 			if err := lockActiveClient(ctx, tx, *owner); err != nil {
@@ -179,7 +183,7 @@ func (s *Topics) Create(ctx context.Context, p *auth.Principal, owner *int64, f 
 			}
 		}
 		if f.ParentID != nil {
-			if err := checkParent(ctx, tx, 0, *f.ParentID, owner); err != nil {
+			if err := checkParent(ctx, tx, p, 0, *f.ParentID, owner); err != nil {
 				return err
 			}
 		}
@@ -222,7 +226,7 @@ func (s *Topics) Update(ctx context.Context, p *auth.Principal, id int64, in Top
 			}
 		}
 		if (moved || restored) && in.ParentID != nil {
-			if err := checkParent(ctx, tx, id, *in.ParentID, cur.OwnerClientID); err != nil {
+			if err := checkParent(ctx, tx, p, id, *in.ParentID, cur.OwnerClientID); err != nil {
 				return err
 			}
 		}
@@ -243,6 +247,9 @@ func sameID(a, b *int64) bool {
 func (s *Topics) Delete(ctx context.Context, p *auth.Principal, id int64) error {
 	if !p.Can(auth.PermCatalogManage) {
 		return apierr.ErrForbidden
+	}
+	if _, err := s.get(ctx, s.auth.pool, p, id); err != nil {
+		return err
 	}
 	err := repo.DeleteTopic(ctx, s.auth.pool, id)
 	var pgErr *pgconn.PgError

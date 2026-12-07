@@ -76,11 +76,13 @@ var matrix = map[Role][]Permission{
 		PermReportQuestionStats, PermReportExport, PermProtocol, PermCertificate,
 		PermAttemptEvents,
 	},
+	// Отдельной должности методиста пока нет, всю его работу выполняет менеджер (решение 85).
 	RoleManager: {
 		PermSessionsExaminees,
+		PermCatalogManage, PermQuestionsManage, PermTestsManage,
 		PermClientsManage, PermAssignmentsManage, PermQuestionsExclude,
-		PermReportPersonal, PermAttemptDetails, PermReportProject,
-		PermReportExport, PermProtocol, PermCertificate,
+		PermReportPersonal, PermAttemptDetails, PermAttemptCorrect, PermReportProject,
+		PermReportQuestionStats, PermReportExport, PermProtocol, PermCertificate,
 		PermAttemptsAnnul, PermAttemptEvents,
 	},
 	RoleClientRep: {

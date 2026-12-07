@@ -15,6 +15,7 @@ export interface QuestionFilters {
   active?: 'yes' | 'no'
   used?: 'yes' | 'no'
   image?: 'yes' | 'no'
+  lang?: 'both' | 'ru' | 'kk'
   q: string
   /** Сначала новые — по умолчанию. */
   sort: 'id' | '-id'
@@ -48,6 +49,7 @@ export function parseFilters(search: string): QuestionFilters {
     active: oneOf(p.get('active'), ['yes', 'no']),
     used: oneOf(p.get('used'), ['yes', 'no']),
     image: oneOf(p.get('image'), ['yes', 'no']),
+    lang: oneOf(p.get('lang'), ['both', 'ru', 'kk']),
     q: (p.get('q') ?? '').slice(0, 200),
     sort: oneOf(p.get('sort'), ['id', '-id']) ?? defaultFilters.sort,
     page: positive(p.get('page')) ?? 1,
@@ -67,6 +69,7 @@ export function filtersToSearch(f: QuestionFilters, extra: Record<string, string
     active: f.active,
     used: f.used,
     image: f.image,
+    lang: f.lang,
     q: f.q || undefined,
     sort: f.sort === defaultFilters.sort ? undefined : f.sort,
     page: f.page === 1 ? undefined : String(f.page),
@@ -89,6 +92,7 @@ export function apiQuery(f: QuestionFilters, fixedTopic?: number): ApiQuery {
     is_active: yes(f.active),
     used: yes(f.used),
     has_image: yes(f.image),
+    languages: f.lang,
     q: f.q || undefined,
     sort: f.sort,
     limit: f.size,

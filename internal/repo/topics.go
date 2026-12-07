@@ -18,6 +18,7 @@ type Topic struct {
 	OwnerClientID   *int64
 	OwnerName       *string
 	Name            string
+	NameKK          *string // казахское название, необязательно (решение 80)
 	Description     *string
 	IsActive        bool
 	QuestionsTotal  int
@@ -30,6 +31,7 @@ type Topic struct {
 type TopicFields struct {
 	ParentID    *int64
 	Name        string
+	NameKK      *string
 	Description *string
 }
 
@@ -53,7 +55,7 @@ type TopicVersionCount struct {
 }
 
 // topicSelect — колонки темы и число её вопросов; $2 — фильтр по ПО (NULL — все вопросы).
-const topicSelect = `SELECT t.id, t.parent_id, t.owner_client_id, cl.name, t.name, t.description, t.is_active,
+const topicSelect = `SELECT t.id, t.parent_id, t.owner_client_id, cl.name, t.name, t.name_kk, t.description, t.is_active,
        c.total, c.active, t.created_at, t.updated_at
 FROM topics t
 LEFT JOIN clients cl ON cl.id = t.owner_client_id
@@ -65,7 +67,7 @@ CROSS JOIN LATERAL (
 
 func scanTopic(row pgx.Row) (Topic, error) {
 	var t Topic
-	err := row.Scan(&t.ID, &t.ParentID, &t.OwnerClientID, &t.OwnerName, &t.Name, &t.Description, &t.IsActive,
+	err := row.Scan(&t.ID, &t.ParentID, &t.OwnerClientID, &t.OwnerName, &t.Name, &t.NameKK, &t.Description, &t.IsActive,
 		&t.QuestionsTotal, &t.QuestionsActive, &t.CreatedAt, &t.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, ErrNotFound
@@ -125,16 +127,16 @@ func LockOwnerTopics(ctx context.Context, q db.DBTX, ownerKey int64) error {
 func CreateTopic(ctx context.Context, q db.DBTX, ownerClientID *int64, f TopicFields) (int64, error) {
 	var id int64
 	err := q.QueryRow(ctx,
-		`INSERT INTO topics (owner_client_id, parent_id, name, description) VALUES ($1, $2, $3, $4) RETURNING id`,
-		ownerClientID, f.ParentID, f.Name, f.Description).Scan(&id)
+		`INSERT INTO topics (owner_client_id, parent_id, name, description, name_kk) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		ownerClientID, f.ParentID, f.Name, f.Description, f.NameKK).Scan(&id)
 	return id, err
 }
 
 // UpdateTopic меняет поля темы и её признак активности (только у самой темы, решение 72).
 func UpdateTopic(ctx context.Context, q db.DBTX, id int64, f TopicFields, active bool, now time.Time) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE topics SET parent_id = $2, name = $3, description = $4, is_active = $5, updated_at = $6 WHERE id = $1`,
-		id, f.ParentID, f.Name, f.Description, active, now)
+		`UPDATE topics SET parent_id = $2, name = $3, description = $4, is_active = $5, updated_at = $6, name_kk = $7 WHERE id = $1`,
+		id, f.ParentID, f.Name, f.Description, active, now, f.NameKK)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}

@@ -21,6 +21,7 @@ type topicDTO struct {
 	OwnerClientID   *int64    `json:"owner_client_id"`
 	OwnerName       *string   `json:"owner_name"`
 	Name            string    `json:"name"`
+	NameKK          *string   `json:"name_kk"`
 	Description     *string   `json:"description"`
 	IsActive        bool      `json:"is_active"`
 	QuestionsTotal  int       `json:"questions_total"`
@@ -32,7 +33,7 @@ type topicDTO struct {
 func toTopic(t repo.Topic) topicDTO {
 	return topicDTO{
 		ID: t.ID, ParentID: t.ParentID, OwnerClientID: t.OwnerClientID, OwnerName: t.OwnerName,
-		Name: t.Name, Description: t.Description, IsActive: t.IsActive,
+		Name: t.Name, NameKK: t.NameKK, Description: t.Description, IsActive: t.IsActive,
 		QuestionsTotal: t.QuestionsTotal, QuestionsActive: t.QuestionsActive,
 		CreatedAt: t.CreatedAt.UTC(), UpdatedAt: t.UpdatedAt.UTC(),
 	}
@@ -106,6 +107,7 @@ func (h *topicHandlers) create(w http.ResponseWriter, r *http.Request) {
 		OwnerClientID *int64  `json:"owner_client_id"`
 		ParentID      *int64  `json:"parent_id"`
 		Name          string  `json:"name"`
+		NameKK        *string `json:"name_kk"`
 		Description   *string `json:"description"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -113,7 +115,7 @@ func (h *topicHandlers) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.Create(r.Context(), PrincipalFrom(r.Context()), req.OwnerClientID,
-		repo.TopicFields{ParentID: req.ParentID, Name: req.Name, Description: req.Description})
+		repo.TopicFields{ParentID: req.ParentID, Name: req.Name, NameKK: req.NameKK, Description: req.Description})
 	if err != nil {
 		WriteError(w, r, err)
 		return
@@ -160,6 +162,7 @@ func (h *topicHandlers) update(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ParentID    *int64  `json:"parent_id"`
 		Name        string  `json:"name"`
+		NameKK      *string `json:"name_kk"`
 		Description *string `json:"description"`
 		IsActive    *bool   `json:"is_active"`
 	}
@@ -172,7 +175,7 @@ func (h *topicHandlers) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.Update(r.Context(), PrincipalFrom(r.Context()), id, service.TopicInput{
-		TopicFields: repo.TopicFields{ParentID: req.ParentID, Name: req.Name, Description: req.Description},
+		TopicFields: repo.TopicFields{ParentID: req.ParentID, Name: req.Name, NameKK: req.NameKK, Description: req.Description},
 		IsActive:    *req.IsActive,
 	})
 	if err != nil {

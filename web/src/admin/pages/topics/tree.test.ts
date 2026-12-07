@@ -11,6 +11,7 @@ function topic(id: number, parent: number | null, total = 0, active = total, isA
     owner_client_id: null,
     owner_name: null,
     name: `Т${id}`,
+    name_kk: null,
     description: null,
     is_active: isActive,
     questions_total: total,

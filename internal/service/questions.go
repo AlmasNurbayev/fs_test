@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -13,9 +14,9 @@ import (
 	"github.com/AlmasNurbayev/fs_test/internal/repo"
 )
 
-// Questions — банк вопросов (FR-Q-1…4, FR-Q-7, FR-Q-11). Только questions.manage
-// (администратор и методист — они видят всех клиентов): менеджеру правильные ответы
-// недоступны, его экран отключения вопросов (FR-Q-10) — отдельный.
+// Questions — банк вопросов (FR-Q-1…4, FR-Q-7, FR-Q-11). Только questions.manage: администратор
+// и менеджер (решение 85). Менеджер, ограниченный списком клиентов, видит библиотеку и своих
+// клиентов; чужой материал для него не существует (FR-ROLE-2).
 type Questions struct {
 	auth *Auth
 }
@@ -42,6 +43,8 @@ func (s *Questions) List(ctx context.Context, p *auth.Principal, f repo.Question
 	if err := s.allow(p); err != nil {
 		return nil, 0, err
 	}
+	all, ids := p.ClientScope()
+	f.Scoped, f.ScopeClients = !all, ids
 	return repo.ListQuestions(ctx, s.auth.pool, f)
 }
 
@@ -50,14 +53,26 @@ func (s *Questions) Get(ctx context.Context, p *auth.Principal, id int64) (repo.
 	if err := s.allow(p); err != nil {
 		return repo.Question{}, err
 	}
-	q, err := repo.GetQuestion(ctx, s.auth.pool, id)
-	return q, notFound(err)
+	return visibleQuestion(ctx, s.auth.pool, p, id)
 }
 
-// targetTopic — тема, в которую кладут вопрос: существует и не в архивной ветке (FR-ARC-2).
-func targetTopic(ctx context.Context, q db.DBTX, id int64) (repo.Topic, error) {
+// visibleQuestion — вопрос, если его владелец в области видимости; чужой — «не найден» (IDOR).
+func visibleQuestion(ctx context.Context, q db.DBTX, p *auth.Principal, id int64) (repo.Question, error) {
+	question, err := repo.GetQuestion(ctx, q, id)
+	if err != nil {
+		return question, notFound(err)
+	}
+	if !canSeeOwner(p, question.OwnerClientID) {
+		return repo.Question{}, apierr.ErrNotFound
+	}
+	return question, nil
+}
+
+// targetTopic — тема, в которую кладут вопрос: существует, видна пользователю и не в архивной
+// ветке (FR-ARC-2).
+func targetTopic(ctx context.Context, q db.DBTX, p *auth.Principal, id int64) (repo.Topic, error) {
 	t, err := repo.GetTopic(ctx, q, id)
-	if errors.Is(err, repo.ErrNotFound) {
+	if errors.Is(err, repo.ErrNotFound) || (err == nil && !canSeeOwner(p, t.OwnerClientID)) {
 		return t, apierr.FieldErrors(map[string]string{"topic_id": "invalid"})
 	}
 	if err != nil {
@@ -126,7 +141,7 @@ func checkVersions(ctx context.Context, q db.DBTX, c repo.QuestionContent, cur *
 
 // checkImages — картинки вопроса существуют и принадлежат его владельцу (FR-OWN-5).
 // Заодно блокирует их от удаления до конца транзакции.
-func checkImages(ctx context.Context, q db.DBTX, ids []int64, owner *int64) error {
+func checkImages(ctx context.Context, q db.DBTX, p *auth.Principal, ids []int64, owner *int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -138,6 +153,9 @@ func checkImages(ctx context.Context, q db.DBTX, ids []int64, owner *int64) erro
 		return apierr.FieldErrors(map[string]string{"image_ids": "invalid"})
 	}
 	for _, img := range found {
+		if !canSeeOwner(p, img.OwnerClientID) {
+			return apierr.FieldErrors(map[string]string{"image_ids": "invalid"})
+		}
 		if ownerKey(img.OwnerClientID) != ownerKey(owner) {
 			return apierr.FieldErrors(map[string]string{"image_ids": "foreign_image"})
 		}
@@ -157,18 +175,18 @@ func (s *Questions) Create(ctx context.Context, p *auth.Principal, in QuestionIn
 	var out repo.Question
 	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
 		t, err := repo.GetTopic(ctx, tx, in.TopicID)
-		if err == nil && t.OwnerClientID != nil {
+		if err == nil && t.OwnerClientID != nil && canSeeOwner(p, t.OwnerClientID) {
 			if err := lockActiveClient(ctx, tx, *t.OwnerClientID); err != nil {
 				return err
 			}
 		}
-		if t, err = targetTopic(ctx, tx, in.TopicID); err != nil {
+		if t, err = targetTopic(ctx, tx, p, in.TopicID); err != nil {
 			return err
 		}
 		if err := checkVersions(ctx, tx, in.QuestionContent, nil); err != nil {
 			return err
 		}
-		if err := checkImages(ctx, tx, in.ImageIDs, t.OwnerClientID); err != nil {
+		if err := checkImages(ctx, tx, p, in.ImageIDs, t.OwnerClientID); err != nil {
 			return err
 		}
 		id, err := repo.CreateQuestion(ctx, tx, t.ID, t.OwnerClientID, in.QuestionContent, in.IsActive, p.UserID)
@@ -188,7 +206,8 @@ func (s *Questions) Create(ctx context.Context, p *auth.Principal, in QuestionIn
 }
 
 // Update меняет вопрос. У использованного — только тему того же владельца, «версию по» и
-// активность (FR-Q-7, FR-Q-11), любое другое изменение — question_used.
+// активность (FR-Q-7, FR-Q-11) и добавляет отсутствовавший язык (FR-LANG-4), любое другое
+// изменение — question_used.
 func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in QuestionInput) (repo.Question, error) {
 	if err := s.allow(p); err != nil {
 		return repo.Question{}, err
@@ -199,9 +218,9 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 	now := s.auth.now()
 	var out repo.Question
 	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
-		cur, err := repo.GetQuestion(ctx, tx, id)
+		cur, err := visibleQuestion(ctx, tx, p, id)
 		if err != nil {
-			return notFound(err)
+			return err
 		}
 		if !cur.IsActive && in.IsActive && cur.OwnerClientID != nil {
 			if err := lockActiveClient(ctx, tx, *cur.OwnerClientID); err != nil {
@@ -209,7 +228,7 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 			}
 		}
 		if in.TopicID != cur.TopicID {
-			t, err := targetTopic(ctx, tx, in.TopicID)
+			t, err := targetTopic(ctx, tx, p, in.TopicID)
 			if err != nil {
 				return err
 			}
@@ -230,14 +249,17 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 				if err := repo.ReplaceOptions(ctx, tx, id, in.Options); err != nil {
 					return err
 				}
-				if err := replaceImages(ctx, tx, cur, in.ImageIDs); err != nil {
+				if err := replaceImages(ctx, tx, p, cur, in.ImageIDs); err != nil {
 					return err
 				}
 			}
 		}
 		if !updated { // использован — в том числе попал в попытку прямо сейчас
-			if !sameContent(cur.QuestionContent, in.QuestionContent) {
+			if !keepsContent(cur.QuestionContent, in.QuestionContent) {
 				return apierr.ErrQuestionUsed
+			}
+			if err := addLanguages(ctx, tx, cur, in.QuestionContent); err != nil {
+				return err
 			}
 			if err := repo.UpdateUsedQuestion(ctx, tx, id, in.TopicID, in.VersionToID, in.IsActive, now); err != nil {
 				return notFound(err)
@@ -249,13 +271,45 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 	return out, err
 }
 
+// addLanguages дописывает использованному вопросу то из языков и пояснений, чего у него не
+// было (FR-LANG-4). Если это успели добавить параллельно, отвечает question_used.
+func addLanguages(ctx context.Context, q db.DBTX, cur repo.Question, next repo.QuestionContent) error {
+	for _, l := range []struct {
+		lang                   repo.Lang
+		text, newText          *string
+		explanation, newExplan *string
+		option                 func(repo.Option) *string
+	}{
+		{repo.LangRU, cur.Text, next.Text, cur.Explanation, next.Explanation, func(o repo.Option) *string { return o.Text }},
+		{repo.LangKK, cur.TextKK, next.TextKK, cur.ExplanationKK, next.ExplanationKK, func(o repo.Option) *string { return o.TextKK }},
+	} {
+		if l.text == nil && l.newText != nil {
+			options := make([]*string, len(next.Options))
+			for i, o := range next.Options {
+				options[i] = l.option(o)
+			}
+			added, err := repo.AddLanguage(ctx, q, cur.ID, l.lang, *l.newText, options)
+			if err != nil || !added {
+				return cmp.Or(err, error(apierr.ErrQuestionUsed))
+			}
+		}
+		if l.explanation == nil && l.newExplan != nil {
+			added, err := repo.AddExplanation(ctx, q, cur.ID, l.lang, *l.newExplan)
+			if err != nil || !added {
+				return cmp.Or(err, error(apierr.ErrQuestionUsed))
+			}
+		}
+	}
+	return nil
+}
+
 // replaceImages меняет картинки неиспользованного вопроса и удаляет снятые, если они больше
 // нигде не нужны.
-func replaceImages(ctx context.Context, q db.DBTX, cur repo.Question, ids []int64) error {
+func replaceImages(ctx context.Context, q db.DBTX, p *auth.Principal, cur repo.Question, ids []int64) error {
 	if slices.Equal(cur.ImageIDs, ids) {
 		return nil
 	}
-	if err := checkImages(ctx, q, ids, cur.OwnerClientID); err != nil {
+	if err := checkImages(ctx, q, p, ids, cur.OwnerClientID); err != nil {
 		return err
 	}
 	if err := repo.ReplaceQuestionImages(ctx, q, cur.ID, cur.OwnerClientID, ids); err != nil {
@@ -271,16 +325,16 @@ func (s *Questions) Clone(ctx context.Context, p *auth.Principal, id int64) (rep
 	}
 	var out repo.Question
 	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
-		src, err := repo.GetQuestion(ctx, tx, id)
+		src, err := visibleQuestion(ctx, tx, p, id)
 		if err != nil {
-			return notFound(err)
+			return err
 		}
 		if src.OwnerClientID != nil {
 			if err := lockActiveClient(ctx, tx, *src.OwnerClientID); err != nil {
 				return err
 			}
 		}
-		if _, err := targetTopic(ctx, tx, src.TopicID); err != nil {
+		if _, err := targetTopic(ctx, tx, p, src.TopicID); err != nil {
 			return err
 		}
 		newID, err := repo.CloneQuestion(ctx, tx, id, p.UserID)
@@ -299,8 +353,8 @@ func (s *Questions) Delete(ctx context.Context, p *auth.Principal, id int64) err
 		return err
 	}
 	return db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
-		if _, err := repo.GetQuestion(ctx, tx, id); err != nil {
-			return notFound(err)
+		if _, err := visibleQuestion(ctx, tx, p, id); err != nil {
+			return err
 		}
 		n, err := repo.DeleteUnusedQuestions(ctx, tx, []int64{id})
 		if err == nil && n != 1 {
@@ -356,7 +410,7 @@ func (s *Questions) Bulk(ctx context.Context, p *auth.Principal, in BulkInput) (
 	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
 		var target *int64 // ключ владельца темы назначения
 		if in.Action == BulkMove {
-			t, err := targetTopic(ctx, tx, in.TopicID)
+			t, err := targetTopic(ctx, tx, p, in.TopicID)
 			if err != nil {
 				return err
 			}
@@ -367,6 +421,8 @@ func (s *Questions) Bulk(ctx context.Context, p *auth.Principal, in BulkInput) (
 		if err != nil {
 			return err
 		}
+		// Чужие вопросы для пользователя не существуют: в причинах отказа они — not_found.
+		found = slices.DeleteFunc(found, func(q repo.QuestionState) bool { return !canSeeOwner(p, q.OwnerClientID) })
 		if problems := bulkProblems(in.Action, in.IDs, found, target); len(problems) > 0 {
 			return apierr.ErrBulkRejected.WithDetails(map[string]any{"items": problems})
 		}
