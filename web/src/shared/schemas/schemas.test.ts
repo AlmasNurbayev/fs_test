@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { changePasswordSchema, clientSchema, emailOrNull, textOrNull, userCreateSchema } from './index'
+import { changePasswordSchema, clientSchema, emailOrNull, examineeGenerateSchema, parsePeople, textOrNull, userCreateSchema } from './index'
 
 describe('changePasswordSchema', () => {
   it('новый пароль и повтор должны совпадать', () => {
@@ -54,5 +54,26 @@ describe('clientSchema', () => {
   it('пустая строка — null', () => {
     expect(textOrNull(' ')).toBeNull()
     expect(textOrNull(' БИН 1 ')).toBe('БИН 1')
+  })
+})
+
+// FR-CL-7, решение 70: список сотрудников — ФИО и необязательный табельный номер.
+describe('parsePeople', () => {
+  it('разбирает ФИО и номер через табуляцию или «;», пропускает пустые строки', () => {
+    expect(parsePeople(' Иванов Иван \n\nПетров Пётр\t 007 \nСидоров; 12\nОрлов Олег\t')).toEqual([
+      { full_name: 'Иванов Иван', personnel_no: null },
+      { full_name: 'Петров Пётр', personnel_no: '007' },
+      { full_name: 'Сидоров', personnel_no: '12' },
+      { full_name: 'Орлов Олег', personnel_no: null },
+    ])
+  })
+
+  it('строка без ФИО и длинный номер — ошибки формы', () => {
+    const base = { position: '', department: '' }
+    expect(examineeGenerateSchema.safeParse({ ...base, people: 'Иванов\t1' }).success).toBe(true)
+    expect(examineeGenerateSchema.safeParse({ ...base, people: '\t007' }).error?.issues[0]?.message).toBe('field.people_line')
+    expect(examineeGenerateSchema.safeParse({ ...base, people: 'Иванов\t' + '1'.repeat(51) }).error?.issues[0]?.message).toBe(
+      'field.personnel_no_long',
+    )
   })
 })

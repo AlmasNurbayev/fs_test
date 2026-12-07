@@ -133,16 +133,24 @@ func (h *examineeHandlers) generate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		FullNames  []string `json:"full_names"`
-		Position   *string  `json:"position"`
-		Department *string  `json:"department"`
+		People []struct {
+			FullName       string  `json:"full_name"`
+			PersonnelNo    *string `json:"personnel_no"`
+			AllowNameMatch bool    `json:"allow_name_match"`
+		} `json:"people"`
+		Position   *string `json:"position"`
+		Department *string `json:"department"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		WriteError(w, r, err)
 		return
 	}
+	people := make([]service.NewPerson, len(req.People))
+	for i, p := range req.People {
+		people[i] = service.NewPerson{FullName: p.FullName, PersonnelNo: p.PersonnelNo, AllowNameMatch: p.AllowNameMatch}
+	}
 	gen, err := h.svc.Generate(r.Context(), PrincipalFrom(r.Context()), clientID, service.GenerateInput{
-		FullNames: req.FullNames, Position: req.Position, Department: req.Department,
+		People: people, Position: req.Position, Department: req.Department,
 	})
 	if err != nil {
 		WriteError(w, r, err)

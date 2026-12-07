@@ -42,6 +42,7 @@ var constraintErrors = map[string]*Error{
 	"projects_client_code_uq":           ErrAlreadyExists,
 	"clients_code_uq":                   ErrAlreadyExists,
 	"user_clients_client_id_fkey":       ErrUnknownClient,
+	"examinees_client_personnel_no_uq":  ErrPersonnelNoTaken,
 }
 
 // FromDB переводит нарушение известного ограничения в ошибку API.

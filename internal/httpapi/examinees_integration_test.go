@@ -4,8 +4,13 @@
 package httpapi
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+
+	"github.com/AlmasNurbayev/fs_test/internal/apierr"
 )
 
 func TestExaminees(t *testing.T) {
@@ -21,13 +26,15 @@ func TestExaminees(t *testing.T) {
 	// Автогенерация: одинаковые ФИО получают разные логины, пароли — один раз (FR-CL-7).
 	surname := "Тестов" + tag
 	r := mgr.do(http.MethodPost, "/clients/"+itoa(own)+"/examinees/generate", map[string]any{
-		"full_names": []string{" " + surname + "  Иван Иванович ", "", surname + " Иван Ильич"},
-		"position":   "Бухгалтер", "department": "Расчётный отдел",
+		"people": []map[string]any{
+			{"full_name": " " + surname + "  Иван Иванович "}, {"full_name": surname + " Иван Ильич"},
+		},
+		"position": "Бухгалтер", "department": "Расчётный отдел",
 	})
 	expect(t, r, http.StatusCreated, "")
 	items := r.body["items"].([]any)
 	if len(items) != 2 {
-		t.Fatalf("создано %d, ожидалось 2 (пустая строка пропускается)", len(items))
+		t.Fatalf("создано %d, ожидалось 2", len(items))
 	}
 	first := items[0].(map[string]any)
 	x1 := first["examinee"].(map[string]any)
@@ -57,9 +64,9 @@ func TestExaminees(t *testing.T) {
 		t.Fatalf("список: %v", list.body)
 	}
 	expect(t, mgr.do(http.MethodGet, "/clients/"+itoa(foreign)+"/examinees", nil), http.StatusNotFound, "not_found")
-	expect(t, mgr.do(http.MethodPost, "/clients/"+itoa(foreign)+"/examinees/generate", map[string]any{"full_names": []string{"Х Х"}}),
+	expect(t, mgr.do(http.MethodPost, "/clients/"+itoa(foreign)+"/examinees/generate", map[string]any{"people": []map[string]any{{"full_name": "Х Х"}}}),
 		http.StatusNotFound, "not_found")
-	expect(t, mgr.do(http.MethodPost, "/clients/"+itoa(own)+"/examinees/generate", map[string]any{"full_names": []string{"  "}}),
+	expect(t, mgr.do(http.MethodPost, "/clients/"+itoa(own)+"/examinees/generate", map[string]any{"people": []map[string]any{{"full_name": "  "}}}),
 		http.StatusUnprocessableEntity, "validation_failed")
 
 	// История должностей: запись задним числом не меняет текущие значения (FR-CL-8).
@@ -103,7 +110,7 @@ func TestExaminees(t *testing.T) {
 
 	// Все клиенты: менеджер видит только сотрудников своих клиентов, с названием клиента.
 	expect(t, adm.do(http.MethodPost, "/clients/"+itoa(foreign)+"/examinees/generate", map[string]any{
-		"full_names": []string{surname + " Чужой"},
+		"people": []map[string]any{{"full_name": surname + " Чужой"}},
 	}), http.StatusCreated, "")
 	all := mgr.do(http.MethodGet, "/examinees?q="+surname+"&sort=client", nil)
 	expect(t, all, http.StatusOK, "")
@@ -120,4 +127,79 @@ func TestExaminees(t *testing.T) {
 
 	// Клиента с сотрудниками удалить нельзя (FR-CL-3).
 	expect(t, adm.do(http.MethodDelete, "/clients/"+itoa(own), nil), http.StatusConflict, "client_in_use")
+}
+
+// Решение 70: повторная загрузка списка. Табельный номер — жёсткий запрет (в том числе
+// индексом БД), совпадение ФИО — только с подтверждением allow_name_match.
+func TestExamineeDuplicates(t *testing.T) {
+	e := newEnv(t)
+	login, password := e.admin()
+	adm := e.client()
+	expect(t, adm.login(login, password), http.StatusOK, "")
+	tag := unique()
+	cl := newClient(t, adm, "dup"+tag, "Дубли "+tag)
+	other := newClient(t, adm, "dupo"+tag, "Другой "+tag)
+	path := "/clients/" + itoa(cl) + "/examinees/generate"
+	name := "Дублев" + tag + " Иван"
+
+	expect(t, adm.do(http.MethodPost, path, map[string]any{
+		"people": []map[string]any{{"full_name": name, "personnel_no": "007"}},
+	}), http.StatusCreated, "")
+
+	// Повтор того же списка с новой строкой: не создаётся никто, ответ перечисляет совпадения.
+	r := adm.do(http.MethodPost, path, map[string]any{"people": []map[string]any{
+		{"full_name": "Другой" + tag + " Пётр", "personnel_no": "007"}, // номер занят
+		{"full_name": strings.ToUpper(name)},                           // ФИО есть у клиента
+		{"full_name": "Новый" + tag + " Олег", "personnel_no": "100"},
+		{"full_name": "Новый" + tag + "  олег", "personnel_no": "100"}, // повтор строки 2
+	}})
+	expect(t, r, http.StatusConflict, "examinee_duplicates")
+	rows := r.body["details"].(map[string]any)["rows"].([]any)
+	got := map[string]bool{}
+	for _, x := range rows {
+		m := x.(map[string]any)
+		got[fmt.Sprintf("%v:%v:%v", m["row"], m["reason"], m["hard"])] = true
+	}
+	for _, want := range []string{"0:personnel_no_taken:true", "1:name_exists:false", "3:personnel_no_repeated:true", "3:name_repeated:false"} {
+		if !got[want] {
+			t.Errorf("нет совпадения %s в %v", want, rows)
+		}
+	}
+	if len(rows) != 4 {
+		t.Errorf("совпадений %d, ожидалось 4: %v", len(rows), rows)
+	}
+	if list := adm.do(http.MethodGet, "/clients/"+itoa(cl)+"/examinees", nil); list.body["total"] != float64(1) {
+		t.Fatalf("при совпадениях никто не создаётся: %v", list.body)
+	}
+
+	// Тёзка с подтверждением создаётся; номер 007 у другого клиента разрешён.
+	expect(t, adm.do(http.MethodPost, path, map[string]any{"people": []map[string]any{
+		{"full_name": name, "allow_name_match": true},
+		{"full_name": "Новый" + tag + " Олег", "personnel_no": "100"},
+	}}), http.StatusCreated, "")
+	expect(t, adm.do(http.MethodPost, "/clients/"+itoa(other)+"/examinees/generate", map[string]any{
+		"people": []map[string]any{{"full_name": name, "personnel_no": "007"}},
+	}), http.StatusCreated, "")
+	// allow_name_match не обходит запрет по номеру.
+	expect(t, adm.do(http.MethodPost, path, map[string]any{"people": []map[string]any{
+		{"full_name": "Третий" + tag + " Ян", "personnel_no": "100", "allow_name_match": true},
+	}}), http.StatusConflict, "examinee_duplicates")
+
+	// Правка карточки: занятый номер — ошибка поля.
+	list := adm.do(http.MethodGet, "/clients/"+itoa(cl)+"/examinees?q=Новый"+tag, nil)
+	xID := int64(list.body["items"].([]any)[0].(map[string]any)["id"].(float64))
+	r = adm.do(http.MethodPut, "/examinees/"+itoa(xID), map[string]any{
+		"full_name": "Новый" + tag + " Олег", "personnel_no": "007", "is_active": true,
+	})
+	expect(t, r, http.StatusUnprocessableEntity, "validation_failed")
+	if f := r.body["details"].(map[string]any)["fields"].(map[string]any); f["personnel_no"] != "taken" {
+		t.Fatalf("ошибка поля: %v", f)
+	}
+
+	// Индекс БД — последний рубеж, если проверку сервиса обошли (решение 70).
+	_, err := e.pool.Exec(context.Background(),
+		`UPDATE examinees SET personnel_no = '007' WHERE id = $1`, xID)
+	if apiErr := apierr.FromDB(err); apiErr == nil || apiErr.Code != "personnel_no_taken" {
+		t.Fatalf("индекс examinees_client_personnel_no_uq: %v", err)
+	}
 }

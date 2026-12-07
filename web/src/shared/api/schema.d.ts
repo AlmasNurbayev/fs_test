@@ -369,6 +369,16 @@ export interface paths {
          * @description Логины — транслитерацией ФИО (фамилия и инициалы), при совпадении — числовой суффикс;
          *     логины уникальны во всей системе. Пароли случайные, возвращаются один раз, в базе —
          *     только хеши. Менять выданный пароль сотрудник не обязан (решение 66).
+         *
+         *     Защита от дублей при повторной загрузке (решение 70). Список сравнивается с сотрудниками
+         *     клиента, включая заблокированных, и сам с собой:
+         *     - табельный номер уже у сотрудника клиента или повторяется в списке — жёсткий запрет;
+         *     - ФИО совпадает (без учёта регистра, лишних пробелов и разницы «ё/е») — строку можно
+         *       создать, только если в ней `allow_name_match: true` (пользователь подтвердил тёзку).
+         *
+         *     При любом совпадении не создаётся никто: ответ `409 examinee_duplicates`,
+         *     в `details` — `ExamineeDuplicates`. Пропущенные строки клиент просто не присылает повторно.
+         *     Если номер занят параллельным запросом — `409 personnel_no_taken`.
          */
         post: operations["generateExaminees"];
         delete?: never;
@@ -411,6 +421,9 @@ export interface paths {
         /**
          * Изменить или заблокировать сотрудника
          * @description Блокировка (`is_active false`) отзывает все сессии сотрудника (FR-AU-7).
+         *     Табельный номер уникален среди сотрудников клиента (решение 70): занятый номер —
+         *     `422 validation_failed` с `fields.personnel_no = taken`, занятый параллельным
+         *     запросом — `409 personnel_no_taken`.
          */
         put: operations["updateExaminee"];
         post?: never;
@@ -644,9 +657,39 @@ export interface components {
             total: number;
         };
         ExamineeGenerate: {
-            full_names: string[];
+            people: {
+                full_name: string;
+                /** @description Табельный номер; уникален среди сотрудников клиента (решение 70) */
+                personnel_no?: string | null;
+                /**
+                 * @description Создать, даже если ФИО совпадает с сотрудником клиента или другой строкой
+                 * @default false
+                 */
+                allow_name_match: boolean;
+            }[];
             position?: string | null;
             department?: string | null;
+        };
+        /** @description `details` ошибки `examinee_duplicates` (решение 70) */
+        ExamineeDuplicates: {
+            rows: {
+                /** @description Индекс строки в `people` */
+                row: number;
+                /** @enum {string} */
+                reason: "personnel_no_taken" | "personnel_no_repeated" | "name_exists" | "name_repeated";
+                /** @description true — строку нельзя создать даже с `allow_name_match` */
+                hard: boolean;
+                /** @description Совпавший сотрудник клиента (для `*_taken` и `name_exists`) */
+                examinee?: {
+                    id: components["schemas"]["Id"];
+                    login: string;
+                    full_name: string;
+                    personnel_no: string | null;
+                    is_active: boolean;
+                };
+                /** @description Более ранняя строка списка с тем же значением (для `*_repeated`) */
+                same_as_row?: number;
+            }[];
         };
         ExamineesGenerated: {
             items: {
@@ -1442,7 +1485,18 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
+            /**
+             * @description `examinee_duplicates` — совпадения со списком, `details` — `ExamineeDuplicates`;
+             *     `personnel_no_taken` — табельный номер занят параллельным запросом.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["Error"];
         };
     };
@@ -1535,6 +1589,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

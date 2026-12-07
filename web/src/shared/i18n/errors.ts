@@ -23,6 +23,8 @@ export const errorsRu = {
   'error.unknown_client': 'Клиент не найден',
   'error.already_exists': 'Такая запись уже есть',
   'error.client_in_use': 'С клиентом связаны данные: его можно только архивировать',
+  'error.examinee_duplicates': 'В списке есть сотрудники, которые уже заведены у клиента или повторяются',
+  'error.personnel_no_taken': 'Этот табельный номер уже у другого сотрудника клиента',
   'field.required': 'Обязательное поле',
   'field.invalid': 'Неверное значение',
   'field.too_short': 'Не короче {min} символов',
@@ -34,6 +36,9 @@ export const errorsRu = {
   'field.login_format': 'Латинские буквы, цифры и . _ @ -, от 3 до 64 символов',
   'field.email': 'Неверный адрес e-mail',
   'field.manager_only': 'Ограничение по клиентам — только у менеджера',
+  'field.taken': 'Уже занято у другого сотрудника клиента',
+  'field.people_line': 'В каждой строке нужно ФИО не длиннее 200 символов',
+  'field.personnel_no_long': 'Табельный номер — не длиннее 50 символов',
 }
 
 export type ErrorKey = keyof typeof errorsRu
@@ -61,6 +66,8 @@ export const errorsKk: Record<ErrorKey, string> = {
   'error.unknown_client': 'Клиент табылмады',
   'error.already_exists': 'Мұндай жазба бар',
   'error.client_in_use': 'Клиентке байланысты деректер бар: оны тек мұрағаттауға болады',
+  'error.examinee_duplicates': 'Тізімде клиентте бұрыннан бар немесе қайталанатын қызметкерлер бар',
+  'error.personnel_no_taken': 'Бұл табель нөмірі клиенттің басқа қызметкерінде бар',
   'field.required': 'Міндетті өріс',
   'field.invalid': 'Мәні қате',
   'field.too_short': 'Кемінде {min} таңба',
@@ -72,6 +79,9 @@ export const errorsKk: Record<ErrorKey, string> = {
   'field.login_format': 'Латын әріптері, сандар және . _ @ -, 3-тен 64 таңбаға дейін',
   'field.email': 'E-mail мекенжайы қате',
   'field.manager_only': 'Клиенттер бойынша шектеу тек менеджерде болады',
+  'field.taken': 'Клиенттің басқа қызметкерінде бар',
+  'field.people_line': 'Әр жолда ұзындығы 200 таңбадан аспайтын аты-жөні болуы керек',
+  'field.personnel_no_long': 'Табель нөмірі 50 таңбадан аспауы керек',
 }
 
 type TryT = (key: string, vars?: Record<string, string | number>) => string | undefined

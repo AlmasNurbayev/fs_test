@@ -74,15 +74,35 @@ export type ClientForm = z.infer<typeof clientSchema>
 
 /** Автогенерация сотрудников (FR-CL-7): ФИО — по строке на человека, не больше 200. */
 export const examineeGenerateSchema = z.object({
-  full_names: z.string().check(
+  people: z.string().check(
     z.refine((v) => v.trim() !== '', required),
-    z.refine((v) => splitLines(v).length <= 200, 'field.too_many'),
-    z.refine((v) => splitLines(v).every((n) => n.length <= 200), tooLong),
+    z.refine((v) => parsePeople(v).length <= 200, 'field.too_many'),
+    z.refine((v) => parsePeople(v).every((p) => p.full_name !== '' && p.full_name.length <= 200), 'field.people_line'),
+    z.refine((v) => parsePeople(v).every((p) => (p.personnel_no ?? '').length <= 50), 'field.personnel_no_long'),
   ),
   position: optionalText(200),
   department: optionalText(200),
 })
 export type ExamineeGenerateForm = z.infer<typeof examineeGenerateSchema>
+
+/** Строка списка автогенерации: ФИО и необязательный табельный номер (FR-CL-7, решение 70). */
+export type PersonLine = { full_name: string; personnel_no: string | null }
+
+/**
+ * Разбирает список сотрудников: строка — «ФИО» или «ФИО<Tab>табельный номер»
+ * (две колонки, скопированные из Excel); вместо табуляции можно «;». Пустые строки пропускаются.
+ */
+export function parsePeople(v: string): PersonLine[] {
+  // Строки делятся до обрезки пробелов: иначе потерялась бы табуляция перед номером без ФИО.
+  return v
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => {
+      const m = /[\t;]/.exec(line)
+      if (!m) return { full_name: line.trim(), personnel_no: null }
+      return { full_name: line.slice(0, m.index).trim(), personnel_no: textOrNull(line.slice(m.index + 1)) }
+    })
+}
 
 /** Непустые строки текста без пробелов по краям. */
 export function splitLines(v: string): string[] {

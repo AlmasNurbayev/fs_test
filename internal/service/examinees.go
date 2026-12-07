@@ -75,9 +75,9 @@ func (s *Examinees) ListAll(ctx context.Context, p *auth.Principal, f repo.Exami
 	return repo.ListExaminees(ctx, s.auth.pool, f)
 }
 
-// GenerateInput — список ФИО и общие должность и подразделение (FR-CL-7).
+// GenerateInput — список людей и общие должность и подразделение (FR-CL-7).
 type GenerateInput struct {
-	FullNames  []string
+	People     []NewPerson
 	Position   *string
 	Department *string
 }
@@ -88,29 +88,30 @@ type Generated struct {
 	Password string
 }
 
-// Generate создаёт сотрудников клиента по списку ФИО: логины — транслитерацией ФИО
+// Generate создаёт сотрудников клиента по списку: логины — транслитерацией ФИО
 // с числовым суффиксом при совпадении, пароли — случайные (FR-CL-7). В базе — только хеши.
 // Пароль, выданный менеджером, сотрудник не обязан менять: в интерфейсе тестируемого
 // смены пароля нет (решение 66).
+//
+// Защита от дублей при повторной загрузке (решение 70): если табельный номер уже у
+// сотрудника клиента или повторяется в списке, либо ФИО совпадает без подтверждения
+// AllowNameMatch, не создаётся никто — возвращается ErrExamineeDuplicates со списком строк.
 func (s *Examinees) Generate(ctx context.Context, p *auth.Principal, clientID int64, in GenerateInput) ([]Generated, error) {
 	if err := clientAccess(p, clientID); err != nil {
 		return nil, err
 	}
 	errs := map[string]string{}
-	names := make([]string, 0, len(in.FullNames))
-	for _, n := range in.FullNames {
-		if n = strings.Join(strings.Fields(n), " "); n != "" {
-			names = append(names, n)
-		}
-	}
 	switch {
-	case len(names) == 0:
-		errs["full_names"] = "required"
-	case len(names) > MaxGenerate:
-		errs["full_names"] = "too_many"
+	case len(in.People) == 0:
+		errs["people"] = "required"
+	case len(in.People) > MaxGenerate:
+		errs["people"] = "too_many"
 	}
-	for _, n := range names {
-		requiredText(errs, "full_names", n, 200)
+	people := make([]NewPerson, len(in.People))
+	for i, r := range in.People {
+		r.FullName = requiredText(errs, "people", strings.Join(strings.Fields(r.FullName), " "), 200)
+		r.PersonnelNo = optionalText(errs, "people", r.PersonnelNo, 50)
+		people[i] = r
 	}
 	in.Position = optionalText(errs, "position", in.Position, 200)
 	in.Department = optionalText(errs, "department", in.Department, 200)
@@ -119,6 +120,14 @@ func (s *Examinees) Generate(ctx context.Context, p *auth.Principal, clientID in
 	}
 	if _, err := repo.GetClient(ctx, s.auth.pool, clientID); err != nil {
 		return nil, notFound(err)
+	}
+	// Предварительная проверка — до дорогих хешей паролей; окончательная — в транзакции.
+	if err := checkDuplicates(ctx, s.auth.pool, clientID, people); err != nil {
+		return nil, err
+	}
+	names := make([]string, len(people))
+	for i, r := range people {
+		names[i] = r.FullName
 	}
 	policy, err := s.auth.settings.Policy(ctx)
 	if err != nil {
@@ -138,6 +147,14 @@ func (s *Examinees) Generate(ctx context.Context, p *auth.Principal, clientID in
 	now := s.auth.now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	err = db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
+		// Блокировка строки клиента упорядочивает параллельные загрузки одного клиента:
+		// вторая увидит сотрудников, созданных первой.
+		if _, err := repo.GetClientForUpdate(ctx, tx, clientID); err != nil {
+			return notFound(err)
+		}
+		if err := checkDuplicates(ctx, tx, clientID, people); err != nil {
+			return err
+		}
 		bases := make([]string, len(names))
 		for i, n := range names {
 			bases[i] = auth.LoginBase(n)
@@ -156,7 +173,9 @@ func (s *Examinees) Generate(ctx context.Context, p *auth.Principal, clientID in
 			if err := repo.SetRoles(ctx, tx, userID, []auth.Role{auth.RoleExaminee}); err != nil {
 				return err
 			}
-			id, err := repo.CreateExaminee(ctx, tx, repo.NewExaminee{ClientID: clientID, UserID: userID, FullName: n})
+			id, err := repo.CreateExaminee(ctx, tx, repo.NewExaminee{
+				ClientID: clientID, UserID: userID, FullName: n, PersonnelNo: people[i].PersonnelNo,
+			})
 			if err != nil {
 				return err
 			}
@@ -172,6 +191,18 @@ func (s *Examinees) Generate(ctx context.Context, p *auth.Principal, clientID in
 		return nil
 	})
 	return out, err
+}
+
+// checkDuplicates ищет совпадения списка с сотрудниками клиента (решение 70).
+func checkDuplicates(ctx context.Context, q db.DBTX, clientID int64, people []NewPerson) error {
+	existing, err := repo.ClientExaminees(ctx, q, clientID)
+	if err != nil {
+		return err
+	}
+	if dups := FindDuplicates(people, existing); len(dups) > 0 {
+		return apierr.ErrExamineeDuplicates.WithDetails(duplicatesDetails(dups))
+	}
+	return nil
 }
 
 // Get — сотрудник и история его должностей.
@@ -207,6 +238,16 @@ func (s *Examinees) Update(ctx context.Context, p *auth.Principal, id int64, in 
 		cur, err := s.get(ctx, tx, p, id)
 		if err != nil {
 			return err
+		}
+		// Табельный номер уникален у клиента (решение 70); гонку закрывает индекс БД.
+		if in.PersonnelNo != nil {
+			taken, err := repo.PersonnelNoTaken(ctx, tx, cur.ClientID, *in.PersonnelNo, id)
+			if err != nil {
+				return err
+			}
+			if taken {
+				return apierr.FieldErrors(map[string]string{"personnel_no": "taken"})
+			}
 		}
 		upd := cur
 		upd.FullName, upd.Email, upd.PersonnelNo, upd.IsActive = in.FullName, in.Email, in.PersonnelNo, in.IsActive

@@ -21,6 +21,11 @@ func TestFromDB(t *testing.T) {
 		t.Error("общая ошибка не должна меняться при WithCause")
 	}
 
+	if got := FromDB(&pgconn.PgError{Code: "23505", ConstraintName: "examinees_client_personnel_no_uq"}); got == nil ||
+		got.Code != ErrPersonnelNoTaken.Code {
+		t.Fatalf("FromDB(examinees_client_personnel_no_uq) = %v", got)
+	}
+
 	if FromDB(&pgconn.PgError{Code: "23514", ConstraintName: "attempts_status_ck"}) != nil {
 		t.Error("внутренние CHECK не показываются пользователю")
 	}

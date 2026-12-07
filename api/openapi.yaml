@@ -663,6 +663,16 @@ paths:
         Логины — транслитерацией ФИО (фамилия и инициалы), при совпадении — числовой суффикс;
         логины уникальны во всей системе. Пароли случайные, возвращаются один раз, в базе —
         только хеши. Менять выданный пароль сотрудник не обязан (решение 66).
+
+        Защита от дублей при повторной загрузке (решение 70). Список сравнивается с сотрудниками
+        клиента, включая заблокированных, и сам с собой:
+        - табельный номер уже у сотрудника клиента или повторяется в списке — жёсткий запрет;
+        - ФИО совпадает (без учёта регистра, лишних пробелов и разницы «ё/е») — строку можно
+          создать, только если в ней `allow_name_match: true` (пользователь подтвердил тёзку).
+
+        При любом совпадении не создаётся никто: ответ `409 examinee_duplicates`,
+        в `details` — `ExamineeDuplicates`. Пропущенные строки клиент просто не присылает повторно.
+        Если номер занят параллельным запросом — `409 personnel_no_taken`.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       requestBody:
@@ -687,7 +697,13 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
         '409':
-          $ref: '#/components/responses/Error'
+          description: |
+            `examinee_duplicates` — совпадения со списком, `details` — `ExamineeDuplicates`;
+            `personnel_no_taken` — табельный номер занят параллельным запросом.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/Error'
 
@@ -759,7 +775,11 @@ paths:
       tags: [examinees]
       operationId: updateExaminee
       summary: Изменить или заблокировать сотрудника
-      description: Блокировка (`is_active false`) отзывает все сессии сотрудника (FR-AU-7).
+      description: |
+        Блокировка (`is_active false`) отзывает все сессии сотрудника (FR-AU-7).
+        Табельный номер уникален среди сотрудников клиента (решение 70): занятый номер —
+        `422 validation_failed` с `fields.personnel_no = taken`, занятый параллельным
+        запросом — `409 personnel_no_taken`.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       requestBody:
@@ -782,6 +802,8 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+        '409':
           $ref: '#/components/responses/Error'
         '422':
           $ref: '#/components/responses/Error'
@@ -1273,15 +1295,30 @@ components:
 
     ExamineeGenerate:
       type: object
-      required: [full_names]
+      required: [people]
       properties:
-        full_names:
+        people:
           type: array
           minItems: 1
           maxItems: 200
           items:
-            type: string
-            maxLength: 200
+            type: object
+            required: [full_name]
+            properties:
+              full_name:
+                type: string
+                minLength: 1
+                maxLength: 200
+              personnel_no:
+                type: string
+                nullable: true
+                maxLength: 50
+                description: Табельный номер; уникален среди сотрудников клиента (решение 70)
+              allow_name_match:
+                type: boolean
+                default: false
+                description: Создать, даже если ФИО совпадает с сотрудником клиента или другой строкой
+            additionalProperties: false
         position:
           type: string
           nullable: true
@@ -1290,6 +1327,51 @@ components:
           type: string
           nullable: true
           maxLength: 200
+
+    ExamineeDuplicates:
+      type: object
+      description: '`details` ошибки `examinee_duplicates` (решение 70)'
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            required: [row, reason, hard]
+            properties:
+              row:
+                type: integer
+                minimum: 0
+                description: Индекс строки в `people`
+              reason:
+                type: string
+                enum: [personnel_no_taken, personnel_no_repeated, name_exists, name_repeated]
+              hard:
+                type: boolean
+                description: true — строку нельзя создать даже с `allow_name_match`
+              examinee:
+                description: Совпавший сотрудник клиента (для `*_taken` и `name_exists`)
+                type: object
+                required: [id, login, full_name, personnel_no, is_active]
+                properties:
+                  id:
+                    $ref: '#/components/schemas/Id'
+                  login:
+                    type: string
+                  full_name:
+                    type: string
+                  personnel_no:
+                    type: string
+                    nullable: true
+                  is_active:
+                    type: boolean
+                additionalProperties: false
+              same_as_row:
+                type: integer
+                minimum: 0
+                description: Более ранняя строка списка с тем же значением (для `*_repeated`)
+            additionalProperties: false
+      additionalProperties: false
 
     ExamineesGenerated:
       type: object

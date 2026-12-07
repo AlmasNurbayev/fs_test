@@ -154,6 +154,25 @@ func CreateExaminee(ctx context.Context, q db.DBTX, x NewExaminee) (int64, error
 	return id, err
 }
 
+// ClientExaminees — все сотрудники клиента, включая заблокированных: по ним ищутся дубли
+// при автогенерации (решение 70).
+func ClientExaminees(ctx context.Context, q db.DBTX, clientID int64) ([]Examinee, error) {
+	rows, err := q.Query(ctx, `SELECT `+examineeColumns+examineeFrom+` WHERE e.client_id = $1 ORDER BY e.id`, clientID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Examinee, error) { return scanExaminee(r) })
+}
+
+// PersonnelNoTaken — есть ли у клиента другой сотрудник с этим табельным номером.
+func PersonnelNoTaken(ctx context.Context, q db.DBTX, clientID int64, personnelNo string, exceptID int64) (bool, error) {
+	var taken bool
+	err := q.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM examinees WHERE client_id = $1 AND personnel_no = $2 AND id <> $3)`,
+		clientID, personnelNo, exceptID).Scan(&taken)
+	return taken, err
+}
+
 // UpdateExaminee меняет ФИО, e-mail, табельный номер и активность сотрудника и его учётной записи.
 func UpdateExaminee(ctx context.Context, q db.DBTX, x Examinee, now time.Time) error {
 	tag, err := q.Exec(ctx,

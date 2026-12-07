@@ -115,6 +115,14 @@ UPDATE attempts SET status = 'finished', finished_at = now(), finish_reason = 'u
 SELECT pg_temp.expect_error(format($f$UPDATE attempts SET annulled_at = now(), annulled_by = 1 WHERE id = %s$f$, :t1), '23514', 'attempts_annul_ck');
 UPDATE attempts SET annulled_at = now(), annulled_by = 1, annul_reason = 'ответы за 2 секунды' WHERE id = :t1;
 
+-- сотрудники: табельный номер уникален внутри клиента (миграция 000002, решение 70)
+UPDATE examinees SET personnel_no = '007' WHERE id = 1;
+INSERT INTO users (login, full_name) VALUES ('ivanov2', 'Иванов И.И.'), ('ivanov3', 'Иванов И.И.');
+SELECT pg_temp.expect_error($$INSERT INTO examinees (client_id, user_id, full_name, personnel_no) SELECT 1, id, 'Иванов И.И.', '007' FROM users WHERE login = 'ivanov2'$$, '23505', 'examinees_client_personnel_no_uq');
+-- тот же номер у другого клиента и тёзка без номера — допустимы
+INSERT INTO examinees (client_id, user_id, full_name, personnel_no) SELECT 2, id, 'Иванов И.И.', '007' FROM users WHERE login = 'ivanov2';
+INSERT INTO examinees (client_id, user_id, full_name) SELECT 1, id, 'Иванов И.И.' FROM users WHERE login = 'ivanov3';
+
 -- сессии
 INSERT INTO auth_sessions (user_id, token_hash, expires_at) VALUES (1, sha256('s1'), now() + interval '7 days');
 SELECT pg_temp.expect_error($$UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = sha256('s1')$$, '23514', 'auth_sessions_revoke_ck');

@@ -116,7 +116,7 @@ func TestClientsArchiveAndDelete(t *testing.T) {
 
 	// Сотрудник клиента входит до архивации.
 	r := adm.do(http.MethodPost, "/clients/"+itoa(id)+"/examinees/generate", map[string]any{
-		"full_names": []string{"Архивов" + tag + " Иван"},
+		"people": []map[string]any{{"full_name": "Архивов" + tag + " Иван"}},
 	})
 	expect(t, r, http.StatusCreated, "")
 	gen := r.body["items"].([]any)[0].(map[string]any)
