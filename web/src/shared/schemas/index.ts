@@ -90,6 +90,14 @@ export const softwareSchema = z.object({
 })
 export type SoftwareForm = z.infer<typeof softwareSchema>
 
+/** Тема банка (FR-PT-1a); родитель выбирается отдельно от формы. */
+export const topicSchema = z.object({
+  name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(200, tooLong)),
+  description: optionalText(2000),
+  is_active: z.boolean(),
+})
+export type TopicForm = z.infer<typeof topicSchema>
+
 /** Номер версии — целое от 0 до 9999 (решение 71); в форме — строка. */
 const versionNumber = z.string().check(z.trim(), z.regex(/^\d{1,4}$/, 'field.version_number'))
 

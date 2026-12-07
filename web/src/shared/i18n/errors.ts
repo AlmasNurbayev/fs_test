@@ -28,6 +28,8 @@ export const errorsRu = {
   'error.client_archived': 'Клиент в архиве: сначала верните его из архива',
   'error.project_in_use': 'В проекте есть тесты: его можно только архивировать',
   'error.software_in_use': 'ПО или версия уже используются: их можно только архивировать',
+  'error.topic_in_use': 'У темы есть подтемы или вопросы, либо она используется в тестах: её можно только архивировать',
+  'error.topic_parent_archived': 'Тема выше в архиве: сначала верните её из архива',
   'field.required': 'Обязательное поле',
   'field.invalid': 'Неверное значение',
   'field.too_short': 'Не короче {min} символов',
@@ -43,6 +45,8 @@ export const errorsRu = {
   'field.people_line': 'В каждой строке нужно ФИО не длиннее 200 символов',
   'field.personnel_no_long': 'Табельный номер — не длиннее 50 символов',
   'field.version_number': 'Целое число от 0 до 9999',
+  'field.cycle': 'Нельзя перенести тему в саму себя или в её подтему',
+  'field.foreign_owner': 'Родитель должен быть того же владельца',
 }
 
 export type ErrorKey = keyof typeof errorsRu
@@ -75,6 +79,8 @@ export const errorsKk: Record<ErrorKey, string> = {
   'error.client_archived': 'Клиент мұрағатта: алдымен оны мұрағаттан қайтарыңыз',
   'error.project_in_use': 'Жобада тесттер бар: оны тек мұрағаттауға болады',
   'error.software_in_use': 'БҚ немесе нұсқа қолданылуда: оларды тек мұрағаттауға болады',
+  'error.topic_in_use': 'Тақырыпта ішкі тақырыптар немесе сұрақтар бар не ол тесттерде қолданылады: оны тек мұрағаттауға болады',
+  'error.topic_parent_archived': 'Жоғарыдағы тақырып мұрағатта: алдымен оны мұрағаттан қайтарыңыз',
   'field.required': 'Міндетті өріс',
   'field.invalid': 'Мәні қате',
   'field.too_short': 'Кемінде {min} таңба',
@@ -90,6 +96,8 @@ export const errorsKk: Record<ErrorKey, string> = {
   'field.people_line': 'Әр жолда ұзындығы 200 таңбадан аспайтын аты-жөні болуы керек',
   'field.personnel_no_long': 'Табель нөмірі 50 таңбадан аспауы керек',
   'field.version_number': '0-ден 9999-ға дейінгі бүтін сан',
+  'field.cycle': 'Тақырыпты өзіне немесе өзінің ішкі тақырыбына көшіруге болмайды',
+  'field.foreign_owner': 'Ата-тақырып сол иеленушіде болуы керек',
 }
 
 type TryT = (key: string, vars?: Record<string, string | number>) => string | undefined

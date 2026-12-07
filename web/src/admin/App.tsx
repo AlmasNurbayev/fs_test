@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Route, Switch } from 'wouter'
 
-import { can, canReadClients, canReadProjects, canReadSoftware, isStaff } from '@shared/api'
+import { can, canReadClients, canReadProjects, canReadSoftware, canReadTopics, isStaff } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
 import { useMe } from '@shared/session'
 
@@ -25,6 +25,8 @@ const ExamineePage = lazy(() => import('./pages/examinees/ExamineePage'))
 const ProjectPage = lazy(() => import('./pages/projects/ProjectPage'))
 const SoftwareListPage = lazy(() => import('./pages/software/SoftwareListPage'))
 const SoftwarePage = lazy(() => import('./pages/software/SoftwarePage'))
+const TopicsPage = lazy(() => import('./pages/topics/TopicsPage'))
+const TopicPage = lazy(() => import('./pages/topics/TopicPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage'))
 
@@ -57,6 +59,10 @@ export function App() {
           {canReadSoftware(user) && <Route path="/software" component={SoftwareListPage} />}
           {canReadSoftware(user) && (
             <Route path="/software/:id">{(p) => (/^\d+$/.test(p.id) ? <SoftwarePage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
+          )}
+          {canReadTopics(user) && <Route path="/topics" component={TopicsPage} />}
+          {canReadTopics(user) && (
+            <Route path="/topics/:id">{(p) => (/^\d+$/.test(p.id) ? <TopicPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
           )}
           {can(user, 'clients.manage') && <Route path="/examinees" component={ExamineesPage} />}
           {can(user, 'clients.manage') && (

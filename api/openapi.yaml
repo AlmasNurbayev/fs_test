@@ -33,6 +33,8 @@ tags:
     description: Проекты клиентов (FR-PT-1)
   - name: software
     description: Справочник ПО и версий — мажор, минор, релиз (FR-PT-7, решение 71)
+  - name: topics
+    description: Темы банка вопросов — дерево по владельцам, количество вопросов, архивация (FR-PT-1a…4, решение 72)
   - name: system
     description: Служебное
 
@@ -677,6 +679,7 @@ paths:
         При любом совпадении не создаётся никто: ответ `409 examinee_duplicates`,
         в `details` — `ExamineeDuplicates`. Пропущенные строки клиент просто не присылает повторно.
         Если номер занят параллельным запросом — `409 personnel_no_taken`.
+        У клиента в архиве сотрудники не заводятся — `409 client_archived` (FR-ARC-1).
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       requestBody:
@@ -781,6 +784,8 @@ paths:
       summary: Изменить или заблокировать сотрудника
       description: |
         Блокировка (`is_active false`) отзывает все сессии сотрудника (FR-AU-7).
+        Разблокировать сотрудника клиента в архиве нельзя — `409 client_archived`
+        (решение 67, FR-ARC-1): сначала клиента возвращают из архива.
         Табельный номер уникален среди сотрудников клиента (решение 70): занятый номер —
         `422 validation_failed` с `fields.personnel_no = taken`, занятый параллельным
         запросом — `409 personnel_no_taken`.
@@ -1295,6 +1300,175 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
 
+  /topics:
+    get:
+      tags: [topics]
+      operationId: listTopics
+      summary: Дерево тем владельца (FR-PT-2, FR-PT-3)
+      description: |
+        Все темы владельца плоским списком (`parent_id` задаёт дерево), по названию.
+        Тем у владельца — сотни, поэтому список отдаётся целиком, без страниц (исключение из NFR-P-5).
+        Архивные темы тоже в списке: тема в архиве через родителя, если в архиве тема выше
+        (решение 72). Количество вопросов — в самой теме, без подтем.
+
+        Читают методист, администратор и менеджер; менеджер — библиотеку и материалы своих
+        клиентов (чужой клиент — `404`).
+      parameters:
+        - name: owner
+          in: query
+          required: true
+          description: '`org` — библиотека организатора, `client:{id}` — материалы клиента'
+          schema:
+            type: string
+            pattern: '^(org|client:[1-9][0-9]*)$'
+        - name: software_id
+          in: query
+          description: Считать только вопросы этого ПО (фильтр FR-PT-2)
+          schema:
+            $ref: '#/components/schemas/Id'
+      responses:
+        '200':
+          description: Темы владельца
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [topics]
+      operationId: createTopic
+      summary: Создать тему или подтему (FR-PT-1a)
+      description: |
+        Методист и администратор. Без `parent_id` — корневая тема владельца `owner_client_id`
+        (`null` — библиотека организатора). С `parent_id` подтема получает владельца родителя;
+        другой `owner_client_id` — `422` с `fields.parent_id = foreign_owner`. Владелец не меняется (FR-OWN-1).
+
+        Нельзя: у клиента в архиве (`409 client_archived`), в архивной ветке
+        (`409 topic_parent_archived`), с названием, которое уже есть у соседней темы
+        (`409 already_exists`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicCreate'
+      responses:
+        '201':
+          description: Тема создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Topic'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /topics/{topicId}:
+    parameters:
+      - $ref: '#/components/parameters/TopicId'
+    get:
+      tags: [topics]
+      operationId: getTopic
+      summary: Карточка темы (FR-PT-3)
+      description: |
+        Тема, путь от корня (темы выше), признак «в архиве через родителя» и количество вопросов
+        самой темы по версиям ПО: для каждого ПО, к которому относятся вопросы темы, — каждая
+        его версия и сколько вопросов к ней применимо (обе границы диапазона включительные,
+        решение 71). Вопросы без ПО подходят к любой версии — отдельно в `no_software`.
+      responses:
+        '200':
+          description: Карточка темы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicCard'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [topics]
+      operationId: updateTopic
+      summary: Изменить, перенести или архивировать тему (FR-PT-1a, FR-PT-4, решение 72)
+      description: |
+        `parent_id` — новый родитель (`null` — в корень). Переносить можно только внутри
+        владельца (`422`, `fields.parent_id = foreign_owner`), не в саму тему и не в её подтему
+        (`fields.parent_id = cycle`), не в архивную ветку (`409 topic_parent_archived`).
+
+        `is_active: false` — архив: признак ставится только самой теме, подтемы в архиве через
+        неё, вопросы не меняются. Возврат (`true`) восстанавливает ветку как была; нельзя, пока
+        в архиве тема выше (`409 topic_parent_archived`) или клиент-владелец (`409 client_archived`).
+        Правила — раздел 4.13 требований (FR-ARC-2).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicUpdate'
+      responses:
+        '200':
+          description: Тема изменена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Topic'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [topics]
+      operationId: deleteTopic
+      summary: Удалить тему без подтем и вопросов (FR-PT-4)
+      description: Тема с подтемами, вопросами, импортами или правилами тестов не удаляется (`409 topic_in_use`) — только архивируется.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Тема удалена
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
 components:
   securitySchemes:
     session:
@@ -1340,6 +1514,12 @@ components:
         $ref: '#/components/schemas/Id'
     VersionId:
       name: versionId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    TopicId:
+      name: topicId
       in: path
       required: true
       schema:
@@ -1835,6 +2015,174 @@ components:
       properties:
         is_active:
           type: boolean
+      additionalProperties: false
+
+    Topic:
+      type: object
+      required: [id, parent_id, owner_client_id, owner_name, name, description, is_active,
+                 questions_total, questions_active, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        parent_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        owner_client_id:
+          description: null — библиотека организатора
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        owner_name:
+          type: string
+          nullable: true
+          description: Название клиента-владельца; null — библиотека
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+          description: Признак самой темы; тема ещё может быть в архиве через родителя (решение 72)
+        questions_total:
+          type: integer
+          minimum: 0
+          description: Вопросов в самой теме, без подтем
+        questions_active:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    TopicList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Topic'
+      additionalProperties: false
+
+    TopicCreate:
+      type: object
+      required: [name]
+      properties:
+        owner_client_id:
+          description: Клиент-владелец; null или нет поля — библиотека организатора. С parent_id — не нужен
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        parent_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+      additionalProperties: false
+
+    TopicUpdate:
+      type: object
+      required: [parent_id, name, is_active]
+      properties:
+        parent_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+        is_active:
+          type: boolean
+      additionalProperties: false
+
+    TopicRef:
+      type: object
+      required: [id, name, is_active]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        is_active:
+          type: boolean
+      additionalProperties: false
+
+    QuestionCounts:
+      type: object
+      required: [questions_total, questions_active]
+      properties:
+        questions_total:
+          type: integer
+          minimum: 0
+        questions_active:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    TopicVersionCount:
+      type: object
+      required: [software_id, software_short_name, version_id, label, questions_total, questions_active]
+      properties:
+        software_id:
+          $ref: '#/components/schemas/Id'
+        software_short_name:
+          type: string
+        version_id:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          description: «3.1.25», при релизе 0 — «3.1»
+        questions_total:
+          type: integer
+          minimum: 0
+        questions_active:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    TopicCard:
+      type: object
+      required: [topic, path, archived_by_parent, versions, no_software]
+      properties:
+        topic:
+          $ref: '#/components/schemas/Topic'
+        path:
+          type: array
+          description: Темы выше, от корня; без самой темы
+          items:
+            $ref: '#/components/schemas/TopicRef'
+        archived_by_parent:
+          type: boolean
+          description: В архиве одна из тем выше
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicVersionCount'
+        no_software:
+          $ref: '#/components/schemas/QuestionCounts'
       additionalProperties: false
 
     ClientFields:

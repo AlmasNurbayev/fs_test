@@ -17,6 +17,8 @@ export type ExamineeDuplicates = Schemas['ExamineeDuplicates']
 export type Project = Schemas['Project']
 export type Software = Schemas['Software']
 export type SoftwareVersion = Schemas['SoftwareVersion']
+export type Topic = Schemas['Topic']
+export type TopicCard = Schemas['TopicCard']
 export type Session = Schemas['Session']
 export type Role = Schemas['Role']
 export type StaffRole = Schemas['StaffRole']
@@ -46,6 +48,11 @@ export function canReadClients(me: Me | null | undefined): boolean {
 /** Проекты читают менеджер (ведёт их) и методист (собирает тесты), FR-PT-1. */
 export function canReadProjects(me: Me | null | undefined): boolean {
   return can(me, 'clients.manage') || can(me, 'tests.manage')
+}
+
+/** Темы читают методист, администратор и менеджер (библиотеку и своих клиентов), решение 72. */
+export function canReadTopics(me: Me | null | undefined): boolean {
+  return can(me, 'catalog.manage') || can(me, 'tests.manage') || can(me, 'clients.manage')
 }
 
 /** Справочник ПО читают все внутренние роли, ведёт — catalog.manage (FR-PT-7). */

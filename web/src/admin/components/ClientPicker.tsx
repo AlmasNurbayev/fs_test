@@ -15,10 +15,12 @@ type Item = { id: number | 'all'; name: string; code?: string; archived?: boolea
  * Выбор клиента с поиском на сервере по названию и коду (FR-CL-2): клиентов может быть
  * много, поэтому в списке — первые 20 совпадений. С allowAll первый вариант — «Все клиенты».
  */
-export function ClientPicker({ value, onChange, allowAll, label }: {
+export function ClientPicker({ value, onChange, allowAll, allLabel, label }: {
   value: ClientChoice | undefined
   onChange: (v: ClientChoice) => void
   allowAll?: boolean
+  /** Подпись варианта 'all'; по умолчанию — «Все клиенты». */
+  allLabel?: string
   /** Подпись поля; по умолчанию — «Клиент». */
   label?: string
 }) {
@@ -31,7 +33,7 @@ export function ClientPicker({ value, onChange, allowAll, label }: {
     queryFn: () => unwrap(api.GET('/clients/{clientId}', { params: { path: { clientId: clientId ?? 0 } } })),
     enabled: clientId !== undefined,
   })
-  const allName = t('clientPicker.all')
+  const allName = allLabel ?? t('clientPicker.all')
   const selectedName = value === 'all' ? allName : selected.data?.name
   const text = typed ?? selectedName ?? ''
   const search = typed === null || typed === selectedName ? '' : typed.trim()

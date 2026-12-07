@@ -72,13 +72,20 @@ function ExamineesTable({ choice }: { choice: ClientChoice }) {
     },
     placeholderData: keepPreviousData,
   })
+  // У клиента в архиве сотрудников не заводят (FR-ARC-1); данные клиента уже в кеше выбора.
+  const client = useQuery({
+    queryKey: ['clients', choice],
+    queryFn: () => unwrap(api.GET('/clients/{clientId}', { params: { path: { clientId: choice === 'all' ? 0 : choice } } })),
+    enabled: !all,
+  })
+  const archived = !all && client.data?.is_active === false
 
   return (
     <Card
       title={t('examinees.listTitle', { total: list.data?.total ?? 0 })}
       extra={
-        all ? (
-          <span className="ui-muted">{t('examinees.addHint')}</span>
+        all || archived ? (
+          <span className="ui-muted">{all ? t('examinees.addHint') : t('examinees.clientArchived')}</span>
         ) : (
           <Button variant="primary" onPress={() => setAdding(true)}>
             {t('examinees.add')}

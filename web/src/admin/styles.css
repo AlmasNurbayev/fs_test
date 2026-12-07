@@ -257,3 +257,36 @@ body {
 .fs-inline-fields > .ui-field {
   flex: 0 1 160px;
 }
+
+/* Дерево тем (FR-PT-2): отступ по глубине через data-depth — без inline-стилей (строгая CSP). */
+.fs-tree {
+  margin: 0 0 var(--fs-space-md);
+  padding: 0;
+  list-style: none;
+}
+
+.fs-tree__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fs-space-sm);
+  padding: var(--fs-space-xs) 0;
+  border-bottom: 1px solid var(--fs-color-border);
+}
+
+.fs-tree__counts {
+  margin-left: auto;
+}
+
+.fs-tree[data-busy] {
+  opacity: 0.6;
+}
+
+.fs-tree__row[data-depth="1"] { padding-left: 24px; }
+.fs-tree__row[data-depth="2"] { padding-left: 48px; }
+.fs-tree__row[data-depth="3"] { padding-left: 72px; }
+.fs-tree__row[data-depth="4"] { padding-left: 96px; }
+.fs-tree__row[data-depth="5"] { padding-left: 120px; }
+.fs-tree__row[data-depth="6"] { padding-left: 144px; }
+.fs-tree__row[data-depth="7"] { padding-left: 168px; }
+.fs-tree__row[data-depth="8"] { padding-left: 192px; }

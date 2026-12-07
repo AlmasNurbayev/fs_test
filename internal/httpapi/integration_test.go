@@ -65,7 +65,7 @@ func newEnv(t *testing.T) *env {
 	e.srv.Config.Handler = NewRouter(Deps{
 		Logger: discardLogger(), DB: pool, Version: "test",
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
-		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), PublicURL: pub, CookieSecure: false,
+		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), PublicURL: pub, CookieSecure: false,
 	})
 
 	doc := loadSpec(t)

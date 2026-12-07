@@ -379,6 +379,7 @@ export interface paths {
          *     При любом совпадении не создаётся никто: ответ `409 examinee_duplicates`,
          *     в `details` — `ExamineeDuplicates`. Пропущенные строки клиент просто не присылает повторно.
          *     Если номер занят параллельным запросом — `409 personnel_no_taken`.
+         *     У клиента в архиве сотрудники не заводятся — `409 client_archived` (FR-ARC-1).
          */
         post: operations["generateExaminees"];
         delete?: never;
@@ -421,6 +422,8 @@ export interface paths {
         /**
          * Изменить или заблокировать сотрудника
          * @description Блокировка (`is_active false`) отзывает все сессии сотрудника (FR-AU-7).
+         *     Разблокировать сотрудника клиента в архиве нельзя — `409 client_archived`
+         *     (решение 67, FR-ARC-1): сначала клиента возвращают из архива.
          *     Табельный номер уникален среди сотрудников клиента (решение 70): занятый номер —
          *     `422 validation_failed` с `fields.personnel_no = taken`, занятый параллельным
          *     запросом — `409 personnel_no_taken`.
@@ -655,6 +658,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Дерево тем владельца (FR-PT-2, FR-PT-3)
+         * @description Все темы владельца плоским списком (`parent_id` задаёт дерево), по названию.
+         *     Тем у владельца — сотни, поэтому список отдаётся целиком, без страниц (исключение из NFR-P-5).
+         *     Архивные темы тоже в списке: тема в архиве через родителя, если в архиве тема выше
+         *     (решение 72). Количество вопросов — в самой теме, без подтем.
+         *
+         *     Читают методист, администратор и менеджер; менеджер — библиотеку и материалы своих
+         *     клиентов (чужой клиент — `404`).
+         */
+        get: operations["listTopics"];
+        put?: never;
+        /**
+         * Создать тему или подтему (FR-PT-1a)
+         * @description Методист и администратор. Без `parent_id` — корневая тема владельца `owner_client_id`
+         *     (`null` — библиотека организатора). С `parent_id` подтема получает владельца родителя;
+         *     другой `owner_client_id` — `422` с `fields.parent_id = foreign_owner`. Владелец не меняется (FR-OWN-1).
+         *
+         *     Нельзя: у клиента в архиве (`409 client_archived`), в архивной ветке
+         *     (`409 topic_parent_archived`), с названием, которое уже есть у соседней темы
+         *     (`409 already_exists`).
+         */
+        post: operations["createTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Карточка темы (FR-PT-3)
+         * @description Тема, путь от корня (темы выше), признак «в архиве через родителя» и количество вопросов
+         *     самой темы по версиям ПО: для каждого ПО, к которому относятся вопросы темы, — каждая
+         *     его версия и сколько вопросов к ней применимо (обе границы диапазона включительные,
+         *     решение 71). Вопросы без ПО подходят к любой версии — отдельно в `no_software`.
+         */
+        get: operations["getTopic"];
+        /**
+         * Изменить, перенести или архивировать тему (FR-PT-1a, FR-PT-4, решение 72)
+         * @description `parent_id` — новый родитель (`null` — в корень). Переносить можно только внутри
+         *     владельца (`422`, `fields.parent_id = foreign_owner`), не в саму тему и не в её подтему
+         *     (`fields.parent_id = cycle`), не в архивную ветку (`409 topic_parent_archived`).
+         *
+         *     `is_active: false` — архив: признак ставится только самой теме, подтемы в архиве через
+         *     неё, вопросы не меняются. Возврат (`true`) восстанавливает ветку как была; нельзя, пока
+         *     в архиве тема выше (`409 topic_parent_archived`) или клиент-владелец (`409 client_archived`).
+         *     Правила — раздел 4.13 требований (FR-ARC-2).
+         */
+        put: operations["updateTopic"];
+        post?: never;
+        /**
+         * Удалить тему без подтем и вопросов (FR-PT-4)
+         * @description Тема с подтемами, вопросами, импортами или правилами тестов не удаляется (`409 topic_in_use`) — только архивируется.
+         */
+        delete: operations["deleteTopic"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -861,6 +940,77 @@ export interface components {
         SoftwareVersionUpdate: {
             is_active: boolean;
         };
+        Topic: {
+            id: components["schemas"]["Id"];
+            /** Format: int64 */
+            parent_id: number | null;
+            /**
+             * Format: int64
+             * @description null — библиотека организатора
+             */
+            owner_client_id: number | null;
+            /** @description Название клиента-владельца; null — библиотека */
+            owner_name: string | null;
+            name: string;
+            description: string | null;
+            /** @description Признак самой темы; тема ещё может быть в архиве через родителя (решение 72) */
+            is_active: boolean;
+            /** @description Вопросов в самой теме, без подтем */
+            questions_total: number;
+            questions_active: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TopicList: {
+            items: components["schemas"]["Topic"][];
+        };
+        TopicCreate: {
+            /**
+             * Format: int64
+             * @description Клиент-владелец; null или нет поля — библиотека организатора. С parent_id — не нужен
+             */
+            owner_client_id?: number | null;
+            /** Format: int64 */
+            parent_id?: number | null;
+            name: string;
+            description?: string | null;
+        };
+        TopicUpdate: {
+            /** Format: int64 */
+            parent_id: number | null;
+            name: string;
+            description?: string | null;
+            is_active: boolean;
+        };
+        TopicRef: {
+            id: components["schemas"]["Id"];
+            name: string;
+            is_active: boolean;
+        };
+        QuestionCounts: {
+            questions_total: number;
+            questions_active: number;
+        };
+        TopicVersionCount: {
+            software_id: components["schemas"]["Id"];
+            software_short_name: string;
+            version_id: components["schemas"]["Id"];
+            /** @description «3.1.25», при релизе 0 — «3.1» */
+            label: string;
+            questions_total: number;
+            questions_active: number;
+        };
+        TopicCard: {
+            topic: components["schemas"]["Topic"];
+            /** @description Темы выше, от корня; без самой темы */
+            path: components["schemas"]["TopicRef"][];
+            /** @description В архиве одна из тем выше */
+            archived_by_parent: boolean;
+            versions: components["schemas"]["TopicVersionCount"][];
+            no_software: components["schemas"]["QuestionCounts"];
+        };
         /** @description Пустые необязательные поля сохраняются как null. */
         ClientFields: {
             /** @description Уникален без учёта регистра */
@@ -1053,6 +1203,7 @@ export interface components {
         ProjectId: components["schemas"]["Id"];
         SoftwareId: components["schemas"]["Id"];
         VersionId: components["schemas"]["Id"];
+        TopicId: components["schemas"]["Id"];
         ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
         Limit: number;
@@ -2319,6 +2470,157 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Версия удалена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listTopics: {
+        parameters: {
+            query: {
+                /** @description `org` — библиотека организатора, `client:{id}` — материалы клиента */
+                owner: string;
+                /** @description Считать только вопросы этого ПО (фильтр FR-PT-2) */
+                software_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Темы владельца */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createTopic: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicCreate"];
+            };
+        };
+        responses: {
+            /** @description Тема создана */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Карточка темы */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicCard"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateTopic: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicUpdate"];
+            };
+        };
+        responses: {
+            /** @description Тема изменена */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteTopic: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Тема удалена */
             204: {
                 headers: {
                     [name: string]: unknown;

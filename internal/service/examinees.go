@@ -149,8 +149,9 @@ func (s *Examinees) Generate(ctx context.Context, p *auth.Principal, clientID in
 	err = db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
 		// Блокировка строки клиента упорядочивает параллельные загрузки одного клиента:
 		// вторая увидит сотрудников, созданных первой.
-		if _, err := repo.GetClientForUpdate(ctx, tx, clientID); err != nil {
-			return notFound(err)
+		// У клиента в архиве новых сотрудников не заводят: их вход заблокирован (решение 67, FR-ARC-1).
+		if err := lockActiveClient(ctx, tx, clientID); err != nil {
+			return err
 		}
 		if err := checkDuplicates(ctx, tx, clientID, people); err != nil {
 			return err
@@ -238,6 +239,13 @@ func (s *Examinees) Update(ctx context.Context, p *auth.Principal, id int64, in 
 		cur, err := s.get(ctx, tx, p, id)
 		if err != nil {
 			return err
+		}
+		// Разблокировать сотрудника можно, только пока клиент активен (решение 67, FR-ARC-1);
+		// блокировка строки клиента упорядочивает это с архивацией клиента.
+		if !cur.IsActive && in.IsActive {
+			if err := lockActiveClient(ctx, tx, cur.ClientID); err != nil {
+				return err
+			}
 		}
 		// Табельный номер уникален у клиента (решение 70); гонку закрывает индекс БД.
 		if in.PersonnelNo != nil {

@@ -135,10 +135,19 @@ func TestClientsArchiveAndDelete(t *testing.T) {
 	if card := adm.do(http.MethodGet, "/examinees/"+itoa(xID), nil); card.body["examinee"].(map[string]any)["is_active"] != false {
 		t.Fatalf("сотрудник архивного клиента активен: %v", card.body)
 	}
+	// FR-ARC-1: у клиента в архиве сотрудников не заводят и не разблокируют.
+	expect(t, adm.do(http.MethodPost, "/clients/"+itoa(id)+"/examinees/generate", map[string]any{
+		"people": []map[string]any{{"full_name": "Новиков" + tag + " Пётр"}},
+	}), http.StatusConflict, "client_archived")
+	unblock := map[string]any{"full_name": "Архивов" + tag + " Иван", "is_active": true}
+	expect(t, adm.do(http.MethodPut, "/examinees/"+itoa(xID), unblock), http.StatusConflict, "client_archived")
 	// Возврат клиента из архива сотрудников не разблокирует.
 	expect(t, adm.do(http.MethodPut, "/clients/"+itoa(id), map[string]any{"code": "arc" + tag, "name": "Архивный", "is_active": true}),
 		http.StatusOK, "")
 	expect(t, e.client().login(xLogin, xPassword), http.StatusUnauthorized, "invalid_credentials")
+	// …разблокируют по одному, когда клиент активен.
+	expect(t, adm.do(http.MethodPut, "/examinees/"+itoa(xID), unblock), http.StatusOK, "")
+	expect(t, e.client().login(xLogin, xPassword), http.StatusOK, "")
 	expect(t, adm.do(http.MethodPut, "/clients/"+itoa(id), map[string]any{"code": "arc" + tag, "name": "Архивный", "is_active": false}),
 		http.StatusOK, "")
 	var activeProjects, activeTopics int
