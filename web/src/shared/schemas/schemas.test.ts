@@ -53,6 +53,6 @@ describe('clientSchema', () => {
 
   it('пустая строка — null', () => {
     expect(textOrNull(' ')).toBeNull()
-    expect(textOrNull(' ИНН 1 ')).toBe('ИНН 1')
+    expect(textOrNull(' БИН 1 ')).toBe('БИН 1')
   })
 })

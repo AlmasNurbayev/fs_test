@@ -1133,7 +1133,7 @@ components:
         inn:
           type: string
           nullable: true
-          description: ИНН или реквизиты
+          description: ИИН/БИН или реквизиты (решение 68)
         contact_name:
           type: string
           nullable: true

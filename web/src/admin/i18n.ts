@@ -153,7 +153,7 @@ const ru = {
   'client.code': 'Код',
   'client.codeHint': 'Короткий код, уникальный среди клиентов',
   'client.name': 'Название',
-  'client.inn': 'ИНН или реквизиты',
+  'client.inn': 'ИИН/БИН или реквизиты',
   'client.contactName': 'Контактное лицо',
   'client.email': 'E-mail',
   'client.phone': 'Телефон',

@@ -587,7 +587,7 @@ export interface components {
             id: components["schemas"]["Id"];
             code: string;
             name: string;
-            /** @description ИНН или реквизиты */
+            /** @description ИИН/БИН или реквизиты (решение 68) */
             inn: string | null;
             contact_name: string | null;
             email: string | null;
