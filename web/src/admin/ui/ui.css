@@ -378,6 +378,7 @@ html:has(.ui-modal-overlay) * {
 }
 
 .ui-checkbox,
+.ui-radio,
 .ui-switch {
   display: inline-flex;
   align-items: center;
@@ -414,6 +415,24 @@ html:has(.ui-modal-overlay) * {
 .ui-switch[data-disabled] {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.ui-radio__dot {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--fs-color-border);
+  border-radius: 50%;
+  background: var(--fs-color-surface);
+}
+
+.ui-radio[data-selected] .ui-radio__dot {
+  border: 5px solid var(--fs-color-primary);
+}
+
+.ui-radio[data-focus-visible] .ui-radio__dot {
+  outline: 2px solid var(--fs-color-primary);
+  outline-offset: 2px;
 }
 
 .ui-switch__track {
@@ -568,15 +587,26 @@ html:has(.ui-modal-overlay) * {
   overflow: auto;
 }
 
+/* Окно не выше экрана: прокручивается его содержимое, заголовок и кнопки всегда видны. */
 .ui-modal {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: 520px;
+  max-height: 100%;
   background: var(--fs-color-surface);
   border-radius: var(--fs-radius-lg);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.2);
 }
 
+.ui-modal--wide {
+  max-width: 920px;
+}
+
 .ui-dialog {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   outline: none;
 }
 
@@ -589,6 +619,12 @@ html:has(.ui-modal-overlay) * {
 
 .ui-dialog__body {
   padding: var(--fs-space-lg);
+  overflow: auto;
+}
+
+/* Иначе колесо над таблицей не прокручивает окно (см. overscroll-behavior в начале файла). */
+.ui-dialog__body .ui-table-wrap {
+  overscroll-behavior: auto;
 }
 
 .ui-dialog__footer,

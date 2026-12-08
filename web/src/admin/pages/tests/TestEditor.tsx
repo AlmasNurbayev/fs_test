@@ -7,20 +7,22 @@ import { api, isApiError, unwrap, type Test, type TestBody, type TestPool } from
 import { errorText, fieldText } from '@shared/i18n/errors'
 import { testSchema, type TestForm } from '@shared/schemas'
 
-import { SelectField, SwitchField, TextAreaField, TextField } from '../../form/fields'
+import { RadioGroupField, SelectField, SwitchField, TextAreaField, TextField } from '../../form/fields'
 import { applyServerErrors } from '../../form/serverErrors'
 import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Alert, Tag } from '../../ui/Card'
 import { CheckboxInput } from '../../ui/inputs'
+import { Tabs } from '../../ui/Tabs'
 import { useSoftwareOptions, useVersionOptions } from '../questions/questionRefs'
-import { emptyRule, poolState, previewRules, testBody, testFields } from './testForm'
+import { QuestionListEditor } from './QuestionListEditor'
+import { emptyRule, errorTab, listTake, poolState, previewRules, testBody, testFields, type TestTab } from './testForm'
 import { useRuleTopics, type RuleTopic } from './testRefs'
 
 const LANGS = ['ru', 'kk'] as const
 
 /** Форма тестирования: новое или ещё не назначавшееся (FR-T-1, FR-T-2, FR-T-14, FR-T-16). */
-export function TestEditor({ projectId, clientId, defaults, current, submitLabel, locked, send, onSaved, onDirtyChange }: {
+export function TestEditor({ projectId, clientId, defaults, current, submitLabel, locked, send, onSaved, onDirtyChange, tab, onTabChange }: {
   projectId: number
   clientId: number
   defaults: TestForm
@@ -33,6 +35,9 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
   onSaved: (t: Test) => void
   /** Есть ли несохранённые правки. */
   onDirtyChange?: (dirty: boolean) => void
+  /** Открытая вкладка — у страницы: после сохранения форма пересоздаётся. */
+  tab: TestTab
+  onTabChange: (tab: TestTab) => void
 }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
@@ -43,10 +48,12 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
   const { isDirty } = formState
   useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange])
   const rules = useFieldArray({ control, name: 'rules' })
-  const [rows, softwareId, versionId, passMode] = useWatch({
+  const [rows, softwareId, versionId, passMode, source, questionIds, listCount] = useWatch({
     control,
-    name: ['rules', 'software_id', 'software_version_id', 'pass_mode'],
+    name: ['rules', 'software_id', 'software_version_id', 'pass_mode', 'question_source', 'question_ids', 'list_count'],
   })
+  const byList = source === 'list'
+
   const topics = useRuleTopics(clientId)
   const software = useSoftwareOptions(current?.software_id ?? null)
   const versions = useVersionOptions(softwareId, [current?.software_version_id ?? null])
@@ -54,11 +61,13 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
   // Подсчёт по тому, что сейчас в форме: автор видит, на каких языках вопросов хватает (FR-T-16).
   const preview = previewRules(rows)
   const version = versionId === '' ? null : Number(versionId)
+  const content = byList ? { rules: [], question_ids: questionIds } : { rules: preview.body }
+  const hasContent = byList ? questionIds.length > 0 : preview.body.length > 0
   const pool = useQuery({
-    queryKey: ['tests', 'preview', projectId, version, preview.body],
+    queryKey: ['tests', 'preview', projectId, version, content],
     queryFn: () =>
-      unwrap(api.POST('/tests/preview', { body: { project_id: projectId, software_version_id: version, rules: preview.body } })),
-    enabled: preview.body.length > 0,
+      unwrap(api.POST('/tests/preview', { body: { project_id: projectId, software_version_id: version, ...content } })),
+    enabled: hasContent,
     placeholderData: keepPreviousData,
     retry: false,
   })
@@ -75,15 +84,27 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
     },
     onError: async (err) => {
       applyServerErrors(err, setError, testFields(rows.length), tryT)
+      if (isApiError(err, 'validation_failed')) onTabChange(errorTab(Object.keys(err.fields), tab))
+      // Коды набора означают не то же, что у тем, поэтому свой текст.
+      if (isApiError(err, 'validation_failed') && err.fields.question_ids) {
+        setError('question_ids', { type: 'server', message: t('list.invalid') })
+      }
       // Вопросы могли отключить, пока форма была открыта.
       if (isApiError(err, 'not_enough_questions')) await qc.invalidateQueries({ queryKey: ['tests', 'preview'] })
     },
   })
   const showAlert = save.isError && !isApiError(save.error, 'validation_failed')
   const rulesError = formState.errors.rules?.root?.message ?? formState.errors.rules?.message
+  const shown = hasContent ? pool.data : undefined
+  // Язык, на котором вопросов не хватает, отметить нельзя (FR-T-16).
+  const short = (lang: 'ru' | 'kk') =>
+    !!shown &&
+    (byList
+      ? shown[lang] < listTake(listCount, questionIds.length)
+      : shown.rules.some((r) => r.needed > 0 && r[lang] < r.needed))
 
-  return (
-    <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="fs-question-form">
+  const main = (
+    <>
       <h3 className="fs-subtitle">{t('test.main')}</h3>
       <div className="fs-bilingual">
         <TextField control={control} name="name" label={t('test.nameRu')} hint={t('test.nameHint')} autoComplete="off" />
@@ -93,42 +114,6 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
         <TextAreaField control={control} name="description" label={t('test.descriptionRu')} rows={3} />
         <TextAreaField control={control} name="description_kk" label={t('test.descriptionKk')} rows={3} />
       </div>
-
-      <h3 className="fs-subtitle">{t('test.rules')}</h3>
-      <p className="ui-muted">{t('test.rulesHint')}</p>
-      <div className="fs-inline-fields">
-        <SelectField
-          control={control}
-          name="software_id"
-          label={t('test.software')}
-          allLabel={t('test.anySoftware')}
-          options={software}
-          onChange={() => setValue('software_version_id', '')}
-        />
-        {softwareId !== '' && (
-          <SelectField control={control} name="software_version_id" label={t('test.version')} options={versions} required />
-        )}
-      </div>
-      {rules.fields.map((f, i) => (
-        <Rule
-          key={f.id}
-          control={control}
-          index={i}
-          topics={topics}
-          selected={rows[i]?.topic_id ?? ''}
-          pool={poolRow(i)}
-          ratio={pool.data?.reserve_ratio ?? 1}
-          onRemove={rules.fields.length > 1 ? () => rules.remove(i) : undefined}
-        />
-      ))}
-      {rulesError && <p className="ui-field__error">{fieldText(rulesError, tryT)}</p>}
-      <Button onPress={() => rules.append(emptyRule)}>{t('test.addRule')}</Button>
-      {pool.data && preview.body.length > 0 && (
-        <p>{t('test.total', { needed: pool.data.total_needed, ru: pool.data.ru, kk: pool.data.kk })}</p>
-      )}
-      {pool.isError && <Alert tone="error" title={errorText(pool.error, tryT)} />}
-
-      <Languages control={control} pool={preview.body.length > 0 ? pool.data : undefined} />
 
       <h3 className="fs-subtitle">{t('test.settings')}</h3>
       <div className="fs-inline-fields">
@@ -159,6 +144,79 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
       <SwitchField control={control} name="shuffle_questions" label={t('test.shuffleQuestions')} />
       <SwitchField control={control} name="shuffle_options" label={t('test.shuffleOptions')} />
       <SwitchField control={control} name="issue_certificate" label={t('test.certificate')} />
+    </>
+  )
+  const questions = (
+    <>
+      <RadioGroupField
+        control={control}
+        name="question_source"
+        label={t('test.source')}
+        options={[
+          { value: 'rules', label: t('test.sourceRules') },
+          { value: 'list', label: t('test.sourceList') },
+        ]}
+        required
+      />
+      <div className="fs-inline-fields">
+        <SelectField
+          control={control}
+          name="software_id"
+          label={t('test.software')}
+          allLabel={t('test.anySoftware')}
+          options={software}
+          onChange={() => setValue('software_version_id', '')}
+        />
+        {softwareId !== '' && (
+          <SelectField control={control} name="software_version_id" label={t('test.version')} options={versions} required />
+        )}
+      </div>
+      <p className="ui-muted">{t(byList ? 'list.hint' : 'test.rulesHint')}</p>
+      {byList ? (
+        <QuestionListEditor control={control} clientId={clientId} pool={shown} />
+      ) : (
+        <>
+          {rules.fields.map((f, i) => (
+            <Rule
+              key={f.id}
+              control={control}
+              index={i}
+              topics={topics}
+              selected={rows[i]?.topic_id ?? ''}
+              pool={poolRow(i)}
+              ratio={pool.data?.reserve_ratio ?? 1}
+              onRemove={rules.fields.length > 1 ? () => rules.remove(i) : undefined}
+            />
+          ))}
+          {rulesError && <p className="ui-field__error">{fieldText(rulesError, tryT)}</p>}
+          <Button onPress={() => rules.append(emptyRule)}>{t('test.addRule')}</Button>
+          {shown && <p>{t('test.total', { needed: shown.total_needed, ru: shown.ru, kk: shown.kk })}</p>}
+        </>
+      )}
+      {pool.isError && <Alert tone="error" title={errorText(pool.error, tryT)} />}
+
+      <Languages control={control} short={short} />
+    </>
+  )
+
+  return (
+    <form
+      noValidate
+      onSubmit={handleSubmit(
+        (v) => save.mutate(v),
+        (errors) => onTabChange(errorTab(Object.keys(errors), tab)),
+      )}
+      className="fs-question-form"
+    >
+      <Tabs
+        label={t('test.tabs')}
+        selectedId={tab}
+        onSelect={(id) => onTabChange(id as TestTab)}
+        items={[
+          { id: 'main', title: t('test.tabMain'), content: main },
+          { id: 'questions', title: t('test.tabQuestions'), content: questions },
+        ]}
+      />
 
       {showAlert && <Alert tone="error" title={errorText(save.error, tryT)} />}
       {locked ? (
@@ -232,7 +290,7 @@ function PoolWarnings({ control, pool, ratio }: { control: Control<TestForm>; po
 }
 
 /** Языки прохождения: язык, на котором вопросов не хватает, отметить нельзя (FR-T-16). */
-function Languages({ control, pool }: { control: Control<TestForm>; pool?: TestPool }) {
+function Languages({ control, short }: { control: Control<TestForm>; short: (lang: 'ru' | 'kk') => boolean }) {
   const { t, tryT } = useI18n()
   const ru = useController({ control, name: 'lang_ru' })
   const kk = useController({ control, name: 'lang_kk' })
@@ -243,15 +301,15 @@ function Languages({ control, pool }: { control: Control<TestForm>; pool?: TestP
       <legend className="fs-subtitle">{t('test.languages')}</legend>
       <p className="ui-muted">{t('test.languagesHint')}</p>
       {LANGS.map((lang) => {
-        const short = !!pool?.rules.some((r) => r.needed > 0 && r[lang] < r.needed)
+        const lacking = short(lang)
         const name = t(lang === 'ru' ? 'test.langRu' : 'test.langKk')
         return (
           <CheckboxInput
             key={lang}
-            label={short ? t('test.langShort', { lang: name }) : name}
+            label={lacking ? t('test.langShort', { lang: name }) : name}
             value={fields[lang].value}
             onChange={fields[lang].onChange}
-            disabled={short && !fields[lang].value}
+            disabled={lacking && !fields[lang].value}
           />
         )
       })}

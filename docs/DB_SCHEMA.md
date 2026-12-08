@@ -1,6 +1,6 @@
 # Схема базы данных
 
-Версия 22 · соответствует требованиям v0.53 · 08.12.2026
+Версия 23 · соответствует требованиям v0.54 · 08.12.2026
 
 Схема описана миграциями в [`migrations/`](../migrations/): начальной [`000001_init`](../migrations/000001_init.up.sql) и инкрементными. Этот документ объясняет устройство схемы и решения; источник истины по колонкам — сами миграции.
 
@@ -16,6 +16,7 @@
 | `000006_content_languages` | Русский текст вопроса и варианта необязателен, нужен любой из двух языков: `questions_text_any_ck`, `answer_options_text_any_ck`; казахское пояснение не зависит от перевода; поисковая колонка учитывает пустой русский текст (решение 79). Казахское название темы `topics.name_kk` (решение 80) |
 | `000007_tests` | Тестирования (решения 83, 84): название на любом из языков (`tests_name_any_ck`), языки прохождения `tests.lang_ru`, `tests.lang_kk` (`tests_lang_any_ck`); язык попытки `attempts.lang` вместо `attempt_questions.answer_lang`; настройка `test_pool_reserve_ratio` = 1,5 |
 | `000008_project_code_optional` | Код проекта не используется (решение 88): `projects.code` стал необязательным. Колонка и `projects_client_code_uq` оставлены, чтобы не терять прежние коды |
+| `000009_test_question_list` | Набор конкретных вопросов (FR-T-9, решение 91): `tests.question_source` (`rules` \| `list`) и `tests.list_count` (`tests_question_source_ck`: число только у набора), таблица `test_questions` — вопрос, его владелец и порядок; владелец — библиотека или клиент тестирования (`test_questions_owner_allowed_ck`, `test_questions_question_owner_fk`), набор удаляется вместе с тестированием, а вопрос из набора не удаляется |
 
 Начальная миграция проверена на PostgreSQL 19.0:
 - накатывается и откатывается без ошибок;
@@ -48,7 +49,7 @@
 Справочник ПО           software, software_versions
 Банк вопросов           topics, questions, answer_options, images, image_blobs, question_images,
                         client_question_exclusions, imports
-Тестирования                   tests, test_rules
+Тестирования            tests, test_rules, test_questions
 Назначения              assignments, access_links
 Попытки                 attempts, attempt_questions, attempt_events (секции по годам), attempt_annulments
 Сертификаты             certificates, certificate_counters
@@ -60,6 +61,7 @@
 ```
 clients ─┬─< examinees ──< examinee_job_history
          ├─< projects ──< tests ──< test_rules >── topics
+         │                tests ──< test_questions >── questions
          └─< topics (owner_client_id; NULL — библиотека организатора)
 
 topics ──< topics (parent_id)          topics ──< questions ──< answer_options
@@ -181,12 +183,13 @@ attempts ──< attempt_events, attempt_annulments;   attempts ──○ certif
 
 | Ограничение | Код | Ошибка для пользователя |
 |---|---|---|
-| `questions_topic_owner_fk`, `topics_parent_owner_fk`, `imports_topic_owner_fk`, `question_images_*_owner_fk`, `test_rules_owner_allowed_ck`, `test_rules_topic_owner_fk` | 23503 / 23514 | материал другого владельца (FR-OWN-*) |
+| `questions_topic_owner_fk`, `topics_parent_owner_fk`, `imports_topic_owner_fk`, `question_images_*_owner_fk`, `test_rules_owner_allowed_ck`, `test_rules_topic_owner_fk`, `test_questions_owner_allowed_ck` | 23503 / 23514 | материал другого владельца (FR-OWN-*) |
 | `tests_project_client_fk`, `assignments_*_client_fk` | 23503 | тестирование, проект и сотрудник относятся к разным клиентам |
 | `attempts_one_active_uq`, `attempts_number_uq` | 23505 | попытка уже начата — вернуть существующую (FR-AC-7) |
 | `attempt_questions_selected_ck` | 23514 | выбранный вариант не относится к вопросу |
 | `users_login_uq`, `topics_sibling_name_uq`, `clients_code_uq`, `software_name_uq`, `software_short_name_uq`, `software_versions_number_uq` | 23505 | такое значение уже есть (`already_exists`) |
 | внешние ключи на `projects`, `software`, `software_versions`, `topics` при удалении | 23503 | проект, ПО или тема используются — только архив (`project_in_use`, `software_in_use`, `topic_in_use`) |
+| `test_questions_question_owner_fk` при удалении вопроса | 23503 | вопрос входит в набор тестирования — только отключение (`question_in_test`, FR-T-9) |
 | `examinees_client_personnel_no_uq` | 23505 | табельный номер уже у другого сотрудника клиента (`personnel_no_taken`, решение 70) |
 | `user_clients_client_id_fkey` | 23503 | клиент не найден (привязка менеджера к клиенту) |
 
@@ -234,6 +237,8 @@ WHERE (q.owner_client_id IS NULL OR q.owner_client_id = $2)          -- $2 — �
 
 **Правила по теме и её подтеме** (решение 87). «Нужно правилу» — его число плюс числа правил по его подтемам, если оно берёт тему с подтемами: наборы кандидатов таких правил вложены один в другой, поэтому этого условия достаточно, чтобы набрать попытку без повторов. `service.SelectQuestions` берёт вопросы сначала для правил с меньшим набором кандидатов — вложенные всегда меньше объемлющих, — иначе верхнее правило могло бы израсходовать вопросы подтемы. Без перемешивания вопросы идут в порядке правил. Старт попытки, который её вызывает, — этап 4.
 
+**Набор конкретных вопросов** (FR-T-9, решение 91). Если `tests.question_source = 'list'`, кандидаты — вопросы `test_questions` по порядку с теми же условиями: активен, не отключён для клиента, ветка тем не в архиве, подходит версии ПО, есть текст на языке попытки (`repo.ListPool` называет причину по каждому). `service.SelectQuestions` получает один набор кандидатов и `list_count`; без перемешивания вопросы идут в порядке набора.
+
 При `avoid_repeats` (FR-T-8) сервис сначала берёт кандидатов, которые этому сотруднику ещё не выдавались (через `attempt_questions` его прошлых попыток), и добирает из остальных, если их не хватает.
 
 ## 6. Роли PostgreSQL
@@ -260,6 +265,7 @@ WHERE (q.owner_client_id IS NULL OR q.owner_client_id = $2)          -- $2 — �
 - тестирование (`service.Tests`): создаётся только в действующем проекте (`409 project_archived`); темы правил — библиотека или клиент проекта, не в архиве и без повторов (`test_rules_owner_allowed_ck` страхует владельца); по каждому правилу и языку хватает вопросов (`422 not_enough_questions`); проект и темы читаются под `FOR SHARE`, правка назначавшегося — `409 test_assigned`;
 - статусы тестирования (решение 90): переход идёт под `SELECT ... FOR UPDATE` строки тестирования, повтор ничего не меняет; публикация заново проверяет темы правил и достаточность вопросов; в черновик возвращается и удаляется только ни разу не назначенное (`409 test_assigned`); из архива назначавшееся возвращается опубликованным; в архивном проекте не публикуют, не возвращают из архива и не копируют в него; копия к другому клиенту с темой клиента в правилах — `409 test_client_material` (FR-OWN-3);
 - отключение вопроса для клиента (FR-Q-10): только вопрос библиотеки или этого клиента; отключение и включение для клиента и для всех пишутся в `audit_log` (`question.exclude`, `question.include`, `question.deactivate`, `question.activate`);
+- набор вопросов (FR-T-9): от 1 до 500 без повторов, `list_count` не больше набора; вопросы — библиотеки или клиента проекта; на каждом языке подходящих не меньше `list_count` (`422 not_enough_questions`); вопрос из набора не удаляют (`409 question_in_test`, при массовом удалении — причина по строке);
 - назначать можно только опубликованное тестирование; часовой пояс назначения — существующий IANA-пояс;
 - продление срока (FR-AS-7): `ends_at` только отодвигается и только в будущее, не у отозванного назначения и не в архивном проекте; не у архивного тестирования; в той же транзакции пересчитывается `deadline_at` идущей попытки и пишется строка в `audit_log`;
 - представитель клиента привязан ровно к одному клиенту;

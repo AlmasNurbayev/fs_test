@@ -261,17 +261,29 @@ export const testSchema = z
     shuffle_options: z.boolean(),
     result_visibility: z.enum(['none', 'summary', 'review', 'review_with_answers']),
     issue_certificate: z.boolean(),
-    rules: z
-      .array(
-        z.object({
-          topic_id: z.string().check(z.minLength(1, required)),
-          include_subtopics: z.boolean(),
-          question_count: z.string().check(z.refine(intIn(1, 1000), 'field.question_count')),
-        }),
-      )
-      .check(z.minLength(1, required)),
+    // Состав: по темам (rules) или набор конкретных вопросов (question_ids, FR-T-9). Проверяется
+    // только выбранный, поэтому проверки — ниже, а не у полей.
+    question_source: z.enum(['rules', 'list']),
+    rules: z.array(z.object({ topic_id: z.string(), include_subtopics: z.boolean(), question_count: z.string() })),
+    question_ids: z.array(z.number()),
+    list_count: z.string(),
   })
   .check(
+    z.superRefine((v, ctx) => {
+      const fail = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message })
+      if (v.question_source === 'list') {
+        if (v.question_ids.length === 0) fail(['question_ids'], 'field.list_empty')
+        else if (v.question_ids.length > 500) fail(['question_ids'], 'field.list_too_long')
+        const count = v.list_count.trim()
+        if (count !== '' && !intIn(1, v.question_ids.length)(count)) fail(['list_count'], 'field.list_count')
+        return
+      }
+      if (v.rules.length === 0) fail(['rules'], required)
+      v.rules.forEach((r, i) => {
+        if (r.topic_id === '') fail(['rules', i, 'topic_id'], required)
+        if (!intIn(1, 1000)(r.question_count)) fail(['rules', i, 'question_count'], 'field.question_count')
+      })
+    }),
     z.refine((v) => v.name !== '' || v.name_kk !== '', { path: ['name'], message: 'field.name_any_language' }),
     z.refine((v) => v.lang_ru || v.lang_kk, { path: ['lang_ru'], message: 'field.language_required' }),
     z.refine((v) => v.software_id === '' || v.software_version_id !== '', { path: ['software_version_id'], message: required }),

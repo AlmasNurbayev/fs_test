@@ -547,6 +547,10 @@ form .fs-inline-fields > .ui-select {
   color: var(--fs-color-warning);
 }
 
+.fs-languages {
+  margin-top: var(--fs-space-lg);
+}
+
 .fs-languages > .ui-checkbox {
   margin-right: var(--fs-space-lg);
 }

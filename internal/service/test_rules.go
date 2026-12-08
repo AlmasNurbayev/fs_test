@@ -15,6 +15,13 @@ const (
 	maxTimeLimitSec  = 24 * 60 * 60
 	maxPassPoints    = 999_999.99 // numeric(8,2)
 	maxTestAttempts  = 100
+	maxListQuestions = 500 // в наборе конкретных вопросов (FR-T-9)
+)
+
+// Откуда берутся вопросы тестирования.
+const (
+	SourceRules = "rules" // правила «тема → N вопросов» (FR-T-2)
+	SourceList  = "list"  // набор конкретных вопросов (FR-T-9)
 )
 
 var (
@@ -84,6 +91,60 @@ func checkRuleShape(rules []repo.TestRule, minCount int) map[string]string {
 		}
 	}
 	return errs
+}
+
+// checkList проверяет набор без обращения к базе и подставляет число выдаваемых: без него —
+// весь набор (FR-T-9).
+func checkList(ids []int64, count *int) (*int, map[string]string) {
+	errs := map[string]string{}
+	switch {
+	case len(ids) == 0:
+		errs["question_ids"] = "required"
+	case len(ids) > maxListQuestions:
+		errs["question_ids"] = "too_long"
+	}
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			errs["question_ids"] = "duplicate"
+		}
+		seen[id] = true
+	}
+	if count == nil {
+		all := len(ids)
+		count = &all
+	} else if *count < 1 || (len(ids) > 0 && *count > len(ids)) {
+		errs["list_count"] = "invalid"
+	}
+	return count, errs
+}
+
+// listCounts — сколько вопросов набора можно выдать на каждом языке; without — считать
+// отсутствующими (что будет после их отключения).
+func listCounts(list []repo.ListQuestion, without []int64) repo.PoolCounts {
+	var c repo.PoolCounts
+	for _, q := range list {
+		if q.Problem != nil || slices.Contains(without, q.ID) {
+			continue
+		}
+		if q.Text != nil {
+			c.RU++
+		}
+		if q.TextKK != nil {
+			c.KK++
+		}
+	}
+	return c
+}
+
+// listShortages — нехватка вопросов набора по языкам тестирования; Rule = -1: правила нет.
+func listShortages(f repo.TestFields, counts repo.PoolCounts) []Shortage {
+	take := *f.ListCount
+	out := shortages(f, []repo.TestRule{{}}, []int{take}, repo.Pool{Rules: []repo.PoolCounts{counts}})
+	for i := range out {
+		out[i].Rule = -1
+	}
+	return out
 }
 
 // neededByRule — сколько разных вопросов должно найтись среди кандидатов каждого правила.

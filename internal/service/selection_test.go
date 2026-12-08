@@ -56,3 +56,31 @@ func TestSelectQuestions(t *testing.T) {
 		t.Fatalf("ожидалась нехватка у правила 1: %v", err)
 	}
 }
+
+// FR-T-9: из набора берётся N случайных; без перемешивания — в порядке набора, при N, равном
+// размеру набора, — все.
+func TestSelectFromList(t *testing.T) {
+	set := []int64{9, 3, 7, 1, 5}
+	pick := func(count int, seed uint64) []int64 {
+		got, err := SelectQuestions([]RuleCandidates{{Count: count, Candidates: set}}, false, rand.New(rand.NewPCG(seed, seed)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := pick(5, 1); !slices.Equal(got, set) {
+		t.Fatalf("весь набор по порядку: %v", got)
+	}
+	seen := map[int64]bool{}
+	for seed := range uint64(50) {
+		got := pick(2, seed)
+		first, second := slices.Index(set, got[0]), slices.Index(set, got[1])
+		if len(got) != 2 || first >= second {
+			t.Fatalf("порядок набора: %v", got)
+		}
+		seen[got[0]], seen[got[1]] = true, true
+	}
+	if len(seen) != len(set) {
+		t.Fatalf("выбор не случаен: %v", seen)
+	}
+}

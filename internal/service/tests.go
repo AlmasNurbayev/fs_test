@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/jackc/pgx/v5"
 
@@ -24,7 +25,8 @@ func NewTests(a *Auth) *Tests { return &Tests{auth: a} }
 // TestInput — поля и правила из запроса.
 type TestInput struct {
 	repo.TestFields
-	Rules []repo.TestRule
+	Rules       []repo.TestRule
+	QuestionIDs []int64 // набор конкретных вопросов (FR-T-9)
 }
 
 // RulePool — вопросы, подходящие одному правилу.
@@ -37,8 +39,9 @@ type RulePool struct {
 type TestPool struct {
 	Rules        []RulePool
 	TotalNeeded  int
-	Total        repo.PoolCounts // без повторов между правилами
-	ReserveRatio float64         // ниже Needed × ReserveRatio — предупреждение о повторах
+	Total        repo.PoolCounts     // без повторов между правилами
+	ReserveRatio float64             // ниже Needed × ReserveRatio — предупреждение о повторах
+	Questions    []repo.ListQuestion // вопросы набора; у тестирования по темам пусто
 }
 
 // TestCard — тестирование с правилами и подсчётом вопросов.
@@ -103,6 +106,14 @@ func (s *Tests) Get(ctx context.Context, p *auth.Principal, id int64) (TestCard,
 func (s *Tests) card(ctx context.Context, q db.DBTX, t repo.Test) (TestCard, error) {
 	c := TestCard{Test: t}
 	var err error
+	if t.Source == SourceList {
+		ids, err := repo.TestQuestionIDs(ctx, q, t.ID)
+		if err != nil {
+			return c, err
+		}
+		c.Pool, err = s.listPool(ctx, q, t.ClientID, t.SoftwareVersionID, ids, *t.ListCount)
+		return c, err
+	}
 	if c.Rules, err = repo.TestRules(ctx, q, t.ID); err != nil {
 		return c, err
 	}
@@ -144,6 +155,40 @@ func (s *Tests) pool(ctx context.Context, q db.DBTX, clientID int64, versionID *
 		out.TotalNeeded += rules[i].QuestionCount
 	}
 	return out, nil
+}
+
+// listPool — подсчёт по набору конкретных вопросов (FR-T-9).
+func (s *Tests) listPool(ctx context.Context, q db.DBTX, clientID int64, versionID *int64, ids []int64, take int) (TestPool, error) {
+	ratio, err := s.auth.settings.ReserveRatio(ctx)
+	if err != nil {
+		return TestPool{}, err
+	}
+	list, err := repo.ListPool(ctx, q, clientID, versionID, ids)
+	if err != nil {
+		return TestPool{}, err
+	}
+	return TestPool{TotalNeeded: take, Total: listCounts(list, nil), ReserveRatio: ratio, Questions: list}, nil
+}
+
+// checkListQuestions проверяет вопросы набора (FR-OWN-2): есть в банке, библиотека или клиент
+// проекта. Чужой для пользователя вопрос — как несуществующий.
+func checkListQuestions(p *auth.Principal, clientID int64, ids []int64, list []repo.ListQuestion) error {
+	code := ""
+	if len(list) != len(ids) {
+		code = "invalid"
+	}
+	for _, q := range list {
+		switch {
+		case !canSeeOwner(p, q.OwnerClientID):
+			code = "invalid"
+		case q.OwnerClientID != nil && *q.OwnerClientID != clientID && code == "":
+			code = "foreign_owner"
+		}
+	}
+	if code != "" {
+		return apierr.FieldErrors(map[string]string{"question_ids": code})
+	}
+	return nil
 }
 
 // checkRuleTopics проверяет темы правил (FR-OWN-2, FR-ARC-2): библиотека или клиент проекта,
@@ -207,7 +252,8 @@ func checkTestVersion(ctx context.Context, q db.DBTX, id, was *int64) error {
 
 // Preview — подсчёт вопросов для ещё не сохранённых правил (FR-T-16): автор видит, на каких
 // языках вопросов хватает, до того как отметить их.
-func (s *Tests) Preview(ctx context.Context, p *auth.Principal, projectID int64, versionID *int64, rules []repo.TestRule) (TestPool, error) {
+func (s *Tests) Preview(ctx context.Context, p *auth.Principal, projectID int64, versionID *int64,
+	rules []repo.TestRule, ids []int64) (TestPool, error) {
 	if err := s.allow(p); err != nil {
 		return TestPool{}, err
 	}
@@ -215,13 +261,26 @@ func (s *Tests) Preview(ctx context.Context, p *auth.Principal, projectID int64,
 	if err != nil {
 		return TestPool{}, err
 	}
-	if errs := checkRuleShape(rules, 0); len(errs) > 0 {
+	var errs map[string]string
+	if len(ids) > 0 {
+		_, errs = checkList(ids, nil)
+	} else {
+		errs = checkRuleShape(rules, 0)
+	}
+	if len(errs) > 0 {
 		return TestPool{}, apierr.FieldErrors(errs)
 	}
 	if versionID != nil {
 		if _, err := repo.GetVersion(ctx, s.auth.pool, *versionID); err != nil {
 			return TestPool{}, apierr.FieldErrors(map[string]string{"software_version_id": "invalid"})
 		}
+	}
+	if len(ids) > 0 {
+		pool, err := s.listPool(ctx, s.auth.pool, pr.ClientID, versionID, ids, 0)
+		if err != nil {
+			return TestPool{}, err
+		}
+		return pool, checkListQuestions(p, pr.ClientID, ids, pool.Questions)
 	}
 	paths, err := checkRuleTopics(ctx, s.auth.pool, p, pr.ClientID, rules)
 	if err != nil {
@@ -230,8 +289,22 @@ func (s *Tests) Preview(ctx context.Context, p *auth.Principal, projectID int64,
 	return s.pool(ctx, s.auth.pool, pr.ClientID, versionID, rules, paths)
 }
 
-// prepare проверяет правила и достаточность вопросов перед сохранением (FR-T-4, FR-T-16).
+// prepare проверяет состав и достаточность вопросов перед сохранением и публикацией
+// (FR-T-4, FR-T-9, FR-T-16).
 func (s *Tests) prepare(ctx context.Context, q db.DBTX, p *auth.Principal, clientID int64, in TestInput) error {
+	if in.Source == SourceList {
+		list, err := repo.ListPool(ctx, q, clientID, in.SoftwareVersionID, in.QuestionIDs)
+		if err != nil {
+			return err
+		}
+		if err := checkListQuestions(p, clientID, in.QuestionIDs, list); err != nil {
+			return err
+		}
+		if short := listShortages(in.TestFields, listCounts(list, nil)); len(short) > 0 {
+			return apierr.ErrNotEnoughQuestions.WithDetails(map[string]any{"shortages": short})
+		}
+		return nil
+	}
 	paths, err := checkRuleTopics(ctx, q, p, clientID, in.Rules)
 	if err != nil {
 		return err
@@ -248,13 +321,30 @@ func (s *Tests) prepare(ctx context.Context, q db.DBTX, p *auth.Principal, clien
 
 func normalizeTestInput(in *TestInput) error {
 	errs := normalizeTest(&in.TestFields)
-	for k, v := range checkRuleShape(in.Rules, 1) {
-		errs[k] = v
+	var content map[string]string
+	switch in.Source {
+	case "", SourceRules:
+		in.Source, in.ListCount, in.QuestionIDs = SourceRules, nil, nil
+		content = checkRuleShape(in.Rules, 1)
+	case SourceList:
+		in.Rules = nil
+		in.ListCount, content = checkList(in.QuestionIDs, in.ListCount)
+	default:
+		content = map[string]string{"question_source": "invalid"}
 	}
+	maps.Copy(errs, content)
 	if len(errs) > 0 {
 		return apierr.FieldErrors(errs)
 	}
 	return nil
+}
+
+// saveContent записывает состав тестирования: правила или набор, другое — пусто.
+func saveContent(ctx context.Context, q db.DBTX, testID, clientID int64, rules []repo.TestRule, ids []int64) error {
+	if err := repo.ReplaceTestRules(ctx, q, testID, clientID, rules); err != nil {
+		return err
+	}
+	return repo.ReplaceTestQuestions(ctx, q, testID, clientID, ids)
 }
 
 // Create заводит черновик тестирования в действующем проекте (решение 78).
@@ -291,7 +381,7 @@ func (s *Tests) Create(ctx context.Context, p *auth.Principal, projectID int64, 
 		if err != nil {
 			return err
 		}
-		if err := repo.ReplaceTestRules(ctx, tx, id, pr.ClientID, in.Rules); err != nil {
+		if err := saveContent(ctx, tx, id, pr.ClientID, in.Rules, in.QuestionIDs); err != nil {
 			return err
 		}
 		t, err := repo.GetTest(ctx, tx, id)
@@ -341,7 +431,7 @@ func (s *Tests) Update(ctx context.Context, p *auth.Principal, id int64, in Test
 		if !updated {
 			return apierr.ErrTestAssigned
 		}
-		if err := repo.ReplaceTestRules(ctx, tx, id, cur.ClientID, in.Rules); err != nil {
+		if err := saveContent(ctx, tx, id, cur.ClientID, in.Rules, in.QuestionIDs); err != nil {
 			return err
 		}
 		t, err := repo.GetTest(ctx, tx, id)

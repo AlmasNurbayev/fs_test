@@ -184,7 +184,7 @@ type BulkProblem struct {
 
 // bulkProblems — вопросы, из-за которых действие отклоняется целиком: нет такого (not_found),
 // другой владелец при переносе (foreign_owner, FR-OWN-3), использованный при удалении
-// (question_used, FR-Q-7). target — ключ владельца темы назначения, только для переноса.
+// (question_used, FR-Q-7), из набора тестирования (question_in_test, FR-T-9). target — ключ владельца темы назначения, только для переноса.
 func bulkProblems(action string, ids []int64, found []repo.QuestionState, target *int64) []BulkProblem {
 	byID := make(map[int64]repo.QuestionState, len(found))
 	for _, q := range found {
@@ -200,6 +200,8 @@ func bulkProblems(action string, ids []int64, found []repo.QuestionState, target
 			out = append(out, BulkProblem{id, "foreign_owner"})
 		case action == BulkDelete && q.Used:
 			out = append(out, BulkProblem{id, "question_used"})
+		case action == BulkDelete && q.InTest:
+			out = append(out, BulkProblem{id, "question_in_test"})
 		}
 	}
 	return out

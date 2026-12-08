@@ -43,6 +43,9 @@ var (
 	// Вопрос уже попадал в попытки: его не правят и не удаляют (FR-Q-7).
 	ErrQuestionUsed = New(http.StatusConflict, "question_used",
 		"Вопрос уже использовался в тестировании: изменить и удалить его нельзя")
+	// Вопрос входит в набор тестирования: его только отключают (FR-T-9).
+	ErrQuestionInTest = New(http.StatusConflict, "question_in_test",
+		"Вопрос входит в набор тестирования: удалить его нельзя, можно только отключить")
 	// Табельный номер уже у другого сотрудника клиента (examinees_client_personnel_no_uq).
 	ErrPersonnelNoTaken = New(http.StatusConflict, "personnel_no_taken",
 		"Этот табельный номер уже у другого сотрудника клиента")

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { testSchema } from '@shared/schemas'
 
-import { emptyTest, poolState, previewRules, testActions, testBody } from './testForm'
+import { addToList, emptyTest, errorTab, listState, listTake, poolState, previewRules, testActions, testBody } from './testForm'
 
 const valid = { ...emptyTest, name_kk: ' Демалыс ', rules: [{ topic_id: '7', include_subtopics: true, question_count: '5' }] }
 
@@ -56,5 +56,40 @@ describe('testActions (FR-T-12, FR-T-14, решение 90)', () => {
   it('в архивном проекте не публикуют и не возвращают', () => {
     expect(at('draft', false, false).publish).toBe(false)
     expect(at('archived', false, false).restore).toBe(false)
+  })
+})
+
+describe('набор конкретных вопросов (FR-T-9)', () => {
+  const list = { ...valid, question_source: 'list' as const, question_ids: [3, 1], rules: [emptyTest.rules[0]!] }
+
+  it('не проверяет оставшиеся правила и требует вопросы', () => {
+    expect(testSchema.safeParse(list).success).toBe(true)
+    expect(testSchema.safeParse({ ...list, question_ids: [] }).success).toBe(false)
+    expect(testSchema.safeParse({ ...list, list_count: '3' }).success).toBe(false)
+    expect(testSchema.safeParse({ ...list, list_count: '1' }).success).toBe(true)
+  })
+
+  it('отправляет набор без правил; пустое число — все', () => {
+    expect(testBody(list)).toMatchObject({ question_source: 'list', question_ids: [3, 1], list_count: null, rules: [] })
+    expect(testBody({ ...list, list_count: '1' }).list_count).toBe(1)
+    expect(testBody(valid)).not.toHaveProperty('question_ids')
+  })
+
+  it('считает, сколько получит тестируемый и когда предупреждать', () => {
+    expect(listTake('', 5)).toBe(5)
+    expect(listTake('2', 5)).toBe(2)
+    expect(listState(5, 5, 5, 1.5)).toBe('ok')
+    expect(listState(4, 5, 5, 1.5)).toBe('short')
+    expect(listState(5, 4, 5, 1.5)).toBe('repeats')
+    expect(addToList([1, 2], [2, 3])).toEqual([1, 2, 3])
+  })
+})
+
+describe('вкладки редактора', () => {
+  it('открывают ту, где ошибка, если на текущей ошибок нет', () => {
+    expect(errorTab(['rules'], 'main')).toBe('questions')
+    expect(errorTab(['name'], 'questions')).toBe('main')
+    expect(errorTab(['name', 'lang_ru'], 'questions')).toBe('questions')
+    expect(errorTab([], 'main')).toBe('main')
   })
 })

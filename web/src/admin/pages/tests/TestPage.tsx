@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'wouter'
+import { Link, useSearch } from 'wouter'
 
 import { api, unwrap } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
@@ -12,7 +12,7 @@ import { Card, Result } from '../../ui/Card'
 import { toast } from '../../ui/toast'
 import { TestActions } from './TestActions'
 import { TestEditor } from './TestEditor'
-import { testToForm } from './testForm'
+import { testToForm, type TestTab } from './testForm'
 import { TestStatus } from './TestStatus'
 
 /** Карточка тестирования: правка, пока оно не назначалось (FR-T-14). */
@@ -20,6 +20,8 @@ export default function TestPage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
   const [dirty, setDirty] = useState(false)
+  const search = useSearch()
+  const [tab, setTab] = useState<TestTab>(() => (new URLSearchParams(search).get('tab') === 'questions' ? 'questions' : 'main'))
   const test = useQuery({
     queryKey: ['tests', id],
     queryFn: () => unwrap(api.GET('/tests/{testId}', { params: { path: { testId: id } } })),
@@ -45,6 +47,8 @@ export default function TestPage({ id }: { id: number }) {
       <TestActions key={x.id} test={x} dirty={dirty} />
       <TestEditor
         onDirtyChange={setDirty}
+        tab={tab}
+        onTabChange={setTab}
         key={x.updated_at}
         projectId={x.project_id}
         clientId={x.client_id}

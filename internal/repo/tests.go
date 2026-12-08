@@ -29,6 +29,8 @@ type TestFields struct {
 	ShuffleOptions    bool
 	ResultVisibility  string
 	IssueCertificate  bool
+	Source            string // rules — по темам, list — набор конкретных вопросов (FR-T-9)
+	ListCount         *int   // сколько случайных вопросов набора выдаётся; только для list
 }
 
 // TestRule — правило отбора «тема → N вопросов» (FR-T-2). Поля темы заполняются при чтении.
@@ -57,7 +59,7 @@ type Test struct {
 	Version           *VersionRef
 	Status            string
 	FirstAssignedAt   *time.Time // после него тестирование не меняется (FR-T-14)
-	QuestionCount     int        // сколько вопросов берётся по всем правилам
+	QuestionCount     int        // сколько вопросов получает тестируемый
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -67,7 +69,8 @@ const testSelect = `SELECT x.id, x.project_id, p.name, p.is_active, x.client_id,
        x.time_limit_sec, x.pass_mode, x.pass_score, x.max_attempts, x.shuffle_questions, x.shuffle_options,
        x.result_visibility, x.issue_certificate, v.software_id, s.short_name, v.major, v.minor, v.release,
        x.status, x.first_assigned_at,
-       (SELECT coalesce(sum(r.question_count), 0) FROM test_rules r WHERE r.test_id = x.id), x.created_at, x.updated_at`
+       coalesce(x.list_count, (SELECT coalesce(sum(r.question_count), 0) FROM test_rules r WHERE r.test_id = x.id)),
+       x.created_at, x.updated_at, x.question_source, x.list_count`
 
 const testFrom = `
 FROM tests x
@@ -85,7 +88,7 @@ func scanTest(row pgx.Row) (Test, error) {
 		&t.Name, &t.NameKK, &t.Description, &t.DescriptionKK, &t.LangRU, &t.LangKK, &t.SoftwareVersionID,
 		&t.TimeLimitSec, &t.PassMode, &t.PassScore, &t.MaxAttempts, &t.ShuffleQuestions, &t.ShuffleOptions,
 		&t.ResultVisibility, &t.IssueCertificate, &t.SoftwareID, &t.SoftwareShortName, &version[0], &version[1], &version[2],
-		&t.Status, &t.FirstAssignedAt, &t.QuestionCount, &t.CreatedAt, &t.UpdatedAt)
+		&t.Status, &t.FirstAssignedAt, &t.QuestionCount, &t.CreatedAt, &t.UpdatedAt, &t.Source, &t.ListCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -173,6 +176,7 @@ func testArgs(f TestFields) []any {
 	return []any{
 		f.Name, f.NameKK, f.Description, f.DescriptionKK, f.LangRU, f.LangKK, f.SoftwareVersionID, f.TimeLimitSec,
 		f.PassMode, f.PassScore, f.MaxAttempts, f.ShuffleQuestions, f.ShuffleOptions, f.ResultVisibility, f.IssueCertificate,
+		f.Source, f.ListCount,
 	}
 }
 
@@ -181,8 +185,8 @@ func CreateTest(ctx context.Context, q db.DBTX, projectID, clientID int64, f Tes
 	var id int64
 	err := q.QueryRow(ctx, `INSERT INTO tests (name, name_kk, description, description_kk, lang_ru, lang_kk,
     software_version_id, time_limit_sec, pass_mode, pass_score, max_attempts, shuffle_questions, shuffle_options,
-    result_visibility, issue_certificate, project_id, client_id, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+    result_visibility, issue_certificate, question_source, list_count, project_id, client_id, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
 		append(testArgs(f), projectID, clientID, by)...).Scan(&id)
 	return id, err
 }
@@ -192,8 +196,8 @@ func UpdateTest(ctx context.Context, q db.DBTX, id int64, f TestFields, now time
 	tag, err := q.Exec(ctx, `UPDATE tests SET name = $1, name_kk = $2, description = $3, description_kk = $4,
     lang_ru = $5, lang_kk = $6, software_version_id = $7, time_limit_sec = $8, pass_mode = $9, pass_score = $10,
     max_attempts = $11, shuffle_questions = $12, shuffle_options = $13, result_visibility = $14,
-    issue_certificate = $15, updated_at = $16
-WHERE id = $17 AND first_assigned_at IS NULL`, append(testArgs(f), now, id)...)
+    issue_certificate = $15, question_source = $16, list_count = $17, updated_at = $18
+WHERE id = $19 AND first_assigned_at IS NULL`, append(testArgs(f), now, id)...)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 

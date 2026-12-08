@@ -2558,8 +2558,14 @@ components:
 
     Test:
       type: object
-      required: [id, project_id, client_id, name, name_kk, lang_ru, lang_kk, status, question_count, first_assigned_at, created_at, updated_at, project_name, project_active, client_name, description, description_kk, software_id, software_version_id, software_version, time_limit_sec, pass_mode, pass_score, max_attempts, shuffle_questions, shuffle_options, result_visibility, issue_certificate, rules, pool]
+      required: [id, project_id, client_id, name, name_kk, lang_ru, lang_kk, status, question_count, first_assigned_at, created_at, updated_at, project_name, project_active, client_name, description, description_kk, software_id, software_version_id, software_version, time_limit_sec, pass_mode, pass_score, max_attempts, shuffle_questions, shuffle_options, result_visibility, issue_certificate, rules, pool, question_source, list_count]
       properties:
+        question_source:
+          $ref: '#/components/schemas/QuestionSource'
+        list_count:
+          type: integer
+          nullable: true
+          description: Сколько случайных вопросов набора получает тестируемый; null — тестирование по темам
         id:
           $ref: '#/components/schemas/Id'
         project_id:
@@ -2700,7 +2706,7 @@ components:
 
     TestPool:
       type: object
-      required: [reserve_ratio, total_needed, ru, kk, rules]
+      required: [reserve_ratio, total_needed, ru, kk, rules, questions]
       properties:
         reserve_ratio:
           type: number
@@ -2718,12 +2724,63 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RulePool'
+        questions:
+          type: array
+          description: Вопросы набора в его порядке; у тестирования по темам пусто (FR-T-9)
+          items:
+            $ref: '#/components/schemas/ListQuestion'
       additionalProperties: false
+
+    ListQuestion:
+      type: object
+      required: [id, text, text_kk, topic_name, owner_client_id, problem]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        text:
+          type: string
+          nullable: true
+        text_kk:
+          type: string
+          nullable: true
+        topic_name:
+          type: string
+        owner_client_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        problem:
+          type: string
+          nullable: true
+          description: |
+            Почему вопрос не будет выдан: отключён (`inactive`), отключён для клиента
+            (`excluded`), тема в архиве (`topic_archived`), не та версия ПО (`version`)
+          enum: [inactive, excluded, topic_archived, version, null]
+      additionalProperties: false
+
+    QuestionSource:
+      type: string
+      enum: [rules, list]
+      description: 'Состав тестирования: по темам (`rules`) или набор конкретных вопросов (`list`, FR-T-9)'
 
     TestBody:
       type: object
       required: [lang_ru, lang_kk, pass_mode, pass_score, max_attempts, shuffle_questions, shuffle_options, result_visibility, issue_certificate, rules]
       properties:
+        question_source:
+          $ref: '#/components/schemas/QuestionSource'
+        question_ids:
+          type: array
+          description: Набор вопросов для `list`; порядок сохраняется
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Id'
+        list_count:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: Сколько случайных вопросов набора выдавать; null — все
         name:
           type: string
           nullable: true
@@ -2783,6 +2840,19 @@ components:
       type: object
       required: [project_id, lang_ru, lang_kk, pass_mode, pass_score, max_attempts, shuffle_questions, shuffle_options, result_visibility, issue_certificate, rules]
       properties:
+        question_source:
+          $ref: '#/components/schemas/QuestionSource'
+        question_ids:
+          type: array
+          description: Набор вопросов для `list`; порядок сохраняется
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Id'
+        list_count:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: Сколько случайных вопросов набора выдавать; null — все
         project_id:
           $ref: '#/components/schemas/Id'
         name:
@@ -2844,6 +2914,12 @@ components:
       type: object
       required: [project_id, rules]
       properties:
+        question_ids:
+          type: array
+          description: Набор конкретных вопросов; если задан, правила не учитываются (FR-T-9)
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Id'
         project_id:
           $ref: '#/components/schemas/Id'
         software_version_id:

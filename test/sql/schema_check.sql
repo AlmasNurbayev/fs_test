@@ -110,6 +110,21 @@ BEGIN
     END IF;
 END $$;
 
+-- набор конкретных вопросов (миграция 000009, FR-T-9): число только у набора, чужой материал
+-- не добавить, вопрос из набора не удалить
+SELECT pg_temp.expect_error($$INSERT INTO tests (project_id, client_id, name, pass_score, question_source) VALUES (1, 1, 'набор без числа', 70, 'list')$$, '23514', 'tests_question_source_ck');
+SELECT pg_temp.expect_error($$INSERT INTO tests (project_id, client_id, name, pass_score, list_count) VALUES (1, 1, 'число без набора', 70, 1)$$, '23514', 'tests_question_source_ck');
+SELECT pg_temp.expect_error(format($f$INSERT INTO test_questions (test_id, client_id, question_id, owner_key, position) VALUES (%s, 2, 3, 1, 1)$f$, :tb), '23514', 'test_questions_owner_allowed_ck');
+SELECT pg_temp.expect_error(format($f$INSERT INTO test_questions (test_id, client_id, question_id, owner_key, position) VALUES (%s, 2, 3, 0, 1)$f$, :tb), '23503', 'test_questions_question_owner_fk');
+INSERT INTO tests (project_id, client_id, name, pass_score, question_source, list_count) VALUES (1, 1, 'Набор', 70, 'list', 1) RETURNING id AS tl \gset
+INSERT INTO test_questions (test_id, client_id, question_id, owner_key, position) VALUES (:tl, 1, 3, 1, 1);
+BEGIN;
+INSERT INTO questions (topic_id, type, text) VALUES (1, 'single', 'в наборе') RETURNING id AS ql \gset
+INSERT INTO test_questions (test_id, client_id, question_id, owner_key, position) VALUES (:tl, 1, :ql, 0, 2);
+SELECT pg_temp.expect_error(format($f$DELETE FROM questions WHERE id = %s$f$, :ql), '23503', 'test_questions_question_owner_fk');
+ROLLBACK;
+DELETE FROM tests WHERE id = :tl;   -- набор удаляется вместе с тестированием
+
 -- назначения: сотрудник и тест одного клиента
 SELECT pg_temp.expect_error(format($f$INSERT INTO assignments (test_id, examinee_id, client_id, ends_at, time_zone, access_method, max_attempts) VALUES (%s, 2, 1, now() + interval '7 days', 'Europe/Moscow', 'password', 1)$f$, :ta), '23503', 'assignments_examinee_client_fk');
 SELECT pg_temp.expect_error(format($f$INSERT INTO assignments (test_id, examinee_id, client_id, ends_at, time_zone, access_method, max_attempts) VALUES (%s, 2, 2, now() + interval '7 days', 'Europe/Moscow', 'password', 1)$f$, :ta), '23503', 'assignments_test_client_fk');

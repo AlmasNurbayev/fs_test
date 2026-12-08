@@ -19,7 +19,8 @@ func (e NotEnoughError) Error() string {
 }
 
 // SelectQuestions выбирает вопросы попытки случайно и без повторов (FR-T-5). shuffle —
-// перемешать порядок вопросов (FR-T-7), иначе они идут по правилам.
+// перемешать порядок вопросов (FR-T-7), иначе они идут по правилам, а внутри правила — в
+// порядке кандидатов (у набора конкретных вопросов это порядок набора, FR-T-9).
 //
 // Наборы кандидатов двух правил либо вложены один в другой (тема с подтемами и её подтема),
 // либо не пересекаются, поэтому правила обрабатываются от меньшего набора к большему: верхнее
@@ -44,9 +45,14 @@ func SelectQuestions(rules []RuleCandidates, shuffle bool, r *rand.Rand) ([]int6
 			return nil, NotEnoughError{Rule: i}
 		}
 		r.Shuffle(len(free), func(a, b int) { free[a], free[b] = free[b], free[a] })
-		picked[i] = free[:rules[i].Count]
-		for _, id := range picked[i] {
-			taken[id] = true
+		chosen := map[int64]bool{}
+		for _, id := range free[:rules[i].Count] {
+			chosen[id], taken[id] = true, true
+		}
+		for _, id := range rules[i].Candidates {
+			if chosen[id] {
+				picked[i] = append(picked[i], id)
+			}
 		}
 	}
 	out := slices.Concat(picked...)

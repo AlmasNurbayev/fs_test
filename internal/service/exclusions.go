@@ -145,6 +145,18 @@ func (s *Questions) Impact(ctx context.Context, p *auth.Principal, ids []int64, 
 
 // newlyShort — языки тестирования, на которых вопросов хватает сейчас, но не хватит без ids.
 func newlyShort(ctx context.Context, q db.DBTX, t repo.Test, ids []int64) ([]string, error) {
+	if t.Source == SourceList {
+		inList, err := repo.TestQuestionIDs(ctx, q, t.ID)
+		if err != nil {
+			return nil, err
+		}
+		list, err := repo.ListPool(ctx, q, t.ClientID, t.SoftwareVersionID, inList)
+		if err != nil {
+			return nil, err
+		}
+		before := listShortages(t.TestFields, listCounts(list, nil))
+		return newLanguages(before, listShortages(t.TestFields, listCounts(list, ids))), nil
+	}
 	rules, err := repo.TestRules(ctx, q, t.ID)
 	if err != nil {
 		return nil, err
@@ -154,16 +166,12 @@ func newlyShort(ctx context.Context, q db.DBTX, t repo.Test, ids []int64) ([]str
 		return nil, err
 	}
 	needed := neededByRule(rules, paths)
-	short := func(without ...int64) (map[string]bool, error) {
+	short := func(without ...int64) ([]Shortage, error) {
 		counts, err := repo.CountPool(ctx, q, t.ClientID, t.SoftwareVersionID, rules, without...)
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]bool{}
-		for _, s := range shortages(t.TestFields, rules, needed, counts) {
-			out[s.Lang] = true
-		}
-		return out, nil
+		return shortages(t.TestFields, rules, needed, counts), nil
 	}
 	before, err := short()
 	if err != nil {
@@ -173,11 +181,19 @@ func newlyShort(ctx context.Context, q db.DBTX, t repo.Test, ids []int64) ([]str
 	if err != nil {
 		return nil, err
 	}
+	return newLanguages(before, after), nil
+}
+
+// newLanguages — языки, нехватка на которых появилась.
+func newLanguages(before, after []Shortage) []string {
+	has := func(list []Shortage, lang string) bool {
+		return slices.ContainsFunc(list, func(s Shortage) bool { return s.Lang == lang })
+	}
 	var out []string
 	for _, lang := range []string{"ru", "kk"} {
-		if after[lang] && !before[lang] {
+		if has(after, lang) && !has(before, lang) {
 			out = append(out, lang)
 		}
 	}
-	return out, nil
+	return out
 }

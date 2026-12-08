@@ -12,6 +12,8 @@ import {
   ListBox,
   ListBoxItem,
   Popover,
+  Radio,
+  RadioGroup,
   SearchField as AriaSearchField,
   Select as AriaSelect,
   SelectValue,
@@ -176,6 +178,35 @@ export function CheckboxGroupInput({ label, hint, error, required, value, onChan
       </div>
       <Help hint={hint} error={error} />
     </CheckboxGroup>
+  )
+}
+
+/** Выбор одного из нескольких: варианты видны сразу, без раскрытия списка. */
+export function RadioGroupInput({ label, hint, error, required, value, onChange, options }: FieldBase & {
+  value: string
+  onChange: (v: string) => void
+  options: { value: string; label: string }[]
+}) {
+  return (
+    <RadioGroup
+      className="ui-field"
+      value={value}
+      onChange={onChange}
+      isInvalid={!!error}
+      isRequired={required}
+      validationBehavior="aria"
+    >
+      <Caption label={label} required={required} />
+      <div className="ui-checkbox-row">
+        {options.map((o) => (
+          <Radio key={o.value} value={o.value} className="ui-radio">
+            <span className="ui-radio__dot" aria-hidden="true" />
+            {o.label}
+          </Radio>
+        ))}
+      </div>
+      <Help hint={hint} error={error} />
+    </RadioGroup>
   )
 }
 

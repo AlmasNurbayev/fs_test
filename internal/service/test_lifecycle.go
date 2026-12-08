@@ -86,7 +86,12 @@ func (s *Tests) Publish(ctx context.Context, p *auth.Principal, id int64) (TestC
 		if err != nil {
 			return "", err
 		}
-		return TestPublished, s.prepare(ctx, tx, p, cur.ClientID, TestInput{TestFields: cur.TestFields, Rules: rules})
+		ids, err := repo.TestQuestionIDs(ctx, tx, cur.ID)
+		if err != nil {
+			return "", err
+		}
+		return TestPublished, s.prepare(ctx, tx, p, cur.ClientID,
+			TestInput{TestFields: cur.TestFields, Rules: rules, QuestionIDs: ids})
 	})
 }
 
@@ -166,9 +171,22 @@ func (s *Tests) Copy(ctx context.Context, p *auth.Principal, id, projectID int64
 		if err != nil {
 			return err
 		}
+		ids, err := repo.TestQuestionIDs(ctx, tx, id)
+		if err != nil {
+			return err
+		}
 		if pr.ClientID != src.ClientID {
 			for _, r := range rules {
 				if r.OwnerClientID != nil {
+					return apierr.ErrTestClientMaterial
+				}
+			}
+			list, err := repo.ListPool(ctx, tx, src.ClientID, nil, ids)
+			if err != nil {
+				return err
+			}
+			for _, q := range list {
+				if q.OwnerClientID != nil {
 					return apierr.ErrTestClientMaterial
 				}
 			}
@@ -180,7 +198,7 @@ func (s *Tests) Copy(ctx context.Context, p *auth.Principal, id, projectID int64
 		if err != nil {
 			return err
 		}
-		if err := repo.ReplaceTestRules(ctx, tx, newID, pr.ClientID, rules); err != nil {
+		if err := saveContent(ctx, tx, newID, pr.ClientID, rules, ids); err != nil {
 			return err
 		}
 		t, err := repo.GetTest(ctx, tx, newID)

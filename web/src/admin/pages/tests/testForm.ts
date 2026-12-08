@@ -22,6 +22,29 @@ export const emptyTest: TestForm = {
   result_visibility: 'summary',
   issue_certificate: false,
   rules: [emptyRule],
+  question_source: 'rules',
+  question_ids: [],
+  list_count: '',
+}
+
+/** Сколько вопросов вмещает набор (FR-T-9); то же проверяет сервер. */
+export const MAX_LIST_QUESTIONS = 500
+
+/** Добавляет вопросы в конец набора без повторов. */
+export function addToList(ids: number[], added: number[]): number[] {
+  return [...ids, ...added.filter((id) => !ids.includes(id))]
+}
+
+/** Сколько вопросов набора получит тестируемый: пустое поле — все. */
+export function listTake(count: string, size: number): number {
+  const n = Number(count)
+  return count.trim() !== '' && Number.isInteger(n) && n > 0 ? n : size
+}
+
+/** Как poolState, но когда выдаётся весь набор, предупреждать о повторах незачем (FR-T-9). */
+export function listState(have: number, take: number, size: number, ratio: number): 'ok' | 'repeats' | 'short' {
+  const state = poolState(have, take, ratio)
+  return state === 'repeats' && take === size ? 'ok' : state
 }
 
 export function testToForm(t: Test): TestForm {
@@ -42,15 +65,23 @@ export function testToForm(t: Test): TestForm {
     shuffle_options: t.shuffle_options,
     result_visibility: t.result_visibility,
     issue_certificate: t.issue_certificate,
-    rules: t.rules.map((r) => ({
-      topic_id: String(r.topic_id),
-      include_subtopics: r.include_subtopics,
-      question_count: String(r.question_count),
-    })),
+    // У тестирования из набора правил нет: пустая строка пригодится, если вернуться к темам.
+    rules: t.rules.length
+      ? t.rules.map((r) => ({
+          topic_id: String(r.topic_id),
+          include_subtopics: r.include_subtopics,
+          question_count: String(r.question_count),
+        }))
+      : [emptyRule],
+    question_source: t.question_source,
+    question_ids: t.pool.questions.map((q) => q.id),
+    // «Все» остаётся пустым полем: добавленные потом вопросы тоже будут выдаваться все.
+    list_count: t.list_count === null || t.list_count === t.pool.questions.length ? '' : String(t.list_count),
   }
 }
 
 export function testBody(v: TestForm): TestBody {
+  const list = v.question_source === 'list'
   return {
     name: textOrNull(v.name),
     name_kk: textOrNull(v.name_kk),
@@ -67,11 +98,18 @@ export function testBody(v: TestForm): TestBody {
     shuffle_options: v.shuffle_options,
     result_visibility: v.result_visibility,
     issue_certificate: v.issue_certificate,
-    rules: v.rules.map((r) => ({
-      topic_id: Number(r.topic_id),
-      include_subtopics: r.include_subtopics,
-      question_count: Number(r.question_count),
-    })),
+    question_source: v.question_source,
+    rules: list
+      ? []
+      : v.rules.map((r) => ({
+          topic_id: Number(r.topic_id),
+          include_subtopics: r.include_subtopics,
+          question_count: Number(r.question_count),
+        })),
+    ...(list && {
+      question_ids: v.question_ids,
+      list_count: v.list_count.trim() === '' ? null : Number(v.list_count),
+    }),
   }
 }
 
@@ -79,7 +117,7 @@ export function testBody(v: TestForm): TestBody {
 export function testFields(rules: number) {
   const fields = [
     'name', 'name_kk', 'description', 'description_kk', 'lang_ru', 'software_version_id', 'pass_score',
-    'max_attempts', 'result_visibility', 'rules',
+    'max_attempts', 'result_visibility', 'rules', 'list_count',
   ] as const
   const perRule = Array.from({ length: rules }, (_, i) => [`rules.${i}.topic_id`, `rules.${i}.question_count`] as const)
   return [...fields, ...perRule.flat()]
@@ -107,7 +145,7 @@ export function previewRules(rules: TestForm['rules']) {
   return { rows, body }
 }
 
-/** Хватает ли вопросов правилу на языке (FR-T-4): short — нельзя, repeats — предупреждение. */
+/** Хватает ли вопросов на языке (FR-T-4): short — нельзя, repeats — предупреждение. */
 export function poolState(have: number, needed: number, ratio: number): 'ok' | 'repeats' | 'short' {
   if (have < needed) return 'short'
   return have < needed * ratio ? 'repeats' : 'ok'
@@ -128,4 +166,15 @@ export function testActions(x: { status: 'draft' | 'published' | 'archived'; fir
     restore: x.status === 'archived' && x.project_active,
     remove: !assigned,
   }
+}
+
+/** Вкладки редактора: основные данные с настройками и вопросы с языками. */
+export type TestTab = 'main' | 'questions'
+
+const QUESTION_FIELDS = /^(question_source|question_ids|list_count|rules|software_|lang_)/
+
+/** Куда перейти при ошибках полей: остаться, если ошибка есть на открытой вкладке. */
+export function errorTab(fields: string[], current: TestTab): TestTab {
+  const tabs = fields.map((f): TestTab => (QUESTION_FIELDS.test(f) ? 'questions' : 'main'))
+  return tabs.includes(current) ? current : (tabs[0] ?? current)
 }

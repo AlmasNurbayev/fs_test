@@ -37,17 +37,18 @@ func ExcludedAmong(ctx context.Context, q db.DBTX, clientID int64, ids []int64) 
 }
 
 // PublishedUsing — опубликованные тестирования действующих проектов, в правила которых входят
-// темы этих вопросов; clientID = 0 — всех клиентов.
+// темы этих вопросов или в наборе которых они есть; clientID = 0 — всех клиентов.
 func PublishedUsing(ctx context.Context, q db.DBTX, questionIDs []int64, clientID int64) ([]Test, error) {
 	rows, err := q.Query(ctx, testSelect+testFrom+`
 WHERE x.status = 'published' AND p.is_active AND ($2::bigint = 0 OR x.client_id = $2)
-  AND EXISTS (
+  AND (EXISTS (SELECT 1 FROM test_questions tq WHERE tq.test_id = x.id AND tq.question_id = ANY($1))
+  OR EXISTS (
     WITH RECURSIVE up AS (
         SELECT t.id, t.parent_id, true AS own FROM topics t JOIN questions qq ON qq.topic_id = t.id
         WHERE qq.id = ANY($1) AND (qq.owner_client_id IS NULL OR qq.owner_client_id = x.client_id)
         UNION ALL SELECT t.id, t.parent_id, false FROM topics t JOIN up ON t.id = up.parent_id)
     SELECT 1 FROM test_rules r JOIN up ON up.id = r.topic_id
-    WHERE r.test_id = x.id AND (up.own OR r.include_subtopics))
+    WHERE r.test_id = x.id AND (up.own OR r.include_subtopics)))
 ORDER BY cl.name, p.name, x.id`, questionIDs, clientID)
 	if err != nil {
 		return nil, err

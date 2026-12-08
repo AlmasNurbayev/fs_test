@@ -1221,6 +1221,9 @@ export interface components {
             total: number;
         };
         Test: {
+            question_source: components["schemas"]["QuestionSource"];
+            /** @description Сколько случайных вопросов набора получает тестируемый; null — тестирование по темам */
+            list_count: number | null;
             id: components["schemas"]["Id"];
             project_id: components["schemas"]["Id"];
             client_id: components["schemas"]["Id"];
@@ -1285,8 +1288,34 @@ export interface components {
             ru: number;
             kk: number;
             rules: components["schemas"]["RulePool"][];
+            /** @description Вопросы набора в его порядке; у тестирования по темам пусто (FR-T-9) */
+            questions: components["schemas"]["ListQuestion"][];
         };
+        ListQuestion: {
+            id: components["schemas"]["Id"];
+            text: string | null;
+            text_kk: string | null;
+            topic_name: string;
+            /** Format: int64 */
+            owner_client_id: number | null;
+            /**
+             * @description Почему вопрос не будет выдан: отключён (`inactive`), отключён для клиента
+             *     (`excluded`), тема в архиве (`topic_archived`), не та версия ПО (`version`)
+             * @enum {string|null}
+             */
+            problem: "inactive" | "excluded" | "topic_archived" | "version" | null;
+        };
+        /**
+         * @description Состав тестирования: по темам (`rules`) или набор конкретных вопросов (`list`, FR-T-9)
+         * @enum {string}
+         */
+        QuestionSource: "rules" | "list";
         TestBody: {
+            question_source?: components["schemas"]["QuestionSource"];
+            /** @description Набор вопросов для `list`; порядок сохраняется */
+            question_ids?: components["schemas"]["Id"][];
+            /** @description Сколько случайных вопросов набора выдавать; null — все */
+            list_count?: number | null;
             name?: string | null;
             name_kk?: string | null;
             description?: string | null;
@@ -1308,6 +1337,11 @@ export interface components {
             rules: components["schemas"]["TestRuleInput"][];
         };
         TestCreate: {
+            question_source?: components["schemas"]["QuestionSource"];
+            /** @description Набор вопросов для `list`; порядок сохраняется */
+            question_ids?: components["schemas"]["Id"][];
+            /** @description Сколько случайных вопросов набора выдавать; null — все */
+            list_count?: number | null;
             project_id: components["schemas"]["Id"];
             name?: string | null;
             name_kk?: string | null;
@@ -1330,6 +1364,8 @@ export interface components {
             rules: components["schemas"]["TestRuleInput"][];
         };
         TestPreviewRequest: {
+            /** @description Набор конкретных вопросов; если задан, правила не учитываются (FR-T-9) */
+            question_ids?: components["schemas"]["Id"][];
             project_id: components["schemas"]["Id"];
             /** Format: int64 */
             software_version_id?: number | null;

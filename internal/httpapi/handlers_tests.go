@@ -56,10 +56,23 @@ type testPoolDTO struct {
 	RU           int           `json:"ru"`
 	KK           int           `json:"kk"`
 	Rules        []rulePoolDTO `json:"rules"`
+	// Вопросы набора и почему какие-то не будут выданы; у тестирования по темам пусто.
+	Questions []listQuestionDTO `json:"questions"`
+}
+
+type listQuestionDTO struct {
+	ID            int64   `json:"id"`
+	Text          *string `json:"text"`
+	TextKK        *string `json:"text_kk"`
+	TopicName     string  `json:"topic_name"`
+	OwnerClientID *int64  `json:"owner_client_id"`
+	Problem       *string `json:"problem"`
 }
 
 type testDTO struct {
 	testSummaryDTO
+	QuestionSource    string        `json:"question_source"`
+	ListCount         *int          `json:"list_count"`
 	ProjectActive     bool          `json:"project_active"`
 	Description       *string       `json:"description"`
 	DescriptionKK     *string       `json:"description_kk"`
@@ -94,7 +107,10 @@ func toTestSummary(t repo.Test) testSummaryDTO {
 func toTestPool(p service.TestPool) testPoolDTO {
 	d := testPoolDTO{
 		ReserveRatio: p.ReserveRatio, TotalNeeded: p.TotalNeeded, RU: p.Total.RU, KK: p.Total.KK,
-		Rules: make([]rulePoolDTO, len(p.Rules)),
+		Rules: make([]rulePoolDTO, len(p.Rules)), Questions: make([]listQuestionDTO, len(p.Questions)),
+	}
+	for i, q := range p.Questions {
+		d.Questions[i] = listQuestionDTO(q)
 	}
 	for i, r := range p.Rules {
 		d.Rules[i] = rulePoolDTO{Needed: r.Needed, RU: r.RU, KK: r.KK}
@@ -105,7 +121,7 @@ func toTestPool(p service.TestPool) testPoolDTO {
 func toTest(c service.TestCard) testDTO {
 	t := c.Test
 	d := testDTO{
-		testSummaryDTO: toTestSummary(t), ProjectActive: t.ProjectActive,
+		testSummaryDTO: toTestSummary(t), ProjectActive: t.ProjectActive, QuestionSource: t.Source, ListCount: t.ListCount,
 		Description: t.Description, DescriptionKK: t.DescriptionKK,
 		SoftwareID: t.SoftwareID, SoftwareVersionID: t.SoftwareVersionID, TimeLimitSec: t.TimeLimitSec,
 		PassMode: t.PassMode, PassScore: t.PassScore, MaxAttempts: t.MaxAttempts,
@@ -157,6 +173,9 @@ type testReq struct {
 	ResultVisibility  string        `json:"result_visibility"`
 	IssueCertificate  bool          `json:"issue_certificate"`
 	Rules             []testRuleReq `json:"rules"`
+	QuestionSource    string        `json:"question_source"`
+	ListCount         *int          `json:"list_count"`
+	QuestionIDs       []int64       `json:"question_ids"`
 }
 
 func (r testReq) input() (service.TestInput, error) {
@@ -170,8 +189,9 @@ func (r testReq) input() (service.TestInput, error) {
 			PassMode: r.PassMode, PassScore: *r.PassScore, MaxAttempts: r.MaxAttempts,
 			ShuffleQuestions: r.ShuffleQuestions, ShuffleOptions: r.ShuffleOptions,
 			ResultVisibility: r.ResultVisibility, IssueCertificate: r.IssueCertificate,
+			Source: r.QuestionSource, ListCount: r.ListCount,
 		},
-		Rules: toRules(r.Rules),
+		Rules: toRules(r.Rules), QuestionIDs: r.QuestionIDs,
 	}, nil
 }
 
@@ -245,6 +265,7 @@ func (h *testHandlers) preview(w http.ResponseWriter, r *http.Request) {
 		ProjectID         int64         `json:"project_id"`
 		SoftwareVersionID *int64        `json:"software_version_id"`
 		Rules             []testRuleReq `json:"rules"`
+		QuestionIDs       []int64       `json:"question_ids"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		WriteError(w, r, err)
@@ -254,7 +275,8 @@ func (h *testHandlers) preview(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, apierr.FieldErrors(map[string]string{"project_id": "required"}))
 		return
 	}
-	pool, err := h.svc.Preview(r.Context(), PrincipalFrom(r.Context()), req.ProjectID, req.SoftwareVersionID, toRules(req.Rules))
+	pool, err := h.svc.Preview(r.Context(), PrincipalFrom(r.Context()), req.ProjectID, req.SoftwareVersionID,
+		toRules(req.Rules), req.QuestionIDs)
 	if err != nil {
 		WriteError(w, r, err)
 		return

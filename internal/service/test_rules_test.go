@@ -123,3 +123,48 @@ func TestCopyName(t *testing.T) {
 		t.Fatalf("длина %d", len(got))
 	}
 }
+
+// FR-T-9: без числа выдаётся весь набор; пустой набор, повторы и лишнее число — ошибки.
+func TestCheckList(t *testing.T) {
+	two, three := 2, 3
+	if got, errs := checkList([]int64{1, 2, 3}, nil); *got != 3 || len(errs) != 0 {
+		t.Fatalf("по умолчанию все: %d %v", *got, errs)
+	}
+	if got, errs := checkList([]int64{1, 2, 3}, &two); *got != 2 || len(errs) != 0 {
+		t.Fatalf("часть набора: %d %v", *got, errs)
+	}
+	for name, c := range map[string]struct {
+		ids   []int64
+		count *int
+		field string
+	}{
+		"пусто":          {nil, nil, "question_ids"},
+		"повтор":         {[]int64{1, 1}, nil, "question_ids"},
+		"больше набора":  {[]int64{1, 2}, &three, "list_count"},
+		"слишком длинно": {make([]int64, maxListQuestions+1), nil, "question_ids"},
+	} {
+		if _, errs := checkList(c.ids, c.count); errs[c.field] == "" {
+			t.Errorf("%s: %v", name, errs)
+		}
+	}
+}
+
+func TestListShortages(t *testing.T) {
+	text, off := "в", "inactive"
+	list := []repo.ListQuestion{
+		{ID: 1, Text: &text, TextKK: &text},
+		{ID: 2, Text: &text},
+		{ID: 3, Text: &text, TextKK: &text, Problem: &off},
+	}
+	if got := listCounts(list, nil); got != (repo.PoolCounts{RU: 2, KK: 1}) {
+		t.Fatalf("подсчёт: %+v", got)
+	}
+	if got := listCounts(list, []int64{1}); got != (repo.PoolCounts{RU: 1, KK: 0}) {
+		t.Fatalf("без вопроса 1: %+v", got)
+	}
+	two := 2
+	got := listShortages(repo.TestFields{LangRU: true, LangKK: true, ListCount: &two}, listCounts(list, nil))
+	if !slices.Equal(got, []Shortage{{Rule: -1, Lang: "kk", Needed: 2, Available: 1}}) {
+		t.Fatalf("нехватка: %+v", got)
+	}
+}

@@ -245,12 +245,14 @@ type QuestionState struct {
 	ID            int64
 	OwnerClientID *int64
 	Used          bool
+	InTest        bool // есть в наборе какого-то тестирования: не удаляется (FR-T-9)
 }
 
 // LockQuestions блокирует строки вопросов до конца транзакции; отсутствующих в ответе нет.
 func LockQuestions(ctx context.Context, q db.DBTX, ids []int64) ([]QuestionState, error) {
-	rows, err := q.Query(ctx, `SELECT id, owner_client_id, first_used_at IS NOT NULL FROM questions
-WHERE id = ANY($1) ORDER BY id FOR UPDATE`, ids)
+	rows, err := q.Query(ctx, `SELECT id, owner_client_id, first_used_at IS NOT NULL,
+    EXISTS (SELECT 1 FROM test_questions tq WHERE tq.question_id = questions.id)
+FROM questions WHERE id = ANY($1) ORDER BY id FOR UPDATE`, ids)
 	if err != nil {
 		return nil, err
 	}

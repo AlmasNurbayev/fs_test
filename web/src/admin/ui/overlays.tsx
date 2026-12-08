@@ -6,7 +6,9 @@ import { Dialog, DialogTrigger, Heading, Modal as AriaModal, ModalOverlay, Popov
 import { useI18n } from '../i18n'
 import { Button, type ButtonVariant } from './Button'
 
-export function Modal({ isOpen, onClose, title, footer, children }: {
+export function Modal({ isOpen, onClose, title, footer, wide, children }: {
+  /** Широкое окно — для таблиц. */
+  wide?: boolean
   isOpen: boolean
   onClose: () => void
   title: string
@@ -15,7 +17,7 @@ export function Modal({ isOpen, onClose, title, footer, children }: {
 }) {
   return (
     <ModalOverlay className="ui-modal-overlay" isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable>
-      <AriaModal className="ui-modal">
+      <AriaModal className={wide ? 'ui-modal ui-modal--wide' : 'ui-modal'}>
         <Dialog className="ui-dialog">
           <Heading slot="title" className="ui-dialog__title">
             {title}

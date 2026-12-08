@@ -6,7 +6,7 @@ import { useController, type Control, type FieldPath, type FieldValues } from 'r
 import { fieldText } from '@shared/i18n/errors'
 
 import { useI18n } from '../i18n'
-import { CheckboxGroupInput, PasswordInput, Select, SwitchInput, TextAreaInput, TextInput } from '../ui/inputs'
+import { CheckboxGroupInput, PasswordInput, RadioGroupInput, Select, SwitchInput, TextAreaInput, TextInput } from '../ui/inputs'
 
 interface FieldProps<T extends FieldValues> {
   control: Control<T>
@@ -76,6 +76,23 @@ export function CheckboxGroupField<T extends FieldValues>({ control, name, label
       error={error}
       required={required}
       value={(field.value as string[] | undefined) ?? []}
+      onChange={field.onChange}
+      options={options}
+    />
+  )
+}
+
+export function RadioGroupField<T extends FieldValues>({ control, name, label, hint, required, options }: FieldProps<T> & {
+  options: { value: string; label: string }[]
+}) {
+  const { field, error } = useField(control, name)
+  return (
+    <RadioGroupInput
+      label={label}
+      hint={hint}
+      error={error}
+      required={required}
+      value={(field.value as string | undefined) ?? ''}
       onChange={field.onChange}
       options={options}
     />
