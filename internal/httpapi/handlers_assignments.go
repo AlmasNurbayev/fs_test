@@ -129,6 +129,60 @@ type candidateDTO struct {
 	Assigned    bool    `json:"assigned"`
 }
 
+type myAssignmentDTO struct {
+	ID            int64      `json:"id"`
+	Name          *string    `json:"name"`
+	NameKK        *string    `json:"name_kk"`
+	Description   *string    `json:"description"`
+	DescriptionKK *string    `json:"description_kk"`
+	Languages     []string   `json:"languages"`
+	QuestionCount int        `json:"question_count"`
+	TimeLimitSec  *int       `json:"time_limit_sec"`
+	PassMode      string     `json:"pass_mode"`
+	PassScore     float64    `json:"pass_score"`
+	StartsAt      *time.Time `json:"starts_at"`
+	EndsAt        time.Time  `json:"ends_at"`
+	TimeZone      string     `json:"time_zone"`
+	AttemptsTotal int        `json:"attempts_total"`
+	AttemptsUsed  int        `json:"attempts_used"`
+	State         string     `json:"state"`
+}
+
+func toMyAssignment(x service.MyItem) myAssignmentDTO {
+	langs := []string{}
+	if x.LangRU {
+		langs = append(langs, "ru")
+	}
+	if x.LangKK {
+		langs = append(langs, "kk")
+	}
+	var starts *time.Time
+	if x.StartsAt != nil {
+		t := x.StartsAt.UTC()
+		starts = &t
+	}
+	return myAssignmentDTO{
+		ID: x.ID, Name: x.Name, NameKK: x.NameKK, Description: x.Description, DescriptionKK: x.DescriptionKK,
+		Languages: langs, QuestionCount: x.QuestionCount, TimeLimitSec: x.TimeLimitSec,
+		PassMode: x.PassMode, PassScore: x.PassScore, StartsAt: starts, EndsAt: x.EndsAt.UTC(), TimeZone: x.TimeZone,
+		AttemptsTotal: x.AttemptsTotal, AttemptsUsed: x.AttemptsUsed, State: x.State,
+	}
+}
+
+// mine — GET /me/assignments: свои назначения тестируемого (FR-AT-1, FR-AT-2).
+func (h *assignmentHandlers) mine(w http.ResponseWriter, r *http.Request) {
+	list, err := h.svc.Mine(r.Context(), PrincipalFrom(r.Context()))
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	items := make([]myAssignmentDTO, len(list))
+	for i, x := range list {
+		items[i] = toMyAssignment(x)
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 // form — GET /tests/{testId}/assignment-form.
 func (h *assignmentHandlers) form(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "testId")

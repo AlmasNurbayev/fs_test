@@ -4,6 +4,31 @@
  */
 
 export interface paths {
+    "/auth/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Вход по одноразовой ссылке (FR-AS-4)
+         * @description Токен берётся из фрагмента ссылки `/link#токен` и передаётся только в теле. Сессия
+         *     видит одно назначение: ей доступны `GET /me`, `PUT /me/preferences`,
+         *     `GET /me/assignments` и выход, остальное — 403. Живёт не дольше срока назначения.
+         *     Вход ссылку не расходует. `link_invalid` — ссылка неизвестна, отозвана,
+         *     использована или сотрудник заблокирован; `link_expired` — срок прошёл;
+         *     `link_not_started` — ещё не открылась (`details.starts_at`, `details.time_zone`).
+         */
+        post: operations["loginByLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -147,6 +172,27 @@ export interface paths {
         get?: never;
         /** Язык интерфейса тестируемого и вопросов (FR-LANG-6, FR-LANG-8) */
         put: operations["updateMyPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Мои тестирования (FR-AT-1, FR-AT-2)
+         * @description Свои назначения, кроме отозванных, — не больше 200 последних по сроку; сессии по
+         *     ссылке — только её назначение. Вопросов, тем и результата здесь нет.
+         */
+        get: operations["listMyAssignments"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1510,6 +1556,31 @@ export interface components {
             software_version_id?: number | null;
             rules: components["schemas"]["TestRuleInput"][];
         };
+        MyAssignment: {
+            id: components["schemas"]["Id"];
+            name: string | null;
+            name_kk: string | null;
+            /** @description Инструкция перед стартом */
+            description: string | null;
+            description_kk: string | null;
+            /** @description На каких языках можно проходить (FR-T-16) */
+            languages: components["schemas"]["Lang"][];
+            question_count: number;
+            time_limit_sec: number | null;
+            /** @enum {string} */
+            pass_mode: "percent" | "points";
+            pass_score: number;
+            /** Format: date-time */
+            starts_at: string | null;
+            /** Format: date-time */
+            ends_at: string;
+            /** @description Пояс, в котором показывать сроки (FR-AS-2) */
+            time_zone: string;
+            attempts_total: number;
+            attempts_used: number;
+            /** @enum {string} */
+            state: "upcoming" | "available" | "in_progress" | "finished" | "expired";
+        };
         /** @enum {string} */
         AssignmentStatus: "not_started" | "in_progress" | "passed" | "failed" | "annulled" | "expired" | "revoked";
         Assignment: {
@@ -1664,6 +1735,8 @@ export interface components {
             preferred_lang: components["schemas"]["Lang"];
             /** @description Пароль задал не сам пользователь — до смены доступны только профиль, смена пароля и выход (FR-AU-8) */
             must_change_password: boolean;
+            /** @description Вход по одноразовой ссылке — доступно только её назначение (FR-AS-4) */
+            via_link: boolean;
         };
         ChangePasswordRequest: {
             current_password: components["schemas"]["Password"];
@@ -2290,6 +2363,42 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    loginByLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Вход выполнен */
+            200: {
+                headers: {
+                    /** @description Cookie сессии (`httpOnly`, `SameSite=Lax`, `Secure` в продакшене) */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -2498,6 +2607,30 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listMyAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Назначения */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MyAssignment"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listUsers: {

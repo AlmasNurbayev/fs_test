@@ -11,6 +11,7 @@ type authHandlers struct {
 	svc     *service.Auth
 	cookie  sessionCookie
 	limiter *rateLimiter
+	links   *rateLimiter // вход по ссылке: за одним адресом может быть целая учебная группа
 }
 
 // login — POST /auth/login (FR-AU-1, FR-AU-2, FR-AU-4).
@@ -35,6 +36,30 @@ func (h *authHandlers) login(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.Login(r.Context(), service.LoginInput{
 		Login: req.Login, Password: req.Password, IP: ip, UserAgent: r.UserAgent(),
 	})
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	h.cookie.set(w, res.Token, res.ExpiresAt)
+	WriteJSON(w, http.StatusOK, toMe(res.Principal))
+}
+
+// link — POST /auth/link: вход по одноразовой ссылке (FR-AS-4). Токен — только в теле:
+// в адресе он осел бы в логах.
+func (h *authHandlers) link(w http.ResponseWriter, r *http.Request) {
+	ip := clientIPFrom(r.Context())
+	if ok, retry := h.links.allow(ip); !ok {
+		WriteError(w, r, apierr.ErrTooManyRequests.WithRetryAfter(retry))
+		return
+	}
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	res, err := h.svc.LoginByLink(r.Context(), service.LinkInput{Token: req.Token, IP: ip, UserAgent: r.UserAgent()})
 	if err != nil {
 		WriteError(w, r, err)
 		return

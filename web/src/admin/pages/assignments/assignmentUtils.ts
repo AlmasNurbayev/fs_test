@@ -1,6 +1,6 @@
 // Назначения: фильтры в адресе, срок в выбранном поясе, ссылки для рассылки (FR-AS-*).
 import { isApiError, type Assignment, type AssignmentStatus, type Candidate } from '@shared/api'
-import { formatDateTime } from '@shared/format'
+import { formatInZone } from '@shared/format'
 
 export const ASSIGNMENT_STATUSES: readonly AssignmentStatus[] = [
   'not_started',
@@ -19,15 +19,7 @@ export function statusTone(status: AssignmentStatus): 'success' | 'error' | 'war
   return status === 'in_progress' ? 'accent' : undefined
 }
 
-/** Срок показывается в поясе, выбранном при назначении (FR-AS-2). */
-export function formatInZone(iso: string, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone }).format(new Date(iso))
-  } catch {
-    // Браузер не знает пояс — показываем в своём.
-    return formatDateTime(iso)
-  }
-}
+export { formatInZone }
 
 /** Пояса для выбора; пояс из настроек есть в списке, даже если браузер называет его иначе. */
 export function timeZones(current: string): string[] {

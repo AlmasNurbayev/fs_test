@@ -9,6 +9,15 @@ export function formatDateTime(iso: string | null | undefined, lang: 'ru' | 'kk'
   return new Intl.DateTimeFormat(locales[lang], { dateStyle: 'short', timeStyle: 'short' }).format(d)
 }
 
+/** Срок в поясе назначения (FR-AS-2); незнакомый браузеру пояс — в своём. */
+export function formatInZone(iso: string, timeZone: string, lang: 'ru' | 'kk' = 'ru'): string {
+  try {
+    return new Intl.DateTimeFormat(locales[lang], { dateStyle: 'short', timeStyle: 'short', timeZone }).format(new Date(iso))
+  } catch {
+    return formatDateTime(iso, lang)
+  }
+}
+
 /** Дата без времени «ГГГГ-ММ-ДД» → «ДД.ММ.ГГГГ»; часовой пояс не влияет. */
 export function formatDate(date: string | null | undefined): string {
   const m = date ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null

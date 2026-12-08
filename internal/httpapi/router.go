@@ -50,6 +50,9 @@ type Deps struct {
 const (
 	loginRateLimit  = 30
 	loginRateWindow = time.Minute
+	// По ссылке подбирать нечего (токен случайный), а учебная группа за одним адресом
+	// открывает ссылки разом.
+	linkRateLimit = 300
 )
 
 // NewRouter собирает маршруты. Всё API — под префиксом /api/v1, описано в api/openapi.yaml.
@@ -58,7 +61,11 @@ func NewRouter(d Deps) http.Handler {
 		d.Now = time.Now
 	}
 	cookie := newSessionCookie(d.CookieSecure)
-	ah := &authHandlers{svc: d.Auth, cookie: cookie, limiter: newRateLimiter(loginRateLimit, loginRateWindow, d.Now)}
+	ah := &authHandlers{
+		svc: d.Auth, cookie: cookie,
+		limiter: newRateLimiter(loginRateLimit, loginRateWindow, d.Now),
+		links:   newRateLimiter(linkRateLimit, loginRateWindow, d.Now),
+	}
 	uh := &userHandlers{users: d.Users, auth: d.Auth}
 	ch := &clientHandlers{clients: d.Clients}
 	eh := &examineeHandlers{svc: d.Examinees}
@@ -88,19 +95,25 @@ func NewRouter(d Deps) http.Handler {
 		}
 
 		api.Post("/auth/login", ah.login)
+		api.Post("/auth/link", ah.link)
 
 		api.Group(func(a chi.Router) {
 			a.Use(RequireAuth)
 			// Доступно и до обязательной смены пароля (FR-AU-8).
 			a.Post("/auth/logout", ah.logout)
 			a.Get("/me", ah.me)
-			a.Put("/me/password", ah.changePassword)
+			a.With(RequireFullSession).Put("/me/password", ah.changePassword)
 
-			a = a.With(RequirePasswordChanged)
+			// Интерфейс тестируемого: доступно и сессии по ссылке (FR-AS-4). Всё остальное
+			// ей закрыто — новые маршруты добавляйте ниже RequireFullSession.
+			own := a.With(RequirePasswordChanged)
+			own.Put("/me/preferences", ah.preferences)
+			own.Get("/me/assignments", nh.mine)
+
+			a = a.With(RequireFullSession, RequirePasswordChanged)
 			a.Get("/auth/sessions", ah.sessions)
 			a.Delete("/auth/sessions/{sessionId}", ah.revokeSession)
 			a.Post("/auth/sessions/revoke-others", ah.revokeOthers)
-			a.Put("/me/preferences", ah.preferences)
 
 			// Сессии пользователя: администратор — любого, менеджер — тестируемых своих
 			// клиентов; кто кому доступен, решает сервис.

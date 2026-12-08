@@ -54,6 +54,10 @@ var (
 	// Действие над назначениями отклонено целиком; причины — в details.items (FR-AS-6, FR-AS-7).
 	ErrAssignmentsRejected = New(http.StatusConflict, "assignments_rejected",
 		"Действие не выполнено: часть выбранных назначений для него не подходит")
+	// Вход по одноразовой ссылке (FR-AS-4); у link_not_started в details — когда откроется.
+	ErrLinkInvalid    = New(http.StatusNotFound, "link_invalid", "Ссылка не действует")
+	ErrLinkExpired    = New(http.StatusConflict, "link_expired", "Срок прохождения по ссылке истёк")
+	ErrLinkNotStarted = New(http.StatusConflict, "link_not_started", "Тестирование по ссылке ещё не открыто")
 	// Табельный номер уже у другого сотрудника клиента (examinees_client_personnel_no_uq).
 	ErrPersonnelNoTaken = New(http.StatusConflict, "personnel_no_taken",
 		"Этот табельный номер уже у другого сотрудника клиента")

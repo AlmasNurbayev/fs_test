@@ -102,8 +102,21 @@ func RequireAuth(next http.Handler) http.Handler {
 // не им самим (FR-AU-8). Профиль, смена пароля и выход доступны и до смены.
 func RequirePasswordChanged(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p := PrincipalFrom(r.Context()); p != nil && p.MustChangePassword {
+		// По ссылке пароля не вводят — и менять его там не требуют.
+		if p := PrincipalFrom(r.Context()); p != nil && p.MustChangePassword && !p.ViaLink() {
 			WriteError(w, r, apierr.ErrPasswordChangeRequired)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireFullSession не пускает сессию по одноразовой ссылке: ей доступны только профиль,
+// язык, своё назначение и выход (FR-AS-4).
+func RequireFullSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if PrincipalFrom(r.Context()).ViaLink() {
+			WriteError(w, r, apierr.ErrForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)

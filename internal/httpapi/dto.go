@@ -25,6 +25,8 @@ type meDTO struct {
 	PreferredLang string            `json:"preferred_lang"`
 	// MustChangePassword — фронтенд сразу ведёт на смену пароля (FR-AU-8).
 	MustChangePassword bool `json:"must_change_password"`
+	// ViaLink — вход по одноразовой ссылке: доступно только своё назначение (FR-AS-4).
+	ViaLink bool `json:"via_link"`
 }
 
 func toMe(p *auth.Principal) meDTO {
@@ -41,7 +43,8 @@ func toMe(p *auth.Principal) meDTO {
 		Roles: roles, Permissions: p.Permissions(),
 		ClientScope:        clientScopeDTO{All: all, ClientIDs: ids},
 		PreferredLang:      p.PreferredLang,
-		MustChangePassword: p.MustChangePassword,
+		MustChangePassword: p.MustChangePassword && !p.ViaLink(),
+		ViaLink:            p.ViaLink(),
 	}
 }
 

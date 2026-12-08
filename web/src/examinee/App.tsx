@@ -1,18 +1,21 @@
 import { useEffect } from 'react'
-import { Route, Switch } from 'wouter'
+import { Route, Switch, useLocation } from 'wouter'
 
 import { errorText } from '@shared/i18n/errors'
 import { useMe } from '@shared/session'
 
 import { ErrorBox } from './components/ui'
 import { saveLang, useI18n } from './i18n'
+import { AssignmentPage } from './pages/AssignmentPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { HomePage } from './pages/HomePage'
+import { LinkPage } from './pages/LinkPage'
 import { LoginPage } from './pages/LoginPage'
 
 export function App() {
   const { t, tryT, setLang } = useI18n()
   const me = useMe()
+  const [path] = useLocation()
   const profileLang = me.data?.preferred_lang
 
   // После входа язык берётся из профиля (FR-LANG-8).
@@ -23,6 +26,8 @@ export function App() {
     }
   }, [profileLang, setLang])
 
+  // Ссылка открывается и без входа, и поверх другой сессии этого браузера (FR-AS-4).
+  if (path === '/link') return <LinkPage />
   if (me.isPending) return <main className="ui-page ui-page--center">{t('common.loading')}</main>
   if (me.isError) {
     return (
@@ -37,6 +42,7 @@ export function App() {
   const user = me.data
   return (
     <Switch>
+      <Route path="/assignments/:id">{(params) => <AssignmentPage me={user} id={Number(params.id)} />}</Route>
       <Route>
         <HomePage me={user} />
       </Route>

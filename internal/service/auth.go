@@ -162,6 +162,66 @@ func (s *Auth) Login(ctx context.Context, in LoginInput) (LoginResult, error) {
 	return res, err
 }
 
+// LinkInput — вход по одноразовой ссылке.
+type LinkInput struct {
+	Token     string
+	IP        netip.Addr
+	UserAgent string
+}
+
+// LoginByLink открывает сессию по токену ссылки (FR-AS-4). Она видит только своё
+// назначение и живёт не дольше его срока (FR-AU-2). Ссылка при входе не расходуется.
+func (s *Auth) LoginByLink(ctx context.Context, in LinkInput) (LoginResult, error) {
+	if !auth.ValidTokenFormat(in.Token) {
+		return LoginResult{}, apierr.ErrLinkInvalid
+	}
+	policy, err := s.settings.Policy(ctx)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	token, tokenHash, err := auth.NewSessionToken()
+	if err != nil {
+		return LoginResult{}, err
+	}
+	now := s.now()
+	res := LoginResult{Token: token}
+	ip := in.IP
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		link, err := repo.FindAccessLink(ctx, tx, auth.HashToken(in.Token))
+		if errors.Is(err, repo.ErrNotFound) {
+			return apierr.ErrLinkInvalid
+		}
+		if err != nil {
+			return err
+		}
+		if err := linkError(link, now); err != nil {
+			return err
+		}
+		res.ExpiresAt = now.Add(policy.SessionMax)
+		if link.EndsAt.Before(res.ExpiresAt) {
+			res.ExpiresAt = link.EndsAt
+		}
+		sid, err := repo.CreateSession(ctx, tx, repo.NewSession{
+			UserID: link.UserID, TokenHash: tokenHash, Now: now, ExpiresAt: res.ExpiresAt,
+			IP: &ip, UserAgent: truncate(in.UserAgent, 512), LinkID: &link.LinkID,
+		})
+		if err != nil {
+			return err
+		}
+		if err := repo.MarkLogin(ctx, tx, link.UserID, now); err != nil {
+			return err
+		}
+		sp, err := repo.FindSession(ctx, tx, tokenHash)
+		if err != nil {
+			return err
+		}
+		sp.Principal.SessionID = sid
+		res.Principal = &sp.Principal
+		return nil
+	})
+	return res, err
+}
+
 func (s *Auth) registerFailure(ctx context.Context, policy auth.Policy, key string, ip netip.Addr, now time.Time) error {
 	n, err := repo.RegisterLoginFailure(ctx, s.pool, key, ip, now, auth.FailureWindow)
 	if err != nil {

@@ -78,6 +78,30 @@ func (s *Assignments) Form(ctx context.Context, p *auth.Principal, testID int64)
 	return out, err
 }
 
+// myLimit — сколько последних назначений видит тестируемый.
+const myLimit = 200
+
+// MyItem — назначение тестируемого с его состоянием.
+type MyItem struct {
+	repo.MyAssignment
+	State string
+}
+
+// Mine — свои назначения (FR-AT-1). Права не нужны: выбирается только своё по учётной
+// записи, а сессии по ссылке — только её назначение (FR-AS-4).
+func (s *Assignments) Mine(ctx context.Context, p *auth.Principal) ([]MyItem, error) {
+	list, err := repo.MyAssignments(ctx, s.auth.pool, p.UserID, p.LinkAssignmentID, myLimit)
+	if err != nil {
+		return nil, err
+	}
+	now := s.auth.now()
+	out := make([]MyItem, 0, len(list))
+	for _, a := range list {
+		out = append(out, MyItem{a, myState(a, now)})
+	}
+	return out, nil
+}
+
 // SkippedAssignee — кому назначение не создано и почему: blocked или already_assigned.
 type SkippedAssignee struct {
 	ExamineeID int64
@@ -206,6 +230,11 @@ func newLink(ctx context.Context, tx pgx.Tx, assignmentID, userID int64, now tim
 	return repo.InsertAccessLink(ctx, tx, assignmentID, token, hash, userID, now)
 }
 
+// revocation — чем помечаются сессии, открытые по отозванной ссылке.
+func revocation(p *auth.Principal, now time.Time) repo.Revocation {
+	return repo.Revocation{By: &p.UserID, Reason: revokerReason(p), Now: now}
+}
+
 func audit(ctx context.Context, tx pgx.Tx, p *auth.Principal, action string, id int64, diff map[string]any) error {
 	return repo.WriteAudit(ctx, tx, repo.AuditEntry{UserID: p.UserID, Action: action, Entity: "assignment", EntityID: id, Diff: diff})
 }
@@ -271,7 +300,7 @@ func (s *Assignments) Revoke(ctx context.Context, p *auth.Principal, ids []int64
 		if err := repo.RevokeAssignments(ctx, tx, live, p.UserID, now); err != nil {
 			return err
 		}
-		if err := repo.RevokeAccessLinks(ctx, tx, live, now); err != nil {
+		if err := repo.RevokeAccessLinks(ctx, tx, live, revocation(p, now)); err != nil {
 			return err
 		}
 		for _, id := range live {
@@ -357,7 +386,7 @@ func (s *Assignments) one(ctx context.Context, p *auth.Principal, action string,
 // ReplaceLink выдаёт новую ссылку вместо прежней, число попыток не меняется (FR-AS-6).
 func (s *Assignments) ReplaceLink(ctx context.Context, p *auth.Principal, id int64) (repo.Assignment, error) {
 	return s.one(ctx, p, actionNewLink, id, func(tx pgx.Tx, _ repo.Assignment, now time.Time) error {
-		if err := repo.RevokeAccessLinks(ctx, tx, []int64{id}, now); err != nil {
+		if err := repo.RevokeAccessLinks(ctx, tx, []int64{id}, revocation(p, now)); err != nil {
 			return err
 		}
 		if err := newLink(ctx, tx, id, p.UserID, now); err != nil {
@@ -373,7 +402,7 @@ func (s *Assignments) RevokeLink(ctx context.Context, p *auth.Principal, id int6
 		if a.LinkID == nil {
 			return nil
 		}
-		if err := repo.RevokeAccessLinks(ctx, tx, []int64{id}, now); err != nil {
+		if err := repo.RevokeAccessLinks(ctx, tx, []int64{id}, revocation(p, now)); err != nil {
 			return err
 		}
 		return audit(ctx, tx, p, "assignment.link_revoke", id, nil)

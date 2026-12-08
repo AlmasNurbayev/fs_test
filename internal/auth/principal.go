@@ -11,6 +11,9 @@ type Principal struct {
 	FullName      string
 	Email         *string
 	PreferredLang string
+	// LinkAssignmentID — назначение, по ссылке которого открыта сессия; 0 — вход по паролю.
+	// Такой сессии доступно только это назначение (FR-AS-4).
+	LinkAssignmentID int64
 	// MustChangePassword — до смены пароля доступны только профиль, смена пароля и выход (FR-AU-8).
 	MustChangePassword bool
 	Roles              []Role
@@ -18,6 +21,9 @@ type Principal struct {
 	// или клиент представителя (FR-RA-4).
 	ClientIDs []int64
 }
+
+// ViaLink — вход по одноразовой ссылке.
+func (p *Principal) ViaLink() bool { return p != nil && p.LinkAssignmentID != 0 }
 
 // Has — есть ли у пользователя роль.
 func (p *Principal) Has(r Role) bool { return p != nil && slices.Contains(p.Roles, r) }

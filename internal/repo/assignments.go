@@ -282,10 +282,17 @@ func InsertAccessLink(ctx context.Context, q db.DBTX, assignmentID int64, token 
 	return err
 }
 
-// RevokeAccessLinks отзывает все ссылки назначений и стирает их токены (решение 94).
-func RevokeAccessLinks(ctx context.Context, q db.DBTX, assignmentIDs []int64, now time.Time) error {
-	_, err := q.Exec(ctx, `UPDATE access_links SET revoked_at = $2, token = NULL
-		WHERE assignment_id = ANY($1) AND revoked_at IS NULL`, assignmentIDs, now)
+// RevokeAccessLinks отзывает ссылки назначений, стирает их токены (решение 94) и завершает
+// открытые по ним сессии (FR-AS-6).
+func RevokeAccessLinks(ctx context.Context, q db.DBTX, assignmentIDs []int64, r Revocation) error {
+	if _, err := q.Exec(ctx, `UPDATE access_links SET revoked_at = $2, token = NULL
+		WHERE assignment_id = ANY($1) AND revoked_at IS NULL`, assignmentIDs, r.Now); err != nil {
+		return err
+	}
+	_, err := q.Exec(ctx, `UPDATE auth_sessions s SET revoked_at = $2, revoked_by = $3, revoke_reason = $4
+		FROM access_links l
+		WHERE s.access_link_id = l.id AND l.assignment_id = ANY($1) AND s.revoked_at IS NULL`,
+		assignmentIDs, r.Now, r.By, r.Reason)
 	return err
 }
 

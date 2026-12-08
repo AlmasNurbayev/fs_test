@@ -48,6 +48,56 @@ security:
   - session: []
 
 paths:
+  /auth/link:
+    post:
+      tags: [auth]
+      operationId: loginByLink
+      summary: Вход по одноразовой ссылке (FR-AS-4)
+      description: |
+        Токен берётся из фрагмента ссылки `/link#токен` и передаётся только в теле. Сессия
+        видит одно назначение: ей доступны `GET /me`, `PUT /me/preferences`,
+        `GET /me/assignments` и выход, остальное — 403. Живёт не дольше срока назначения.
+        Вход ссылку не расходует. `link_invalid` — ссылка неизвестна, отозвана,
+        использована или сотрудник заблокирован; `link_expired` — срок прошёл;
+        `link_not_started` — ещё не открылась (`details.starts_at`, `details.time_zone`).
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  maxLength: 200
+              additionalProperties: false
+      responses:
+        '200':
+          description: Вход выполнен
+          headers:
+            Set-Cookie:
+              description: Cookie сессии (`httpOnly`, `SameSite=Lax`, `Secure` в продакшене)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /auth/login:
     post:
       tags: [auth]
@@ -228,6 +278,33 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '422':
+          $ref: '#/components/responses/Error'
+
+  /me/assignments:
+    get:
+      tags: [me]
+      operationId: listMyAssignments
+      summary: Мои тестирования (FR-AT-1, FR-AT-2)
+      description: |
+        Свои назначения, кроме отозванных, — не больше 200 последних по сроку; сессии по
+        ссылке — только её назначение. Вопросов, тем и результата здесь нет.
+      responses:
+        '200':
+          description: Назначения
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MyAssignment'
+                additionalProperties: false
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
           $ref: '#/components/responses/Error'
 
   /users:
@@ -3214,6 +3291,59 @@ components:
             $ref: '#/components/schemas/TestRuleInput'
       additionalProperties: false
 
+    MyAssignment:
+      type: object
+      required: [id, name, name_kk, description, description_kk, languages, question_count, time_limit_sec, pass_mode, pass_score, starts_at, ends_at, time_zone, attempts_total, attempts_used, state]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+          nullable: true
+        name_kk:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+          description: Инструкция перед стартом
+        description_kk:
+          type: string
+          nullable: true
+        languages:
+          type: array
+          description: На каких языках можно проходить (FR-T-16)
+          items:
+            $ref: '#/components/schemas/Lang'
+        question_count:
+          type: integer
+        time_limit_sec:
+          type: integer
+          nullable: true
+        pass_mode:
+          type: string
+          enum: [percent, points]
+        pass_score:
+          type: number
+        starts_at:
+          type: string
+          format: date-time
+          nullable: true
+        ends_at:
+          type: string
+          format: date-time
+        time_zone:
+          type: string
+          description: Пояс, в котором показывать сроки (FR-AS-2)
+        attempts_total:
+          type: integer
+        attempts_used:
+          type: integer
+        state:
+          type: string
+          enum: [upcoming, available, in_progress, finished, expired]
+      additionalProperties: false
+
     AssignmentStatus:
       type: string
       enum: [not_started, in_progress, passed, failed, annulled, expired, revoked]
@@ -3538,7 +3668,7 @@ components:
 
     Me:
       type: object
-      required: [id, login, full_name, email, roles, permissions, client_scope, preferred_lang, must_change_password]
+      required: [id, login, full_name, email, roles, permissions, client_scope, preferred_lang, must_change_password, via_link]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -3565,6 +3695,9 @@ components:
         must_change_password:
           type: boolean
           description: Пароль задал не сам пользователь — до смены доступны только профиль, смена пароля и выход (FR-AU-8)
+        via_link:
+          type: boolean
+          description: Вход по одноразовой ссылке — доступно только её назначение (FR-AS-4)
       additionalProperties: false
 
     ChangePasswordRequest:

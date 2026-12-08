@@ -75,6 +75,75 @@ h1 {
   gap: var(--fs-space-md);
 }
 
+h2 {
+  margin: var(--fs-space-lg) 0 var(--fs-space-sm);
+  font-size: var(--fs-font-size-lg);
+}
+
+h3 {
+  margin: 0;
+  font-size: var(--fs-font-size-lg);
+}
+
+.ui-main .ui-card + .ui-card {
+  margin-top: var(--fs-space-md);
+}
+
+.ui-link {
+  color: var(--fs-color-primary);
+}
+
+a.ui-header__title {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.ui-button {
+  text-decoration: none;
+}
+
+/* Инструкция — свободный текст автора: переносы строк сохраняются. */
+.ui-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.ui-facts div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-xs) var(--fs-space-md);
+  padding: var(--fs-space-xs) 0;
+  border-bottom: 1px solid var(--fs-color-border);
+}
+
+.ui-facts dt {
+  flex: 1 1 220px;
+  color: var(--fs-color-text-secondary);
+}
+
+.ui-facts dd {
+  flex: 2 1 220px;
+  margin: 0;
+}
+
+.ui-choice {
+  margin: var(--fs-space-md) 0;
+  padding: 0;
+  border: 0;
+}
+
+.ui-choice legend {
+  margin-bottom: var(--fs-space-xs);
+  font-weight: 500;
+}
+
+.ui-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fs-space-xs);
+  margin-right: var(--fs-space-lg);
+}
+
 .ui-muted {
   color: var(--fs-color-text-secondary);
 }
