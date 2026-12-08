@@ -84,7 +84,7 @@ func run() error {
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Logger: log, DB: pool, Version: version,
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
-		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: service.NewImages(authSvc, repo.PGBlobs{}),
+		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: service.NewImages(authSvc, repo.PGBlobs{}), Tests: service.NewTests(authSvc),
 		PublicURL: cfg.PublicURL, CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 	})
 

@@ -20,20 +20,18 @@ func TestProjects(t *testing.T) {
 	foreign := newClient(t, adm, "pf"+tag, "Чужой "+tag)
 	mgr := e.staff(adm, []string{"manager"}, []int64{own})
 
-	// Создание: код уникален в пределах клиента без учёта регистра.
+	// Создание: кода у проекта нет, названия могут повторяться (решение 88).
 	r := mgr.do(http.MethodPost, "/projects", map[string]any{
-		"client_id": own, "code": "ZUP" + tag, "name": " Миграция ЗУП ", "description": "",
+		"client_id": own, "name": " Миграция ЗУП " + tag, "description": "",
 	})
 	expect(t, r, http.StatusCreated, "")
 	id := int64(r.body["id"].(float64))
-	if r.body["name"] != "Миграция ЗУП" || r.body["description"] != nil || r.body["client_name"] != "Свой "+tag {
+	if r.body["name"] != "Миграция ЗУП "+tag || r.body["description"] != nil || r.body["client_name"] != "Свой "+tag {
 		t.Fatalf("проект: %v", r.body)
 	}
-	expect(t, mgr.do(http.MethodPost, "/projects", map[string]any{"client_id": own, "code": "zup" + tag, "name": "Дубль"}),
-		http.StatusConflict, "already_exists")
-	expect(t, adm.do(http.MethodPost, "/projects", map[string]any{"client_id": foreign, "code": "ZUP" + tag, "name": "У другого клиента"}),
+	expect(t, adm.do(http.MethodPost, "/projects", map[string]any{"client_id": foreign, "name": "У другого клиента " + tag}),
 		http.StatusCreated, "")
-	expect(t, mgr.do(http.MethodPost, "/projects", map[string]any{"client_id": own, "code": " ", "name": "Х"}),
+	expect(t, mgr.do(http.MethodPost, "/projects", map[string]any{"client_id": own, "name": " "}),
 		http.StatusUnprocessableEntity, "validation_failed")
 
 	// Область видимости: проекты чужого клиента не видны и не меняются.
@@ -46,24 +44,24 @@ func TestProjects(t *testing.T) {
 		t.Fatalf("администратор видит: %v", all.body)
 	}
 	expect(t, mgr.do(http.MethodGet, "/projects?client_id="+itoa(foreign), nil), http.StatusNotFound, "not_found")
-	expect(t, mgr.do(http.MethodPost, "/projects", map[string]any{"client_id": foreign, "code": "x" + tag, "name": "Взлом"}),
+	expect(t, mgr.do(http.MethodPost, "/projects", map[string]any{"client_id": foreign, "name": "Взлом"}),
 		http.StatusNotFound, "not_found")
 	foreignProject := adm.do(http.MethodGet, "/projects?client_id="+itoa(foreign), nil).body["items"].([]any)[0].(map[string]any)
 	fid := itoa(int64(foreignProject["id"].(float64)))
 	expect(t, mgr.do(http.MethodGet, "/projects/"+fid, nil), http.StatusNotFound, "not_found")
-	expect(t, mgr.do(http.MethodPut, "/projects/"+fid, map[string]any{"code": "x", "name": "Взлом", "is_active": true}),
+	expect(t, mgr.do(http.MethodPut, "/projects/"+fid, map[string]any{"name": "Взлом", "is_active": true}),
 		http.StatusNotFound, "not_found")
 	expect(t, mgr.do(http.MethodDelete, "/projects/"+fid, nil), http.StatusNotFound, "not_found")
 
 	// Методист читает все проекты, но не меняет их (решение 26).
 	author := e.staff(adm, []string{"author"}, nil)
 	expect(t, author.do(http.MethodGet, "/projects/"+fid, nil), http.StatusOK, "")
-	expect(t, author.do(http.MethodPost, "/projects", map[string]any{"client_id": own, "code": "a" + tag, "name": "А"}),
+	expect(t, author.do(http.MethodPost, "/projects", map[string]any{"client_id": own, "name": "А"}),
 		http.StatusForbidden, "forbidden")
 
 	// Правка и архивация.
 	r = mgr.do(http.MethodPut, "/projects/"+itoa(id), map[string]any{
-		"code": "ZUP" + tag, "name": "Миграция ЗУП 2 → 3", "description": "Группа 1", "is_active": false,
+		"name": "Миграция ЗУП 2 → 3", "description": "Группа 1", "is_active": false,
 	})
 	expect(t, r, http.StatusOK, "")
 	if r.body["is_active"] != false || r.body["description"] != "Группа 1" {
@@ -73,16 +71,16 @@ func TestProjects(t *testing.T) {
 	// Клиент в архиве: проект не заводится и из архива не возвращается (FR-PT-1).
 	expect(t, adm.do(http.MethodPut, "/clients/"+itoa(own), map[string]any{"code": "po" + tag, "name": "Свой " + tag, "is_active": false}),
 		http.StatusOK, "")
-	expect(t, mgr.do(http.MethodPost, "/projects", map[string]any{"client_id": own, "code": "new" + tag, "name": "Новый"}),
+	expect(t, mgr.do(http.MethodPost, "/projects", map[string]any{"client_id": own, "name": "Новый"}),
 		http.StatusConflict, "client_archived")
-	expect(t, mgr.do(http.MethodPut, "/projects/"+itoa(id), map[string]any{"code": "ZUP" + tag, "name": "Миграция", "is_active": true}),
+	expect(t, mgr.do(http.MethodPut, "/projects/"+itoa(id), map[string]any{"name": "Миграция", "is_active": true}),
 		http.StatusConflict, "client_archived")
 	expect(t, adm.do(http.MethodPut, "/clients/"+itoa(own), map[string]any{"code": "po" + tag, "name": "Свой " + tag, "is_active": true}),
 		http.StatusOK, "")
-	expect(t, mgr.do(http.MethodPut, "/projects/"+itoa(id), map[string]any{"code": "ZUP" + tag, "name": "Миграция", "is_active": true}),
+	expect(t, mgr.do(http.MethodPut, "/projects/"+itoa(id), map[string]any{"name": "Миграция", "is_active": true}),
 		http.StatusOK, "")
 
-	// Удаление: проект без тестов удаляется; клиент с проектом — нет.
+	// Удаление: проект без тестирований удаляется; клиент с проектом — нет.
 	expect(t, adm.do(http.MethodDelete, "/clients/"+itoa(foreign), nil), http.StatusConflict, "client_in_use")
 	expect(t, mgr.do(http.MethodDelete, "/projects/"+itoa(id), nil), http.StatusNoContent, "")
 	expect(t, mgr.do(http.MethodGet, "/projects/"+itoa(id), nil), http.StatusNotFound, "not_found")
@@ -137,7 +135,7 @@ func TestSoftware(t *testing.T) {
 		t.Fatalf("версия: %v", r.body)
 	}
 	expect(t, author.do(http.MethodDelete, "/software/"+sid, nil), http.StatusConflict, "software_in_use")
-	// Версию теста удалить нельзя — внешний ключ tests.software_version_id.
+	// Версию тестирования удалить нельзя — внешний ключ tests.software_version_id.
 	ctx := context.Background()
 	cl := newClient(t, adm, "sw"+tag, "Клиент ПО "+tag)
 	var projectID int64

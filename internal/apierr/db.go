@@ -12,7 +12,7 @@ var (
 	ErrForeignOwner = New(http.StatusUnprocessableEntity, "foreign_owner_material",
 		"Материал другого владельца нельзя использовать здесь")
 	ErrClientMismatch = New(http.StatusUnprocessableEntity, "client_mismatch",
-		"Тест, проект и сотрудник относятся к разным клиентам")
+		"Тестирование, проект и сотрудник относятся к разным клиентам")
 	ErrAttemptStarted = New(http.StatusConflict, "attempt_already_started",
 		"Попытка уже начата")
 	ErrOptionNotInQuestion = New(http.StatusUnprocessableEntity, "option_not_in_question",
@@ -39,7 +39,6 @@ var constraintErrors = map[string]*Error{
 	"attempt_questions_selected_ck":     ErrOptionNotInQuestion,
 	"users_login_uq":                    ErrAlreadyExists,
 	"topics_sibling_name_uq":            ErrAlreadyExists,
-	"projects_client_code_uq":           ErrAlreadyExists,
 	"clients_code_uq":                   ErrAlreadyExists,
 	"software_name_uq":                  ErrAlreadyExists,
 	"software_short_name_uq":            ErrAlreadyExists,

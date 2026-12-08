@@ -243,7 +243,7 @@ func sameID(a, b *int64) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
 
-// Delete удаляет тему без подтем, вопросов, импортов и правил тестов; иначе — архив (FR-PT-4).
+// Delete удаляет тему без подтем, вопросов, импортов и правил тестирований; иначе — архив (FR-PT-4).
 func (s *Topics) Delete(ctx context.Context, p *auth.Principal, id int64) error {
 	if !p.Can(auth.PermCatalogManage) {
 		return apierr.ErrForbidden

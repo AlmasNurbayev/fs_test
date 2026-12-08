@@ -153,7 +153,7 @@ func (h *softwareHandlers) update(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, toSoftware(s))
 }
 
-// remove — DELETE /software/{softwareId}: только ПО без версий, вопросов и тестов.
+// remove — DELETE /software/{softwareId}: только ПО без версий, вопросов и тестирований.
 func (h *softwareHandlers) remove(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "softwareId")
 	if err != nil {

@@ -246,9 +246,14 @@ export function Select<V extends string>({ label, value, onChange, options, allL
   )
 }
 
-export function CheckboxInput({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+export function CheckboxInput({ label, value, onChange, disabled }: {
+  label: string
+  value: boolean
+  onChange: (v: boolean) => void
+  disabled?: boolean
+}) {
   return (
-    <Checkbox isSelected={value} onChange={onChange} className="ui-checkbox">
+    <Checkbox isSelected={value} onChange={onChange} isDisabled={disabled} className="ui-checkbox">
       <span className="ui-checkbox__box" aria-hidden="true" />
       {label}
     </Checkbox>

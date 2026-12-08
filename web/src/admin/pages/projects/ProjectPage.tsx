@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, useLocation } from 'wouter'
+import { Link, useLocation, useSearch } from 'wouter'
 
 import { api, can, isApiError, unwrap, type Project } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
@@ -10,23 +10,28 @@ import { formatDateTime } from '@shared/format'
 import { projectSchema, type ProjectForm } from '@shared/schemas'
 import { useMe } from '@shared/session'
 
+import { ClientRef } from '../../components/OwnerLinks'
 import { SwitchField } from '../../form/fields'
 import { applyServerErrors } from '../../form/serverErrors'
 import { useI18n } from '../../i18n'
 import { Button, Loading } from '../../ui/Button'
 import { Alert, Card, Result, Tag } from '../../ui/Card'
 import { ConfirmButton } from '../../ui/overlays'
+import { Tabs } from '../../ui/Tabs'
 import { toast } from '../../ui/toast'
+import { ProjectTests } from '../tests/ProjectTests'
 import { ProjectFields } from './ProjectFields'
 import { PROJECT_FIELDS, projectBody, projectToForm } from './projectForm'
 
 /**
- * Карточка проекта (FR-PT-1): правка, архивация и удаление — администратор и менеджер
- * своих клиентов; методист — только просмотр (решение 26). Клиент проекта не меняется.
+ * Карточка проекта (FR-PT-1) на двух вкладках: основные данные (правка, архивация и удаление —
+ * администратор и менеджер своих клиентов; методист только смотрит, решение 26) и тестирования.
+ * `?tab=tests` открывает вторую. Клиент проекта не меняется.
  */
 export default function ProjectPage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
   const me = useMe().data
+  const tab = new URLSearchParams(useSearch()).get('tab') ?? undefined
   const project = useQuery({
     queryKey: ['projects', id],
     queryFn: () => unwrap(api.GET('/projects/{projectId}', { params: { path: { projectId: id } } })),
@@ -41,24 +46,39 @@ export default function ProjectPage({ id }: { id: number }) {
   if (project.isError || !project.data) return <Result title={errorText(project.error, tryT)} actions={back('/clients')} />
   const p = project.data
   const manage = can(me, 'clients.manage')
-  return (
+  const main = (
     <>
-      <Card title={t('project.title', { name: p.name })} extra={back(`/clients/${p.client_id}`)}>
-        <p className="ui-muted">
-          {t('project.client', { name: p.client_name })} · {t('project.createdAt', { at: formatDateTime(p.created_at) })} ·{' '}
-          {p.is_active ? <Tag tone="success">{t('projects.active')}</Tag> : <Tag>{t('projects.archived')}</Tag>}
-        </p>
-        {manage ? <EditProjectForm key={p.updated_at} project={p} /> : <ProjectDetails project={p} />}
-      </Card>
-      {manage && <DeleteProjectCard project={p} />}
+      <p className="ui-muted">
+        <ClientRef id={p.client_id} name={p.client_name} /> · {t('project.createdAt', { at: formatDateTime(p.created_at) })} ·{' '}
+        {p.is_active ? <Tag tone="success">{t('projects.active')}</Tag> : <Tag>{t('projects.archived')}</Tag>}
+      </p>
+      {manage ? <EditProjectForm key={p.updated_at} project={p} /> : <ProjectDetails project={p} />}
+      {manage && <DeleteProject project={p} />}
     </>
+  )
+  return (
+    <Card title={t('project.title', { name: p.name })} extra={back(`/clients/${p.client_id}?tab=projects`)}>
+      {can(me, 'tests.manage') ? (
+        // key: при переходе к другому проекту — снова первая вкладка и чистые формы.
+        <Tabs
+          key={p.id}
+          label={t('project.tabs')}
+          defaultId={tab}
+          items={[
+            { id: 'main', title: t('project.tabMain'), content: main },
+            { id: 'tests', title: t('tests.title'), content: <ProjectTests project={p} /> },
+          ]}
+        />
+      ) : (
+        main
+      )}
+    </Card>
   )
 }
 
 function ProjectDetails({ project: p }: { project: Project }) {
   const { t } = useI18n()
   const rows: [string, string | null][] = [
-    [t('project.code'), p.code],
     [t('project.description'), p.description],
   ]
   return (
@@ -96,12 +116,9 @@ function EditProjectForm({ project }: { project: Project }) {
       if (p.is_active === project.is_active) toast.success(t('common.saved'))
       else toast.success(p.is_active ? t('project.restored') : t('project.archived'))
     },
-    onError: (err) => {
-      applyServerErrors(err, setError, PROJECT_FIELDS, tryT)
-      if (isApiError(err, 'already_exists')) setError('code', { type: 'server', message: t('project.codeTaken') })
-    },
+    onError: (err) => applyServerErrors(err, setError, PROJECT_FIELDS, tryT),
   })
-  const showAlert = save.isError && !isApiError(save.error, 'validation_failed') && !isApiError(save.error, 'already_exists')
+  const showAlert = save.isError && !isApiError(save.error, 'validation_failed')
 
   return (
     <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="fs-narrow-form">
@@ -115,8 +132,8 @@ function EditProjectForm({ project }: { project: Project }) {
   )
 }
 
-/** Удаление проекта без тестов; с тестами — только архив (FR-PT-1). */
-function DeleteProjectCard({ project }: { project: Project }) {
+/** Удаление проекта без тестирований; с тестированиями — только архив (FR-PT-1). */
+function DeleteProject({ project }: { project: Project }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
   const [, navigate] = useLocation()
@@ -126,16 +143,16 @@ function DeleteProjectCard({ project }: { project: Project }) {
       qc.removeQueries({ queryKey: ['projects', project.id] })
       await qc.invalidateQueries({ queryKey: ['projects'] })
       toast.success(t('project.deleted'))
-      navigate(`/clients/${project.client_id}`)
+      navigate(`/clients/${project.client_id}?tab=projects`)
     },
     onError: (err: unknown) => toast.error(errorText(err, tryT)),
   })
   return (
-    <Card>
+    <div className="fs-section">
       <p className="ui-muted">{t('project.deleteHint')}</p>
       <ConfirmButton question={t('project.deleteConfirm')} onConfirm={() => remove.mutate()} loading={remove.isPending}>
         {t('project.delete')}
       </ConfirmButton>
-    </Card>
+    </div>
   )
 }

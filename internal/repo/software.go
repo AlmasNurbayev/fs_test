@@ -126,7 +126,7 @@ func UpdateSoftware(ctx context.Context, q db.DBTX, id int64, f SoftwareFields, 
 	return err
 }
 
-// DeleteSoftware удаляет ПО. Если на него ссылаются версии, вопросы или тесты, база
+// DeleteSoftware удаляет ПО. Если на него ссылаются версии, вопросы или тестирования, база
 // отклонит удаление по внешнему ключу.
 func DeleteSoftware(ctx context.Context, q db.DBTX, id int64) error {
 	tag, err := q.Exec(ctx, `DELETE FROM software WHERE id = $1`, id)
@@ -173,7 +173,7 @@ func CreateVersion(ctx context.Context, q db.DBTX, softwareID int64, major, mino
 }
 
 // SetVersionActive меняет признак активности версии. Номера версии не меняются:
-// на них ссылаются вопросы и тесты.
+// на них ссылаются вопросы и тестирования.
 func SetVersionActive(ctx context.Context, q db.DBTX, id int64, active bool) error {
 	tag, err := q.Exec(ctx, `UPDATE software_versions SET is_active = $2 WHERE id = $1`, id, active)
 	if err == nil && tag.RowsAffected() == 0 {
@@ -182,7 +182,7 @@ func SetVersionActive(ctx context.Context, q db.DBTX, id int64, active bool) err
 	return err
 }
 
-// DeleteVersion удаляет версию. Если на неё ссылаются вопросы или тесты, база отклонит
+// DeleteVersion удаляет версию. Если на неё ссылаются вопросы или тестирования, база отклонит
 // удаление по внешнему ключу.
 func DeleteVersion(ctx context.Context, q db.DBTX, id int64) error {
 	tag, err := q.Exec(ctx, `DELETE FROM software_versions WHERE id = $1`, id)

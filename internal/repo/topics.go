@@ -143,7 +143,7 @@ func UpdateTopic(ctx context.Context, q db.DBTX, id int64, f TopicFields, active
 	return err
 }
 
-// DeleteTopic удаляет тему. Подтемы, вопросы, импорты и правила тестов не дадут удалить
+// DeleteTopic удаляет тему. Подтемы, вопросы, импорты и правила тестирований не дадут удалить
 // её по внешнему ключу.
 func DeleteTopic(ctx context.Context, q db.DBTX, id int64) error {
 	tag, err := q.Exec(ctx, `DELETE FROM topics WHERE id = $1`, id)
@@ -179,7 +179,7 @@ ORDER BY lower(s.short_name), s.id, v.sort_key`, topicID)
 	})
 }
 
-// TopicNoSoftwareCount — вопросы темы без ПО: они подходят к тесту любой версии.
+// TopicNoSoftwareCount — вопросы темы без ПО: они подходят к тестированию любой версии.
 func TopicNoSoftwareCount(ctx context.Context, q db.DBTX, topicID int64) (total, active int, err error) {
 	err = q.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE is_active)
 FROM questions WHERE topic_id = $1 AND software_id IS NULL`, topicID).Scan(&total, &active)

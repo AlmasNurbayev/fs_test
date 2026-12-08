@@ -18,7 +18,7 @@ import (
 const MaxVersionNumber = 9999
 
 // Software — справочник ПО и версий (FR-PT-7). Ведут администратор и менеджер
-// (catalog.manage); читают все сотрудники организатора: версии нужны в тестах и отчётах.
+// (catalog.manage); читают все сотрудники организатора: версии нужны в тестированиях и отчётах.
 type Software struct {
 	auth *Auth
 }
@@ -102,7 +102,7 @@ func (s *Software) Create(ctx context.Context, p *auth.Principal, f repo.Softwar
 	return repo.GetSoftware(ctx, s.auth.pool, id)
 }
 
-// Update меняет ПО; is_active: false — архив: ПО не предлагается в новых вопросах и тестах,
+// Update меняет ПО; is_active: false — архив: ПО не предлагается в новых вопросах и тестированиях,
 // а то, что на него уже ссылается, не меняется.
 func (s *Software) Update(ctx context.Context, p *auth.Principal, id int64, in SoftwareInput) (repo.Software, error) {
 	if !p.Can(auth.PermCatalogManage) {
@@ -117,7 +117,7 @@ func (s *Software) Update(ctx context.Context, p *auth.Principal, id int64, in S
 	return repo.GetSoftware(ctx, s.auth.pool, id)
 }
 
-// Delete удаляет ПО без версий, вопросов и тестов; иначе — архивация.
+// Delete удаляет ПО без версий, вопросов и тестирований; иначе — архивация.
 func (s *Software) Delete(ctx context.Context, p *auth.Principal, id int64) error {
 	if !p.Can(auth.PermCatalogManage) {
 		return apierr.ErrForbidden
@@ -162,7 +162,7 @@ func (s *Software) SetVersionActive(ctx context.Context, p *auth.Principal, id i
 	return repo.GetVersion(ctx, s.auth.pool, id)
 }
 
-// DeleteVersion удаляет версию, на которую не ссылаются вопросы и тесты.
+// DeleteVersion удаляет версию, на которую не ссылаются вопросы и тестирования.
 func (s *Software) DeleteVersion(ctx context.Context, p *auth.Principal, id int64) error {
 	if !p.Can(auth.PermCatalogManage) {
 		return apierr.ErrForbidden

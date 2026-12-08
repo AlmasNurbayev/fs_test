@@ -18,7 +18,6 @@ type projectDTO struct {
 	ID          int64     `json:"id"`
 	ClientID    int64     `json:"client_id"`
 	ClientName  string    `json:"client_name"`
-	Code        string    `json:"code"`
 	Name        string    `json:"name"`
 	Description *string   `json:"description"`
 	IsActive    bool      `json:"is_active"`
@@ -28,20 +27,19 @@ type projectDTO struct {
 
 func toProject(p repo.Project) projectDTO {
 	return projectDTO{
-		ID: p.ID, ClientID: p.ClientID, ClientName: p.ClientName, Code: p.Code, Name: p.Name,
+		ID: p.ID, ClientID: p.ClientID, ClientName: p.ClientName, Name: p.Name,
 		Description: p.Description, IsActive: p.IsActive, CreatedAt: p.CreatedAt.UTC(), UpdatedAt: p.UpdatedAt.UTC(),
 	}
 }
 
 type projectReq struct {
 	ClientID    int64   `json:"client_id"`
-	Code        string  `json:"code"`
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
 }
 
 func (p projectReq) fields() repo.ProjectFields {
-	return repo.ProjectFields{Code: p.Code, Name: p.Name, Description: p.Description}
+	return repo.ProjectFields{Name: p.Name, Description: p.Description}
 }
 
 // list — GET /projects?client_id= (FR-PT-1, NFR-P-5).
@@ -129,7 +127,6 @@ func (h *projectHandlers) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Code        string  `json:"code"`
 		Name        string  `json:"name"`
 		Description *string `json:"description"`
 		IsActive    *bool   `json:"is_active"`
@@ -143,7 +140,7 @@ func (h *projectHandlers) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.svc.Update(r.Context(), PrincipalFrom(r.Context()), id, service.ProjectInput{
-		ProjectFields: repo.ProjectFields{Code: req.Code, Name: req.Name, Description: req.Description},
+		ProjectFields: repo.ProjectFields{Name: req.Name, Description: req.Description},
 		IsActive:      *req.IsActive,
 	})
 	if err != nil {
@@ -153,7 +150,7 @@ func (h *projectHandlers) update(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, toProject(p))
 }
 
-// remove — DELETE /projects/{projectId}: только проект без тестов.
+// remove — DELETE /projects/{projectId}: только проект без тестирований.
 func (h *projectHandlers) remove(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "projectId")
 	if err != nil {

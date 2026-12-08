@@ -508,7 +508,7 @@ export interface paths {
         /**
          * Список проектов (FR-PT-1)
          * @description Администратор и методист видят проекты всех клиентов, менеджер — своих (FR-ROLE-2,
-         *     решение 26). Методист только читает: проекты нужны ему для тестов.
+         *     решение 26). Методист только читает: проекты нужны ему для тестирований.
          */
         get: operations["listProjects"];
         put?: never;
@@ -547,8 +547,8 @@ export interface paths {
         put: operations["updateProject"];
         post?: never;
         /**
-         * Удалить проект без тестов
-         * @description Проект с тестами не удаляется (`409 project_in_use`) — только архивируется.
+         * Удалить проект без тестирований
+         * @description Проект с тестированиями не удаляется (`409 project_in_use`) — только архивируется.
          */
         delete: operations["deleteProject"];
         options?: never;
@@ -593,14 +593,14 @@ export interface paths {
         get: operations["getSoftware"];
         /**
          * Изменить или архивировать ПО
-         * @description `is_active: false` — архив: ПО не предлагается в новых вопросах и тестах, а то,
+         * @description `is_active: false` — архив: ПО не предлагается в новых вопросах и тестированиях, а то,
          *     что на него уже ссылается, не меняется.
          */
         put: operations["updateSoftware"];
         post?: never;
         /**
          * Удалить ПО без версий
-         * @description ПО с версиями, вопросами или тестами не удаляется (`409 software_in_use`) — только архивируется.
+         * @description ПО с версиями, вопросами или тестированиями не удаляется (`409 software_in_use`) — только архивируется.
          */
         delete: operations["deleteSoftware"];
         options?: never;
@@ -623,7 +623,7 @@ export interface paths {
          * Добавить версию ПО (FR-PT-7, решение 71)
          * @description Версия — мажор, минор и релиз (по умолчанию 0), каждое число от 0 до 9999.
          *     Тройка уникальна в пределах ПО (`409 already_exists`). Номера потом не меняются:
-         *     на версию ссылаются вопросы и тесты.
+         *     на версию ссылаются вопросы и тестирования.
          */
         post: operations["createSoftwareVersion"];
         delete?: never;
@@ -650,7 +650,7 @@ export interface paths {
         post?: never;
         /**
          * Удалить неиспользованную версию
-         * @description Версия, на которую ссылаются вопросы или тесты, не удаляется (`409 software_in_use`).
+         * @description Версия, на которую ссылаются вопросы или тестирования, не удаляется (`409 software_in_use`).
          */
         delete: operations["deleteSoftwareVersion"];
         options?: never;
@@ -727,7 +727,7 @@ export interface paths {
         post?: never;
         /**
          * Удалить тему без подтем и вопросов (FR-PT-4)
-         * @description Тема с подтемами, вопросами, импортами или правилами тестов не удаляется (`409 topic_in_use`) — только архивируется.
+         * @description Тема с подтемами, вопросами, импортами или правилами тестирований не удаляется (`409 topic_in_use`) — только архивируется.
          */
         delete: operations["deleteTopic"];
         options?: never;
@@ -917,10 +917,424 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список тестирований
+         * @description Администратор и менеджер (`tests.manage`); менеджер, ограниченный списком клиентов,
+         *     видит тестирования своих клиентов (FR-ROLE-2).
+         */
+        get: operations["listTests"];
+        put?: never;
+        /**
+         * Создать черновик тестирования (FR-T-1)
+         * @description Название — на русском, казахском или обоих; хотя бы одно правило «тема → N вопросов» из
+         *     библиотеки или тем клиента проекта (FR-OWN-2) и хотя бы один язык прохождения.
+         *
+         *     На каждом отмеченном языке вопросов должно хватать по каждому правилу, иначе
+         *     `422 not_enough_questions` с `details.shortages` (FR-T-4, FR-T-16). Правило по теме с
+         *     подтемами делит вопросы с правилами по её подтемам, поэтому ему нужно покрыть и их.
+         *
+         *     Проект чужого клиента — `404`, проект в архиве — `409 project_archived`.
+         */
+        post: operations["createTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tests/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сколько вопросов есть под правила (FR-T-16)
+         * @description Подсчёт для ещё не сохранённых правил: по каждому правилу и всего без повторов, на русском
+         *     и казахском. `question_count: 0` — число ещё не введено. Ничего не сохраняет.
+         */
+        post: operations["previewTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tests/{testId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Тестирование с правилами и подсчётом вопросов
+         * @description Тестирование чужого клиента — `404`.
+         */
+        get: operations["getTest"];
+        /**
+         * Изменить тестирование (FR-T-14)
+         * @description Пока тестирование не назначалось, меняется всё, кроме проекта; после первого назначения —
+         *     `409 test_assigned`. Проверки — как при создании.
+         */
+        put: operations["updateTest"];
+        post?: never;
+        /**
+         * Удалить тестирование (решение 90)
+         * @description Только ни разу не назначенное, иначе `409 test_assigned`.
+         */
+        delete: operations["deleteTest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tests/{testId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Опубликовать (FR-T-12)
+         * @description Назначать можно только опубликованное. Темы правил и достаточность вопросов проверяются
+         *     заново: `422 validation` (тема в архиве) или `422 not_enough_questions`. Тестирование в
+         *     архиве — `409 test_archived`, проект в архиве — `409 project_archived`. Повтор ничего не
+         *     меняет.
+         */
+        post: operations["publishTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tests/{testId}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Вернуть в черновик (FR-T-14)
+         * @description Только пока тестирование не назначалось, иначе `409 test_assigned`; в архиве —
+         *     `409 test_archived`.
+         */
+        post: operations["unpublishTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tests/{testId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Убрать в архив (FR-T-12)
+         * @description Новых назначений нет; выданные действуют до своего срока (решение 90). Повтор ничего не
+         *     меняет.
+         */
+        post: operations["archiveTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tests/{testId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Вернуть из архива (решение 90)
+         * @description Назначавшееся становится опубликованным, остальные — черновиком. Проект в архиве —
+         *     `409 project_archived`.
+         */
+        post: operations["restoreTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tests/{testId}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Копировать тестирование (FR-T-13)
+         * @description Черновик с теми же настройками и правилами в этом или другом проекте; к названию
+         *     добавляется пометка копии. Материал клиента к другому клиенту не переносится —
+         *     `409 test_client_material` (FR-OWN-3). Проект в архиве — `409 project_archived`.
+         */
+        post: operations["copyTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Вопросы клиента и признак «отключён для него» (FR-Q-10)
+         * @description Активные вопросы библиотеки и материала клиента — те, что могут попасть в его
+         *     тестирования. Чужой клиент — `404`.
+         */
+        get: operations["listClientQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/questions/{questionId}/exclusion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Отключить вопрос для клиента (FR-Q-10)
+         * @description Повтор ничего не меняет. Чужие клиент или вопрос — `404`.
+         */
+        put: operations["excludeQuestion"];
+        post?: never;
+        /**
+         * Включить вопрос для клиента обратно (FR-Q-10)
+         * @description Повтор ничего не меняет. Чужие клиент или вопрос — `404`.
+         */
+        delete: operations["includeQuestion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/disable-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Чему перестанет хватать вопросов после отключения (FR-Q-10)
+         * @description Опубликованные тестирования действующих проектов, которым без этих вопросов перестанет
+         *     хватать на каком-то из их языков; без `client_id` — отключение для всех. Ничего не меняет.
+         *     Тестирования клиентов вне области видимости только считаются (`other_tests`).
+         */
+        post: operations["disableImpact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        TestStatus: "draft" | "published" | "archived";
+        TestSummary: {
+            id: components["schemas"]["Id"];
+            project_id: components["schemas"]["Id"];
+            project_name: string;
+            client_id: components["schemas"]["Id"];
+            client_name: string;
+            name: string | null;
+            name_kk: string | null;
+            lang_ru: boolean;
+            lang_kk: boolean;
+            status: components["schemas"]["TestStatus"];
+            question_count: number;
+            /** Format: date-time */
+            first_assigned_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TestList: {
+            items: components["schemas"]["TestSummary"][];
+            total: number;
+        };
+        Test: {
+            id: components["schemas"]["Id"];
+            project_id: components["schemas"]["Id"];
+            client_id: components["schemas"]["Id"];
+            name: string | null;
+            name_kk: string | null;
+            lang_ru: boolean;
+            lang_kk: boolean;
+            status: components["schemas"]["TestStatus"];
+            question_count: number;
+            /** Format: date-time */
+            first_assigned_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            project_name: string;
+            project_active: boolean;
+            client_name: string;
+            description: string | null;
+            description_kk: string | null;
+            /** Format: int64 */
+            software_id: number | null;
+            /** Format: int64 */
+            software_version_id: number | null;
+            software_version: string | null;
+            time_limit_sec: number | null;
+            /** @enum {string} */
+            pass_mode: "percent" | "points";
+            pass_score: number;
+            max_attempts: number;
+            shuffle_questions: boolean;
+            shuffle_options: boolean;
+            /** @enum {string} */
+            result_visibility: "none" | "summary" | "review" | "review_with_answers";
+            issue_certificate: boolean;
+            rules: components["schemas"]["TestRule"][];
+            pool: components["schemas"]["TestPool"];
+        };
+        TestRule: {
+            topic_id: components["schemas"]["Id"];
+            include_subtopics: boolean;
+            question_count: number;
+            topic_name: string;
+            topic_name_kk: string | null;
+            /** Format: int64 */
+            owner_client_id: number | null;
+            topic_active: boolean;
+        };
+        TestRuleInput: {
+            topic_id: components["schemas"]["Id"];
+            include_subtopics: boolean;
+            question_count: number;
+        };
+        RulePool: {
+            needed: number;
+            ru: number;
+            kk: number;
+        };
+        TestPool: {
+            reserve_ratio: number;
+            total_needed: number;
+            ru: number;
+            kk: number;
+            rules: components["schemas"]["RulePool"][];
+        };
+        TestBody: {
+            name?: string | null;
+            name_kk?: string | null;
+            description?: string | null;
+            description_kk?: string | null;
+            lang_ru: boolean;
+            lang_kk: boolean;
+            /** Format: int64 */
+            software_version_id?: number | null;
+            time_limit_sec?: number | null;
+            /** @enum {string} */
+            pass_mode: "percent" | "points";
+            pass_score: number;
+            max_attempts: number;
+            shuffle_questions: boolean;
+            shuffle_options: boolean;
+            /** @enum {string} */
+            result_visibility: "none" | "summary" | "review" | "review_with_answers";
+            issue_certificate: boolean;
+            rules: components["schemas"]["TestRuleInput"][];
+        };
+        TestCreate: {
+            project_id: components["schemas"]["Id"];
+            name?: string | null;
+            name_kk?: string | null;
+            description?: string | null;
+            description_kk?: string | null;
+            lang_ru: boolean;
+            lang_kk: boolean;
+            /** Format: int64 */
+            software_version_id?: number | null;
+            time_limit_sec?: number | null;
+            /** @enum {string} */
+            pass_mode: "percent" | "points";
+            pass_score: number;
+            max_attempts: number;
+            shuffle_questions: boolean;
+            shuffle_options: boolean;
+            /** @enum {string} */
+            result_visibility: "none" | "summary" | "review" | "review_with_answers";
+            issue_certificate: boolean;
+            rules: components["schemas"]["TestRuleInput"][];
+        };
+        TestPreviewRequest: {
+            project_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            software_version_id?: number | null;
+            rules: components["schemas"]["TestRuleInput"][];
+        };
         /** Format: int64 */
         Id: number;
         Error: {
@@ -1043,7 +1457,6 @@ export interface components {
             id: components["schemas"]["Id"];
             client_id: components["schemas"]["Id"];
             client_name: string;
-            code: string;
             name: string;
             description: string | null;
             is_active: boolean;
@@ -1058,12 +1471,10 @@ export interface components {
         };
         ProjectCreate: {
             client_id: components["schemas"]["Id"];
-            code: string;
             name: string;
             description?: string | null;
         };
         ProjectUpdate: {
-            code: string;
             name: string;
             description?: string | null;
             is_active: boolean;
@@ -1313,6 +1724,25 @@ export interface components {
         QuestionList: {
             items: components["schemas"]["QuestionSummary"][];
             total: number;
+        };
+        ClientQuestionList: {
+            items: {
+                question: components["schemas"]["QuestionSummary"];
+                /** @description Отключён для этого клиента */
+                excluded: boolean;
+            }[];
+            total: number;
+        };
+        DisableImpact: {
+            tests: {
+                id: components["schemas"]["Id"];
+                name: string | null;
+                name_kk: string | null;
+                client_name: string;
+                project_name: string;
+                languages: ("ru" | "kk")[];
+            }[];
+            other_tests: number;
         };
         QuestionCreate: {
             topic_id: components["schemas"]["Id"];
@@ -1575,6 +2005,7 @@ export interface components {
         VersionId: components["schemas"]["Id"];
         TopicId: components["schemas"]["Id"];
         QuestionId: components["schemas"]["Id"];
+        TestId: components["schemas"]["Id"];
         ImageId: components["schemas"]["Id"];
         ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
@@ -2453,12 +2884,12 @@ export interface operations {
             query?: {
                 /** @description Только проекты этого клиента */
                 client_id?: components["schemas"]["Id"];
-                /** @description Поиск по названию и коду (подстрока, без учёта регистра) */
+                /** @description Поиск по названию (подстрока, без учёта регистра) */
                 q?: string;
                 /** @description false — архив */
                 is_active?: boolean;
                 /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
-                sort?: "name" | "-name" | "code" | "-code" | "client" | "-client" | "created_at" | "-created_at";
+                sort?: "name" | "-name" | "client" | "-client" | "created_at" | "-created_at";
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };
@@ -3321,6 +3752,473 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listTests: {
+        parameters: {
+            query?: {
+                project_id?: components["schemas"]["Id"];
+                /** @description `current` — всё, кроме архива */
+                status?: "draft" | "published" | "archived" | "current";
+                /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */
+                sort?: "name" | "-name" | "created_at" | "-created_at" | "updated_at" | "-updated_at";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница списка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestCreate"];
+            };
+        };
+        responses: {
+            /** @description Тестирование создано */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Test"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    previewTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Подсчёт вопросов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Тестирование */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Test"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestBody"];
+            };
+        };
+        responses: {
+            /** @description Тестирование изменено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Test"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Удалено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    publishTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Тестирование */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Test"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    unpublishTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Тестирование */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Test"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    archiveTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Тестирование */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Test"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    restoreTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Тестирование */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Test"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    copyTest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    project_id: components["schemas"]["Id"];
+                };
+            };
+        };
+        responses: {
+            /** @description Копия создана */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Test"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listClientQuestions: {
+        parameters: {
+            query?: {
+                topic_id?: components["schemas"]["Id"];
+                subtopics?: boolean;
+                /** @description Только отключённые (true) или только выдаваемые (false) этому клиенту */
+                excluded?: boolean;
+                q?: string;
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница списка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientQuestionList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    excludeQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    includeQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    disableImpact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    question_ids: components["schemas"]["Id"][];
+                    client_id?: components["schemas"]["Id"];
+                };
+            };
+        };
+        responses: {
+            /** @description Что останется без вопросов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisableImpact"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
 }

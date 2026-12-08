@@ -6,6 +6,7 @@ import { errorText, fieldText } from '@shared/i18n/errors'
 import { Markdown } from '@shared/markdown/Markdown'
 import { textOrNull } from '@shared/schemas'
 
+import { DisableWarning } from '../../components/DisableImpact'
 import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Alert, Tag } from '../../ui/Card'
@@ -205,6 +206,7 @@ export function UsedQuestion({ question: q }: { question: Question }) {
           />
         )}
         <SwitchInput label={t('question.active')} hint={t('question.activeHint')} value={active} onChange={setActive} />
+        {q.is_active && !active && <DisableWarning questionIds={[q.id]} />}
         {save.isError && !isApiError(save.error, 'validation_failed') && <Alert tone="error" title={errorText(save.error, tryT)} />}
         <Button variant="primary" type="submit" loading={save.isPending}>
           {t('common.save')}

@@ -37,6 +37,8 @@ tags:
     description: Темы банка вопросов — дерево по владельцам, количество вопросов, архивация (FR-PT-1a…4, решение 72)
   - name: questions
     description: Банк вопросов — вопросы и варианты ответа (FR-Q-1…4, FR-Q-7, FR-Q-11)
+  - name: tests
+    description: Тестирования проектов (4.6)
   - name: system
     description: Служебное
 
@@ -905,7 +907,7 @@ paths:
       summary: Список проектов (FR-PT-1)
       description: |
         Администратор и методист видят проекты всех клиентов, менеджер — своих (FR-ROLE-2,
-        решение 26). Методист только читает: проекты нужны ему для тестов.
+        решение 26). Методист только читает: проекты нужны ему для тестирований.
       parameters:
         - name: client_id
           in: query
@@ -914,7 +916,7 @@ paths:
             $ref: '#/components/schemas/Id'
         - name: q
           in: query
-          description: Поиск по названию и коду (подстрока, без учёта регистра)
+          description: Поиск по названию (подстрока, без учёта регистра)
           schema:
             type: string
             maxLength: 200
@@ -928,7 +930,7 @@ paths:
           description: Поле сортировки, с минусом — по убыванию (NFR-P-5)
           schema:
             type: string
-            enum: [name, -name, code, -code, client, -client, created_at, -created_at]
+            enum: [name, -name, client, -client, created_at, -created_at]
             default: name
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
@@ -1043,8 +1045,8 @@ paths:
     delete:
       tags: [projects]
       operationId: deleteProject
-      summary: Удалить проект без тестов
-      description: Проект с тестами не удаляется (`409 project_in_use`) — только архивируется.
+      summary: Удалить проект без тестирований
+      description: Проект с тестированиями не удаляется (`409 project_in_use`) — только архивируется.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       responses:
@@ -1159,7 +1161,7 @@ paths:
       operationId: updateSoftware
       summary: Изменить или архивировать ПО
       description: |
-        `is_active: false` — архив: ПО не предлагается в новых вопросах и тестах, а то,
+        `is_active: false` — архив: ПО не предлагается в новых вопросах и тестированиях, а то,
         что на него уже ссылается, не меняется.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
@@ -1192,7 +1194,7 @@ paths:
       tags: [software]
       operationId: deleteSoftware
       summary: Удалить ПО без версий
-      description: ПО с версиями, вопросами или тестами не удаляется (`409 software_in_use`) — только архивируется.
+      description: ПО с версиями, вопросами или тестированиями не удаляется (`409 software_in_use`) — только архивируется.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       responses:
@@ -1219,7 +1221,7 @@ paths:
       description: |
         Версия — мажор, минор и релиз (по умолчанию 0), каждое число от 0 до 9999.
         Тройка уникальна в пределах ПО (`409 already_exists`). Номера потом не меняются:
-        на версию ссылаются вопросы и тесты.
+        на версию ссылаются вопросы и тестирования.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       requestBody:
@@ -1285,7 +1287,7 @@ paths:
       tags: [software]
       operationId: deleteSoftwareVersion
       summary: Удалить неиспользованную версию
-      description: Версия, на которую ссылаются вопросы или тесты, не удаляется (`409 software_in_use`).
+      description: Версия, на которую ссылаются вопросы или тестирования, не удаляется (`409 software_in_use`).
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       responses:
@@ -1455,7 +1457,7 @@ paths:
       tags: [topics]
       operationId: deleteTopic
       summary: Удалить тему без подтем и вопросов (FR-PT-4)
-      description: Тема с подтемами, вопросами, импортами или правилами тестов не удаляется (`409 topic_in_use`) — только архивируется.
+      description: Тема с подтемами, вопросами, импортами или правилами тестирований не удаляется (`409 topic_in_use`) — только архивируется.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       responses:
@@ -1881,6 +1883,499 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /tests:
+    get:
+      tags: [tests]
+      operationId: listTests
+      summary: Список тестирований
+      description: |
+        Администратор и менеджер (`tests.manage`); менеджер, ограниченный списком клиентов,
+        видит тестирования своих клиентов (FR-ROLE-2).
+      parameters:
+        - name: project_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: status
+          in: query
+          description: '`current` — всё, кроме архива'
+          schema:
+            type: string
+            enum: [draft, published, archived, current]
+        - name: sort
+          in: query
+          description: Поле сортировки, с минусом — по убыванию (NFR-P-5)
+          schema:
+            type: string
+            enum: [name, -name, created_at, -created_at, updated_at, -updated_at]
+            default: name
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [tests]
+      operationId: createTest
+      summary: Создать черновик тестирования (FR-T-1)
+      description: |
+        Название — на русском, казахском или обоих; хотя бы одно правило «тема → N вопросов» из
+        библиотеки или тем клиента проекта (FR-OWN-2) и хотя бы один язык прохождения.
+
+        На каждом отмеченном языке вопросов должно хватать по каждому правилу, иначе
+        `422 not_enough_questions` с `details.shortages` (FR-T-4, FR-T-16). Правило по теме с
+        подтемами делит вопросы с правилами по её подтемам, поэтому ему нужно покрыть и их.
+
+        Проект чужого клиента — `404`, проект в архиве — `409 project_archived`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestCreate'
+      responses:
+        '201':
+          description: Тестирование создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /tests/preview:
+    post:
+      tags: [tests]
+      operationId: previewTest
+      summary: Сколько вопросов есть под правила (FR-T-16)
+      description: |
+        Подсчёт для ещё не сохранённых правил: по каждому правилу и всего без повторов, на русском
+        и казахском. `question_count: 0` — число ещё не введено. Ничего не сохраняет.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestPreviewRequest'
+      responses:
+        '200':
+          description: Подсчёт вопросов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestPool'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /tests/{testId}:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    get:
+      tags: [tests]
+      operationId: getTest
+      summary: Тестирование с правилами и подсчётом вопросов
+      description: Тестирование чужого клиента — `404`.
+      responses:
+        '200':
+          description: Тестирование
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [tests]
+      operationId: updateTest
+      summary: Изменить тестирование (FR-T-14)
+      description: |
+        Пока тестирование не назначалось, меняется всё, кроме проекта; после первого назначения —
+        `409 test_assigned`. Проверки — как при создании.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestBody'
+      responses:
+        '200':
+          description: Тестирование изменено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [tests]
+      operationId: deleteTest
+      summary: Удалить тестирование (решение 90)
+      description: Только ни разу не назначенное, иначе `409 test_assigned`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Удалено
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /tests/{testId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [tests]
+      operationId: publishTest
+      summary: Опубликовать (FR-T-12)
+      description: |
+        Назначать можно только опубликованное. Темы правил и достаточность вопросов проверяются
+        заново: `422 validation` (тема в архиве) или `422 not_enough_questions`. Тестирование в
+        архиве — `409 test_archived`, проект в архиве — `409 project_archived`. Повтор ничего не
+        меняет.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Тестирование
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /tests/{testId}/unpublish:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [tests]
+      operationId: unpublishTest
+      summary: Вернуть в черновик (FR-T-14)
+      description: |
+        Только пока тестирование не назначалось, иначе `409 test_assigned`; в архиве —
+        `409 test_archived`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Тестирование
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /tests/{testId}/archive:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [tests]
+      operationId: archiveTest
+      summary: Убрать в архив (FR-T-12)
+      description: |
+        Новых назначений нет; выданные действуют до своего срока (решение 90). Повтор ничего не
+        меняет.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Тестирование
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /tests/{testId}/restore:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [tests]
+      operationId: restoreTest
+      summary: Вернуть из архива (решение 90)
+      description: |
+        Назначавшееся становится опубликованным, остальные — черновиком. Проект в архиве —
+        `409 project_archived`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Тестирование
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /tests/{testId}/copy:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [tests]
+      operationId: copyTest
+      summary: Копировать тестирование (FR-T-13)
+      description: |
+        Черновик с теми же настройками и правилами в этом или другом проекте; к названию
+        добавляется пометка копии. Материал клиента к другому клиенту не переносится —
+        `409 test_client_material` (FR-OWN-3). Проект в архиве — `409 project_archived`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project_id]
+              properties:
+                project_id:
+                  $ref: '#/components/schemas/Id'
+              additionalProperties: false
+      responses:
+        '201':
+          description: Копия создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Test'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /clients/{clientId}/questions:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    get:
+      tags: [questions]
+      operationId: listClientQuestions
+      summary: Вопросы клиента и признак «отключён для него» (FR-Q-10)
+      description: |
+        Активные вопросы библиотеки и материала клиента — те, что могут попасть в его
+        тестирования. Чужой клиент — `404`.
+      parameters:
+        - name: topic_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: subtopics
+          in: query
+          schema:
+            type: boolean
+        - name: excluded
+          in: query
+          description: Только отключённые (true) или только выдаваемые (false) этому клиенту
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientQuestionList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /clients/{clientId}/questions/{questionId}/exclusion:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+      - $ref: '#/components/parameters/QuestionId'
+    put:
+      tags: [questions]
+      operationId: excludeQuestion
+      summary: Отключить вопрос для клиента (FR-Q-10)
+      description: Повтор ничего не меняет. Чужие клиент или вопрос — `404`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Готово
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [questions]
+      operationId: includeQuestion
+      summary: Включить вопрос для клиента обратно (FR-Q-10)
+      description: Повтор ничего не меняет. Чужие клиент или вопрос — `404`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Готово
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /questions/disable-impact:
+    post:
+      tags: [questions]
+      operationId: disableImpact
+      summary: Чему перестанет хватать вопросов после отключения (FR-Q-10)
+      description: |
+        Опубликованные тестирования действующих проектов, которым без этих вопросов перестанет
+        хватать на каком-то из их языков; без `client_id` — отключение для всех. Ничего не меняет.
+        Тестирования клиентов вне области видимости только считаются (`other_tests`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question_ids]
+              properties:
+                question_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: '#/components/schemas/Id'
+                client_id:
+                  $ref: '#/components/schemas/Id'
+              additionalProperties: false
+      responses:
+        '200':
+          description: Что останется без вопросов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisableImpact'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
 
 components:
   securitySchemes:
@@ -1943,6 +2438,12 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Id'
+    TestId:
+      name: testId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
     ImageId:
       name: imageId
       in: path
@@ -1997,6 +2498,365 @@ components:
             $ref: '#/components/schemas/Error'
 
   schemas:
+    TestStatus:
+      type: string
+      enum: [draft, published, archived]
+
+    TestSummary:
+      type: object
+      required: [id, project_id, project_name, client_id, client_name, name, name_kk, lang_ru, lang_kk, status, question_count, first_assigned_at, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        project_id:
+          $ref: '#/components/schemas/Id'
+        project_name:
+          type: string
+        client_id:
+          $ref: '#/components/schemas/Id'
+        client_name:
+          type: string
+        name:
+          type: string
+          nullable: true
+        name_kk:
+          type: string
+          nullable: true
+        lang_ru:
+          type: boolean
+        lang_kk:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/TestStatus'
+        question_count:
+          type: integer
+          minimum: 0
+        first_assigned_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    TestList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestSummary'
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    Test:
+      type: object
+      required: [id, project_id, client_id, name, name_kk, lang_ru, lang_kk, status, question_count, first_assigned_at, created_at, updated_at, project_name, project_active, client_name, description, description_kk, software_id, software_version_id, software_version, time_limit_sec, pass_mode, pass_score, max_attempts, shuffle_questions, shuffle_options, result_visibility, issue_certificate, rules, pool]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        project_id:
+          $ref: '#/components/schemas/Id'
+        client_id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+          nullable: true
+        name_kk:
+          type: string
+          nullable: true
+        lang_ru:
+          type: boolean
+        lang_kk:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/TestStatus'
+        question_count:
+          type: integer
+          minimum: 0
+        first_assigned_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        project_name:
+          type: string
+        project_active:
+          type: boolean
+        client_name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        description_kk:
+          type: string
+          nullable: true
+        software_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        software_version_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        software_version:
+          type: string
+          nullable: true
+        time_limit_sec:
+          type: integer
+          nullable: true
+        pass_mode:
+          type: string
+          enum: [percent, points]
+        pass_score:
+          type: number
+        max_attempts:
+          type: integer
+        shuffle_questions:
+          type: boolean
+        shuffle_options:
+          type: boolean
+        result_visibility:
+          type: string
+          enum: [none, summary, review, review_with_answers]
+        issue_certificate:
+          type: boolean
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRule'
+        pool:
+          $ref: '#/components/schemas/TestPool'
+      additionalProperties: false
+
+    TestRule:
+      type: object
+      required: [topic_id, include_subtopics, question_count, topic_name, topic_name_kk, owner_client_id, topic_active]
+      properties:
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        include_subtopics:
+          type: boolean
+        question_count:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        topic_name:
+          type: string
+        topic_name_kk:
+          type: string
+          nullable: true
+        owner_client_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        topic_active:
+          type: boolean
+      additionalProperties: false
+
+    TestRuleInput:
+      type: object
+      required: [topic_id, include_subtopics, question_count]
+      properties:
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        include_subtopics:
+          type: boolean
+        question_count:
+          type: integer
+          minimum: 0
+          maximum: 1000
+      additionalProperties: false
+
+    RulePool:
+      type: object
+      required: [needed, ru, kk]
+      properties:
+        needed:
+          type: integer
+          minimum: 0
+        ru:
+          type: integer
+          minimum: 0
+        kk:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    TestPool:
+      type: object
+      required: [reserve_ratio, total_needed, ru, kk, rules]
+      properties:
+        reserve_ratio:
+          type: number
+          minimum: 1
+        total_needed:
+          type: integer
+          minimum: 0
+        ru:
+          type: integer
+          minimum: 0
+        kk:
+          type: integer
+          minimum: 0
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/RulePool'
+      additionalProperties: false
+
+    TestBody:
+      type: object
+      required: [lang_ru, lang_kk, pass_mode, pass_score, max_attempts, shuffle_questions, shuffle_options, result_visibility, issue_certificate, rules]
+      properties:
+        name:
+          type: string
+          nullable: true
+          maxLength: 200
+        name_kk:
+          type: string
+          nullable: true
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 4000
+        description_kk:
+          type: string
+          nullable: true
+          maxLength: 4000
+        lang_ru:
+          type: boolean
+        lang_kk:
+          type: boolean
+        software_version_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        time_limit_sec:
+          type: integer
+          nullable: true
+          minimum: 60
+          maximum: 86400
+        pass_mode:
+          type: string
+          enum: [percent, points]
+        pass_score:
+          type: number
+          minimum: 0
+        max_attempts:
+          type: integer
+          minimum: 1
+          maximum: 100
+        shuffle_questions:
+          type: boolean
+        shuffle_options:
+          type: boolean
+        result_visibility:
+          type: string
+          enum: [none, summary, review, review_with_answers]
+        issue_certificate:
+          type: boolean
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRuleInput'
+      additionalProperties: false
+
+    TestCreate:
+      type: object
+      required: [project_id, lang_ru, lang_kk, pass_mode, pass_score, max_attempts, shuffle_questions, shuffle_options, result_visibility, issue_certificate, rules]
+      properties:
+        project_id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+          nullable: true
+          maxLength: 200
+        name_kk:
+          type: string
+          nullable: true
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 4000
+        description_kk:
+          type: string
+          nullable: true
+          maxLength: 4000
+        lang_ru:
+          type: boolean
+        lang_kk:
+          type: boolean
+        software_version_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        time_limit_sec:
+          type: integer
+          nullable: true
+          minimum: 60
+          maximum: 86400
+        pass_mode:
+          type: string
+          enum: [percent, points]
+        pass_score:
+          type: number
+          minimum: 0
+        max_attempts:
+          type: integer
+          minimum: 1
+          maximum: 100
+        shuffle_questions:
+          type: boolean
+        shuffle_options:
+          type: boolean
+        result_visibility:
+          type: string
+          enum: [none, summary, review, review_with_answers]
+        issue_certificate:
+          type: boolean
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRuleInput'
+      additionalProperties: false
+
+    TestPreviewRequest:
+      type: object
+      required: [project_id, rules]
+      properties:
+        project_id:
+          $ref: '#/components/schemas/Id'
+        software_version_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRuleInput'
+      additionalProperties: false
+
     Id:
       type: integer
       format: int64
@@ -2225,15 +3085,13 @@ components:
 
     Project:
       type: object
-      required: [id, client_id, client_name, code, name, description, is_active, created_at, updated_at]
+      required: [id, client_id, client_name, name, description, is_active, created_at, updated_at]
       properties:
         id:
           $ref: '#/components/schemas/Id'
         client_id:
           $ref: '#/components/schemas/Id'
         client_name:
-          type: string
-        code:
           type: string
         name:
           type: string
@@ -2265,14 +3123,10 @@ components:
 
     ProjectCreate:
       type: object
-      required: [client_id, code, name]
+      required: [client_id, name]
       properties:
         client_id:
           $ref: '#/components/schemas/Id'
-        code:
-          type: string
-          minLength: 1
-          maxLength: 50
         name:
           type: string
           minLength: 1
@@ -2285,12 +3139,8 @@ components:
 
     ProjectUpdate:
       type: object
-      required: [code, name, is_active]
+      required: [name, is_active]
       properties:
-        code:
-          type: string
-          minLength: 1
-          maxLength: 50
         name:
           type: string
           minLength: 1
@@ -2859,6 +3709,60 @@ components:
           items:
             $ref: '#/components/schemas/QuestionSummary'
         total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    ClientQuestionList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [question, excluded]
+            properties:
+              question:
+                $ref: '#/components/schemas/QuestionSummary'
+              excluded:
+                type: boolean
+                description: Отключён для этого клиента
+            additionalProperties: false
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    DisableImpact:
+      type: object
+      required: [tests, other_tests]
+      properties:
+        tests:
+          type: array
+          items:
+            type: object
+            required: [id, name, name_kk, client_name, project_name, languages]
+            properties:
+              id:
+                $ref: '#/components/schemas/Id'
+              name:
+                type: string
+                nullable: true
+              name_kk:
+                type: string
+                nullable: true
+              client_name:
+                type: string
+              project_name:
+                type: string
+              languages:
+                type: array
+                items:
+                  type: string
+                  enum: [ru, kk]
+            additionalProperties: false
+        other_tests:
           type: integer
           minimum: 0
       additionalProperties: false

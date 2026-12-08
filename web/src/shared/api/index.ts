@@ -20,6 +20,11 @@ export type SoftwareVersion = Schemas['SoftwareVersion']
 export type Topic = Schemas['Topic']
 export type TopicCard = Schemas['TopicCard']
 export type Question = Schemas['Question']
+export type Test = Schemas['Test']
+export type TestSummary = Schemas['TestSummary']
+export type DisableImpact = Schemas['DisableImpact']
+export type TestPool = Schemas['TestPool']
+export type TestBody = Schemas['TestBody']
 export type QuestionSummary = Schemas['QuestionSummary']
 export type QuestionBody = Schemas['QuestionUpdate']
 export type Session = Schemas['Session']
@@ -49,7 +54,7 @@ export function canReadClients(me: Me | null | undefined): boolean {
   return can(me, 'clients.manage') || can(me, 'catalog.manage')
 }
 
-/** Проекты читают менеджер (ведёт их) и методист (собирает тесты), FR-PT-1. */
+/** Проекты читают менеджер (ведёт их) и методист (собирает тестирования), FR-PT-1. */
 export function canReadProjects(me: Me | null | undefined): boolean {
   return can(me, 'clients.manage') || can(me, 'tests.manage')
 }

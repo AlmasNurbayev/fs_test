@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { api, isApiError, unwrap, type QuestionSummary } from '@shared/api'
 import { errorText, fieldText } from '@shared/i18n/errors'
 
+import { DisableWarning } from '../../components/DisableImpact'
 import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Alert } from '../../ui/Card'
@@ -23,6 +24,7 @@ export function QuestionBulkActions({ selected, onSelect }: { selected: Question
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
   const [moving, setMoving] = useState(false)
+  const [disabling, setDisabling] = useState(false)
   const ids = selected.map((q) => q.id)
   const owners = new Set(selected.map((q) => q.owner_client_id))
 
@@ -30,11 +32,15 @@ export function QuestionBulkActions({ selected, onSelect }: { selected: Question
     mutationFn: (a: Action) => unwrap(api.POST('/questions/bulk', { body: { ...a, ids } })),
     onSuccess: async ({ changed }, a) => {
       setMoving(false)
+      setDisabling(false)
       onSelect([])
       await Promise.all([qc.invalidateQueries({ queryKey: ['questions'] }), qc.invalidateQueries({ queryKey: ['topics'] })])
       toast.success(t(`question.bulkDone.${a.action}`, { n: changed }))
     },
-    onError: () => setMoving(false),
+    onError: () => {
+      setMoving(false)
+      setDisabling(false)
+    },
   })
   // Отметки сменились — прежний отказ их уже не описывает.
   const problems = bulkProblems(run.error).filter((p) => ids.includes(p.id))
@@ -48,15 +54,9 @@ export function QuestionBulkActions({ selected, onSelect }: { selected: Question
         <Button size="sm" isDisabled={owners.size > 1} onPress={() => setMoving(true)}>
           {t('question.bulkMove')}
         </Button>
-        <ConfirmButton
-          size="sm"
-          variant="secondary"
-          question={t('question.bulkDeactivateConfirm', { n: selected.length })}
-          onConfirm={() => run.mutate({ action: 'deactivate' })}
-          loading={run.isPending}
-        >
+        <Button size="sm" onPress={() => setDisabling(true)}>
           {t('question.bulkDeactivate')}
-        </ConfirmButton>
+        </Button>
         <ConfirmButton
           size="sm"
           question={t('question.bulkDeleteConfirm', { n: selected.length })}
@@ -84,6 +84,24 @@ export function QuestionBulkActions({ selected, onSelect }: { selected: Question
             {t('question.unselectProblems')}
           </Button>
         </Alert>
+      )}
+      {disabling && (
+        <Modal
+          isOpen
+          onClose={() => setDisabling(false)}
+          title={t('question.bulkDeactivateConfirm', { n: selected.length })}
+          footer={
+            <>
+              <Button onPress={() => setDisabling(false)}>{t('common.cancel')}</Button>
+              <Button variant="danger" loading={run.isPending} onPress={() => run.mutate({ action: 'deactivate' })}>
+                {t('question.bulkDeactivate')}
+              </Button>
+            </>
+          }
+        >
+          <p>{t('question.bulkDeactivateHint')}</p>
+          <DisableWarning questionIds={selected.filter((q) => q.is_active).map((q) => q.id)} />
+        </Modal>
       )}
       {moving && (
         <MoveModal

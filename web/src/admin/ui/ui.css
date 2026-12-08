@@ -479,6 +479,11 @@ html:has(.ui-modal-overlay) * {
   padding-right: 36px;
 }
 
+/* Свой крестик уже есть — браузерный у type="search" не нужен. */
+.ui-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
 .ui-search[data-empty] .ui-search__clear {
   display: none;
 }

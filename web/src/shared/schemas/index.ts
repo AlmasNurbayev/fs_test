@@ -74,7 +74,6 @@ export type ClientForm = z.infer<typeof clientSchema>
 
 /** Проект клиента (FR-PT-1): ограничения — как в api/openapi.yaml (ProjectCreate). */
 export const projectSchema = z.object({
-  code: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(50, tooLong)),
   name: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(200, tooLong)),
   description: optionalText(2000),
   /** false — в архиве; в форме создания не показывается. */
@@ -238,3 +237,47 @@ export function emailOrNull(v: string): string | null {
   const s = v.trim()
   return s === '' ? null : s
 }
+
+/** Целое число из строки формы в пределах [min, max]. */
+const intIn = (min: number, max: number) => (v: string) => /^\d+$/.test(v.trim()) && Number(v) >= min && Number(v) <= max
+const score = (v: string) => /^\d+([.,]\d{1,2})?$/.test(v.trim())
+
+/** Тестирование (FR-T-1, FR-T-16, решение 83). Числа и списки выбора в форме — строки. */
+export const testSchema = z
+  .object({
+    name: optionalText(200),
+    name_kk: optionalText(200),
+    description: optionalText(4000),
+    description_kk: optionalText(4000),
+    lang_ru: z.boolean(),
+    lang_kk: z.boolean(),
+    software_id: z.string(),
+    software_version_id: z.string(),
+    time_limit_min: z.string().check(z.refine((v) => v.trim() === '' || intIn(1, 1440)(v), 'field.time_limit')),
+    pass_mode: z.enum(['percent', 'points']),
+    pass_score: z.string().check(z.refine(score, 'field.pass_score')),
+    max_attempts: z.string().check(z.refine(intIn(1, 100), 'field.attempts')),
+    shuffle_questions: z.boolean(),
+    shuffle_options: z.boolean(),
+    result_visibility: z.enum(['none', 'summary', 'review', 'review_with_answers']),
+    issue_certificate: z.boolean(),
+    rules: z
+      .array(
+        z.object({
+          topic_id: z.string().check(z.minLength(1, required)),
+          include_subtopics: z.boolean(),
+          question_count: z.string().check(z.refine(intIn(1, 1000), 'field.question_count')),
+        }),
+      )
+      .check(z.minLength(1, required)),
+  })
+  .check(
+    z.refine((v) => v.name !== '' || v.name_kk !== '', { path: ['name'], message: 'field.name_any_language' }),
+    z.refine((v) => v.lang_ru || v.lang_kk, { path: ['lang_ru'], message: 'field.language_required' }),
+    z.refine((v) => v.software_id === '' || v.software_version_id !== '', { path: ['software_version_id'], message: required }),
+    z.refine((v) => v.pass_mode !== 'percent' || Number(v.pass_score.replace(',', '.')) <= 100, {
+      path: ['pass_score'],
+      message: 'field.pass_score',
+    }),
+  )
+export type TestForm = z.infer<typeof testSchema>

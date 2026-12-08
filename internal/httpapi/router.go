@@ -37,6 +37,7 @@ type Deps struct {
 	Topics    *service.Topics
 	Questions *service.Questions
 	Images    *service.Images
+	Tests     *service.Tests
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -65,6 +66,7 @@ func NewRouter(d Deps) http.Handler {
 	th := &topicHandlers{svc: d.Topics}
 	qh := &questionHandlers{svc: d.Questions}
 	ih := &imageHandlers{svc: d.Images}
+	xh := &testHandlers{svc: d.Tests}
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
@@ -155,6 +157,23 @@ func NewRouter(d Deps) http.Handler {
 			a.Put("/questions/{questionId}", qh.update)
 			a.Delete("/questions/{questionId}", qh.remove)
 			a.Post("/questions/{questionId}/clone", qh.clone)
+			// Тестирования (FR-T-*): права и область видимости проверяет сервис.
+			a.Get("/tests", xh.list)
+			a.Post("/tests", xh.create)
+			a.Post("/tests/preview", xh.preview)
+			a.Get("/tests/{testId}", xh.get)
+			a.Put("/tests/{testId}", xh.update)
+			a.Delete("/tests/{testId}", xh.remove)
+			a.Post("/tests/{testId}/publish", xh.transition(xh.svc.Publish))
+			a.Post("/tests/{testId}/unpublish", xh.transition(xh.svc.Unpublish))
+			a.Post("/tests/{testId}/archive", xh.transition(xh.svc.Archive))
+			a.Post("/tests/{testId}/restore", xh.transition(xh.svc.Restore))
+			a.Post("/tests/{testId}/copy", xh.copyTest)
+			// Отключение вопросов для клиента (FR-Q-10).
+			a.Get("/clients/{clientId}/questions", qh.forClient)
+			a.Put("/clients/{clientId}/questions/{questionId}/exclusion", qh.exclude(true))
+			a.Delete("/clients/{clientId}/questions/{questionId}/exclusion", qh.exclude(false))
+			a.Post("/questions/disable-impact", qh.disableImpact)
 			// Картинки вопросов (FR-IMG-1…4).
 			a.Post("/images", ih.upload)
 			a.Get("/images/{imageId}", ih.get)

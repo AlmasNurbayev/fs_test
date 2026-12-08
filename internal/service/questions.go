@@ -265,10 +265,24 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 				return notFound(err)
 			}
 		}
+		if cur.IsActive != in.IsActive {
+			if err := auditQuestion(ctx, tx, p, id, in.IsActive); err != nil {
+				return err
+			}
+		}
 		out, err = repo.GetQuestion(ctx, tx, id)
 		return err
 	})
 	return out, err
+}
+
+// auditQuestion пишет в журнал включение или отключение выдачи вопроса (FR-Q-10).
+func auditQuestion(ctx context.Context, q db.DBTX, p *auth.Principal, id int64, active bool) error {
+	action := "question.deactivate"
+	if active {
+		action = "question.activate"
+	}
+	return repo.WriteAudit(ctx, q, repo.AuditEntry{UserID: p.UserID, Action: action, Entity: "question", EntityID: id})
 }
 
 // addLanguages дописывает использованному вопросу то из языков и пояснений, чего у него не
@@ -430,7 +444,16 @@ func (s *Questions) Bulk(ctx context.Context, p *auth.Principal, in BulkInput) (
 		case BulkMove:
 			changed, err = repo.MoveQuestions(ctx, tx, in.IDs, in.TopicID, now)
 		case BulkDeactivate:
-			changed, err = repo.DeactivateQuestions(ctx, tx, in.IDs, now)
+			var off []int64
+			if off, err = repo.DeactivateQuestions(ctx, tx, in.IDs, now); err != nil {
+				return err
+			}
+			for _, id := range off {
+				if err := auditQuestion(ctx, tx, p, id, false); err != nil {
+					return err
+				}
+			}
+			changed = len(off)
 		case BulkDelete:
 			changed, err = repo.DeleteUnusedQuestions(ctx, tx, in.IDs)
 		}

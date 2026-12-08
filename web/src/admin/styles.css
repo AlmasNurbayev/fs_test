@@ -203,6 +203,17 @@ body {
   margin-bottom: var(--fs-space-md);
 }
 
+/* Фильтры списка проектов: выбор клиента и поиск — одной высоты и в одну строку. */
+.fs-project-filters .ui-combobox {
+  flex: 0 1 360px;
+  margin-bottom: 0;
+}
+
+/* Действие списка — у правого края строки фильтров. */
+.fs-filters__end {
+  margin-left: auto;
+}
+
 .fs-filters .ui-search {
   flex: 0 1 320px;
 }
@@ -397,6 +408,10 @@ form .fs-inline-fields > .ui-select {
   margin-bottom: var(--fs-space-md);
 }
 
+.fs-test-actions {
+  margin-bottom: var(--fs-space-md);
+}
+
 .fs-bulk .fs-row-actions {
   align-items: center;
 }
@@ -494,4 +509,50 @@ form .fs-inline-fields > .ui-select {
 .fs-image__actions {
   display: flex;
   justify-content: center;
+}
+
+/* Редактор тестирования: правило отбора и языки (FR-T-2, FR-T-16). */
+.fs-rule,
+.fs-languages {
+  margin: 0 0 var(--fs-space-md);
+  padding: 0;
+  border: 0;
+}
+
+.fs-rule {
+  padding-bottom: var(--fs-space-sm);
+  border-bottom: 1px solid var(--fs-color-border);
+}
+
+.fs-rule .fs-inline-fields {
+  align-items: center;
+}
+
+.fs-rule .fs-inline-fields > .ui-select {
+  flex: 1 1 320px;
+  max-width: 560px;
+}
+
+.fs-rule .fs-inline-fields > .ui-field {
+  flex: 0 0 160px;
+}
+
+.fs-rule__pool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fs-space-xs);
+}
+
+.fs-warning {
+  color: var(--fs-color-warning);
+}
+
+.fs-languages > .ui-checkbox {
+  margin-right: var(--fs-space-lg);
+}
+
+/* Заголовок группы флажков — как соседние h3. */
+.fs-languages > legend {
+  padding: 0;
+  font-weight: 700;
 }

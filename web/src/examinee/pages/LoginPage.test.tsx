@@ -23,7 +23,7 @@ describe('вход тестируемого', () => {
   it('переключает язык интерфейса и запоминает выбор (FR-LANG-8)', async () => {
     const user = userEvent.setup()
     renderLogin()
-    expect(screen.getByRole('heading').textContent).toBe('Вход к тестам')
+    expect(screen.getByRole('heading').textContent).toBe('Вход для тестирования')
     await user.click(screen.getByRole('button', { name: 'ҚАЗ' }))
     expect(screen.getByRole('heading').textContent).toBe('Тесттерге кіру')
     expect(screen.getByRole('button', { name: 'ҚАЗ' }).getAttribute('aria-pressed')).toBe('true')

@@ -10,6 +10,7 @@ import { questionSchema, type QuestionForm } from '@shared/schemas'
 
 import { SelectField, SwitchField, TextAreaField, TextField } from '../../form/fields'
 import { applyServerErrors } from '../../form/serverErrors'
+import { DisableWarning } from '../../components/DisableImpact'
 import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Alert } from '../../ui/Card'
@@ -28,8 +29,11 @@ const MAX_OPTIONS = 10
 export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, send, onSaved }: {
   ownerClientId: number | null
   defaults: QuestionForm
-  /** Уже выбранные ПО и версии: остаются в списках, даже если ушли в архив. */
-  current?: Pick<Question, 'software_id' | 'version_from_id' | 'version_to_id'>
+  /**
+   * Сохранённый вопрос: его ПО и версии остаются в списках, даже если ушли в архив, а при
+   * отключении показывается предупреждение (FR-Q-10).
+   */
+  current?: Pick<Question, 'software_id' | 'version_from_id' | 'version_to_id'> & Partial<Pick<Question, 'id' | 'is_active'>>
   submitLabel: string
   send: (body: QuestionBody) => Promise<Question>
   onSaved: (q: Question) => void
@@ -42,9 +46,9 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
   })
   const options = useFieldArray({ control, name: 'options' })
   const [uploading, setUploading] = useState(false)
-  const [type, text, textKk, explanation, explanationKk, softwareId] = useWatch({
+  const [type, text, textKk, explanation, explanationKk, softwareId, isActive] = useWatch({
     control,
-    name: ['type', 'text', 'text_kk', 'explanation', 'explanation_kk', 'software_id'],
+    name: ['type', 'text', 'text_kk', 'explanation', 'explanation_kk', 'software_id', 'is_active'],
   })
   const topics = useTopicOptions(ownerClientId)
   const software = useSoftwareOptions(current?.software_id ?? null)
@@ -186,6 +190,7 @@ export function QuestionEditor({ ownerClientId, defaults, current, submitLabel, 
         </div>
       </div>
       <SwitchField control={control} name="is_active" label={t('question.active')} hint={t('question.activeHint')} />
+      {current?.id !== undefined && current.is_active && !isActive && <DisableWarning questionIds={[current.id]} />}
 
       {showAlert && <Alert tone="error" title={errorText(save.error, tryT)} />}
       <Button variant="primary" type="submit" loading={save.isPending} isDisabled={uploading}>

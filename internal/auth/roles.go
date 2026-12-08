@@ -41,7 +41,7 @@ const (
 
 	PermCatalogManage   Permission = "catalog.manage"   // ПО, версии, темы (4.2)
 	PermQuestionsManage Permission = "questions.manage" // банк вопросов, картинки, импорт (4.3–4.5)
-	PermTestsManage     Permission = "tests.manage"     // тесты (4.6)
+	PermTestsManage     Permission = "tests.manage"     // тестирования (4.6)
 
 	PermClientsManage     Permission = "clients.manage"     // клиенты, проекты, сотрудники (4.1, 4.2)
 	PermAssignmentsManage Permission = "assignments.manage" // назначения, повторное тестирование (4.8)

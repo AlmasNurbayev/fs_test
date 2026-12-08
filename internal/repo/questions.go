@@ -145,6 +145,8 @@ type QuestionFilter struct {
 	HasImage      *bool
 	Languages     string // языки вопроса: both, ru или kk — только этот (FR-LANG-3)
 	Search        string
+	ForClient     int64 // могут попасть в тестирования клиента: библиотека и его материал (FR-Q-10)
+	Excluded      *bool // вместе с ForClient: отключены ли для него
 	Sort          Sort
 	Page          Page
 }
@@ -175,6 +177,14 @@ func ListQuestions(ctx context.Context, q db.DBTX, f QuestionFilter) ([]Question
 	}
 	if f.Scoped {
 		where = append(where, "(q.owner_client_id IS NULL OR q.owner_client_id = ANY("+arg(f.ScopeClients)+"::bigint[]))")
+	}
+	if f.ForClient != 0 {
+		n := arg(f.ForClient)
+		where = append(where, "(q.owner_client_id IS NULL OR q.owner_client_id = "+n+")")
+		if f.Excluded != nil {
+			where = append(where, "EXISTS (SELECT 1 FROM client_question_exclusions e WHERE e.client_id = "+n+
+				" AND e.question_id = q.id) = "+arg(*f.Excluded))
+		}
 	}
 	switch {
 	case f.TopicID != 0 && f.Subtopics:
@@ -255,9 +265,13 @@ func MoveQuestions(ctx context.Context, q db.DBTX, ids []int64, topicID int64, n
 }
 
 // DeactivateQuestions отключает вопросы; возвращает число отключённых.
-func DeactivateQuestions(ctx context.Context, q db.DBTX, ids []int64, now time.Time) (int, error) {
-	tag, err := q.Exec(ctx, `UPDATE questions SET is_active = false, updated_at = $2 WHERE id = ANY($1) AND is_active`, ids, now)
-	return int(tag.RowsAffected()), err
+func DeactivateQuestions(ctx context.Context, q db.DBTX, ids []int64, now time.Time) ([]int64, error) {
+	rows, err := q.Query(ctx, `UPDATE questions SET is_active = false, updated_at = $2 WHERE id = ANY($1) AND is_active RETURNING id`,
+		ids, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
 // CreateQuestion добавляет вопрос (без вариантов) и возвращает его ID.

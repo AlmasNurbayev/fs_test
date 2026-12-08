@@ -6,7 +6,7 @@ import { useLogout } from '@shared/session'
 import { Button, Card, LangSwitch } from '../components/ui'
 import { saveLang, useI18n, type Lang } from '../i18n'
 
-/** «Мои тесты» — список назначений появится на этапе 4. */
+/** «Мои тестирования» — список назначений появится на этапе 4. */
 export function HomePage({ me }: { me: Me }) {
   const { t } = useI18n()
   const logout = useLogout()

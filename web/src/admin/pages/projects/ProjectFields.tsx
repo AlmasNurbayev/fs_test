@@ -11,7 +11,6 @@ export function ProjectFields({ control }: { control: Control<ProjectForm> }) {
   return (
     <>
       <TextField control={control} name="name" label={t('project.name')} hint={t('project.nameHint')} autoComplete="off" required />
-      <TextField control={control} name="code" label={t('project.code')} hint={t('project.codeHint')} autoComplete="off" required />
       <TextAreaField control={control} name="description" label={t('project.description')} rows={4} />
     </>
   )

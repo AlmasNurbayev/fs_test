@@ -89,10 +89,10 @@ describe('parsePeople', () => {
 })
 
 describe('projectSchema', () => {
-  it('код и название обязательны, пробелы обрезаются (FR-PT-1)', () => {
-    expect(projectSchema.safeParse({ code: ' ', name: 'П', description: '', is_active: true }).success).toBe(false)
-    const r = projectSchema.safeParse({ code: ' ZUP ', name: ' Миграция ', description: '', is_active: true })
-    expect(r.data).toMatchObject({ code: 'ZUP', name: 'Миграция' })
+  it('название обязательно, пробелы обрезаются; кода у проекта нет (FR-PT-1)', () => {
+    expect(projectSchema.safeParse({ name: ' ', description: '', is_active: true }).success).toBe(false)
+    const r = projectSchema.safeParse({ name: ' Миграция ', description: '', is_active: true })
+    expect(r.data).toEqual({ name: 'Миграция', description: '', is_active: true })
   })
 })
 

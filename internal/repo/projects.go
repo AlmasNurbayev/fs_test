@@ -12,12 +12,11 @@ import (
 	"github.com/AlmasNurbayev/fs_test/internal/db"
 )
 
-// Project — проект клиента: контейнер тестов и назначений (FR-PT-1).
+// Project — проект клиента: контейнер тестирований и назначений (FR-PT-1).
 type Project struct {
 	ID          int64
 	ClientID    int64
 	ClientName  string
-	Code        string
 	Name        string
 	Description *string
 	IsActive    bool
@@ -27,18 +26,17 @@ type Project struct {
 
 // ProjectFields — изменяемые поля проекта. Клиент проекта не меняется (FR-PT-2a — v1.1).
 type ProjectFields struct {
-	Code        string
 	Name        string
 	Description *string
 }
 
-const projectColumns = `p.id, p.client_id, cl.name, p.code, p.name, p.description, p.is_active, p.created_at, p.updated_at`
+const projectColumns = `p.id, p.client_id, cl.name, p.name, p.description, p.is_active, p.created_at, p.updated_at`
 
 const projectFrom = ` FROM projects p JOIN clients cl ON cl.id = p.client_id`
 
 func scanProject(row pgx.Row) (Project, error) {
 	var p Project
-	err := row.Scan(&p.ID, &p.ClientID, &p.ClientName, &p.Code, &p.Name, &p.Description, &p.IsActive, &p.CreatedAt, &p.UpdatedAt)
+	err := row.Scan(&p.ID, &p.ClientID, &p.ClientName, &p.Name, &p.Description, &p.IsActive, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -50,10 +48,19 @@ func GetProject(ctx context.Context, q db.DBTX, id int64) (Project, error) {
 	return scanProject(q.QueryRow(ctx, `SELECT `+projectColumns+projectFrom+` WHERE p.id = $1`, id))
 }
 
+// LockProject не даёт менять проект, пока в нём что-то создают.
+func LockProject(ctx context.Context, q db.DBTX, id int64) error {
+	var found int64
+	err := q.QueryRow(ctx, `SELECT id FROM projects WHERE id = $1 FOR SHARE`, id).Scan(&found)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
 // ProjectSorts — допустимые поля сортировки списка проектов (NFR-P-5).
 var ProjectSorts = map[string]string{
 	"name":       "lower(p.name)",
-	"code":       "lower(p.code)",
 	"client":     "lower(cl.name)",
 	"created_at": "p.created_at",
 }
@@ -87,8 +94,7 @@ func ListProjects(ctx context.Context, q db.DBTX, f ProjectFilter) ([]Project, i
 		where = append(where, "p.client_id = "+arg(f.ClientID))
 	}
 	if f.Query != "" {
-		p := arg("%" + escapeLike(f.Query) + "%")
-		where = append(where, "(p.name ILIKE "+p+" OR p.code ILIKE "+p+")")
+		where = append(where, "p.name ILIKE "+arg("%"+escapeLike(f.Query)+"%"))
 	}
 	if f.IsActive != nil {
 		where = append(where, "p.is_active = "+arg(*f.IsActive))
@@ -116,23 +122,23 @@ func ListProjects(ctx context.Context, q db.DBTX, f ProjectFilter) ([]Project, i
 func CreateProject(ctx context.Context, q db.DBTX, clientID int64, f ProjectFields) (int64, error) {
 	var id int64
 	err := q.QueryRow(ctx,
-		`INSERT INTO projects (client_id, code, name, description) VALUES ($1, $2, $3, $4) RETURNING id`,
-		clientID, f.Code, f.Name, f.Description).Scan(&id)
+		`INSERT INTO projects (client_id, name, description) VALUES ($1, $2, $3) RETURNING id`,
+		clientID, f.Name, f.Description).Scan(&id)
 	return id, err
 }
 
 // UpdateProject меняет поля и признак активности проекта.
 func UpdateProject(ctx context.Context, q db.DBTX, id int64, f ProjectFields, active bool, now time.Time) error {
 	tag, err := q.Exec(ctx,
-		`UPDATE projects SET code = $2, name = $3, description = $4, is_active = $5, updated_at = $6 WHERE id = $1`,
-		id, f.Code, f.Name, f.Description, active, now)
+		`UPDATE projects SET name = $2, description = $3, is_active = $4, updated_at = $5 WHERE id = $1`,
+		id, f.Name, f.Description, active, now)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
 	return err
 }
 
-// DeleteProject удаляет проект. Если на него ссылаются тесты, база отклонит удаление
+// DeleteProject удаляет проект. Если на него ссылаются тестирования, база отклонит удаление
 // по внешнему ключу.
 func DeleteProject(ctx context.Context, q db.DBTX, id int64) error {
 	tag, err := q.Exec(ctx, `DELETE FROM projects WHERE id = $1`, id)

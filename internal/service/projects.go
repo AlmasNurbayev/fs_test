@@ -16,7 +16,7 @@ import (
 
 // Projects — проекты клиентов (FR-PT-1). Ведут администратор и менеджер в пределах своих
 // клиентов (FR-ROLE-2); методист видит все проекты, но не меняет их (решение 26): проекты
-// нужны ему для тестов.
+// нужны ему для тестирований.
 type Projects struct {
 	auth *Auth
 }
@@ -36,7 +36,6 @@ func canReadProjects(p *auth.Principal) bool {
 
 func normalizeProject(f *repo.ProjectFields) map[string]string {
 	errs := map[string]string{}
-	f.Code = requiredText(errs, "code", f.Code, 50)
 	f.Name = requiredText(errs, "name", f.Name, 200)
 	f.Description = optionalText(errs, "description", f.Description, 2000)
 	return errs
@@ -145,7 +144,7 @@ func (s *Projects) Update(ctx context.Context, p *auth.Principal, id int64, in P
 	return pr, err
 }
 
-// Delete удаляет проект физически, только если в нём нет тестов; иначе — архивация.
+// Delete удаляет проект физически, только если в нём нет тестирований; иначе — архивация.
 func (s *Projects) Delete(ctx context.Context, p *auth.Principal, id int64) error {
 	if !p.Can(auth.PermClientsManage) {
 		return apierr.ErrForbidden

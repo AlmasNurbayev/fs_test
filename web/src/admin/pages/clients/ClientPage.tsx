@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, useLocation } from 'wouter'
+import { Link, useLocation, useSearch } from 'wouter'
 
 import { api, can, canReadProjects, isApiError, unwrap, type Client } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
@@ -16,15 +16,22 @@ import { useI18n } from '../../i18n'
 import { Button, Loading } from '../../ui/Button'
 import { Alert, Card, Result, Tag } from '../../ui/Card'
 import { ConfirmButton, Modal } from '../../ui/overlays'
+import { Tabs } from '../../ui/Tabs'
 import { toast } from '../../ui/toast'
 import { ClientFields } from './ClientFields'
 import { ClientProjects } from './ClientProjects'
+import { ClientQuestions } from './ClientQuestions'
 import { CLIENT_FIELDS, clientBody, clientToForm } from './clientForm'
 
-/** Карточка клиента: правка, архивация и удаление (FR-CL-1, FR-CL-3). Методист — только просмотр. */
+/**
+ * Карточка клиента на вкладках: основные данные (правка, архивация и удаление — FR-CL-1,
+ * FR-CL-3; методист только смотрит), проекты (FR-PT-1) и вопросы с отключением для клиента
+ * (FR-Q-10). `?tab=projects|questions` открывает нужную.
+ */
 export default function ClientPage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
   const me = useMe().data
+  const tab = new URLSearchParams(useSearch()).get('tab') ?? undefined
   const client = useQuery({
     queryKey: ['clients', id],
     queryFn: () => unwrap(api.GET('/clients/{clientId}', { params: { path: { clientId: id } } })),
@@ -39,26 +46,44 @@ export default function ClientPage({ id }: { id: number }) {
   if (client.isError || !client.data) return <Result title={errorText(client.error, tryT)} actions={back} />
   const c = client.data
   const manage = can(me, 'clients.manage')
-  return (
+  const main = (
     <>
-      <Card title={t('client.editTitle', { name: c.name })} extra={back}>
-        <p className="ui-muted">
-          {t('client.createdAt', { at: formatDateTime(c.created_at) })} ·{' '}
-          {c.is_active ? <Tag tone="success">{t('clients.active')}</Tag> : <Tag>{t('clients.archived')}</Tag>}
-          {manage && (
-            <>
-              {' · '}
-              <Link href={`/examinees?client=${c.id}`} className="ui-link">
-                {t('client.examinees')}
-              </Link>
-            </>
-          )}
-        </p>
-        {manage ? <EditClientForm key={c.updated_at} client={c} /> : <ClientDetails client={c} />}
-      </Card>
-      {canReadProjects(me) && <ClientProjects client={c} manage={manage} />}
+      <p className="ui-muted">
+        {t('client.createdAt', { at: formatDateTime(c.created_at) })} ·{' '}
+        {c.is_active ? <Tag tone="success">{t('clients.active')}</Tag> : <Tag>{t('clients.archived')}</Tag>}
+        {manage && (
+          <>
+            {' · '}
+            <Link href={`/examinees?client=${c.id}`} className="ui-link">
+              {t('client.examinees')}
+            </Link>
+          </>
+        )}
+      </p>
+      {manage ? <EditClientForm key={c.updated_at} client={c} /> : <ClientDetails client={c} />}
       {manage && <ClientActions client={c} />}
     </>
+  )
+  return (
+    <Card title={t('client.editTitle', { name: c.name })} extra={back}>
+      {canReadProjects(me) ? (
+        // key: при переходе к другому клиенту — снова первая вкладка и чистые формы.
+        <Tabs
+          key={c.id}
+          label={t('client.tabs')}
+          defaultId={tab}
+          items={[
+            { id: 'main', title: t('client.tabMain'), content: main },
+            { id: 'projects', title: t('client.tabProjects'), content: <ClientProjects client={c} manage={manage} /> },
+            ...(can(me, 'questions.manage')
+              ? [{ id: 'questions', title: t('client.tabQuestions'), content: <ClientQuestions clientId={c.id} /> }]
+              : []),
+          ]}
+        />
+      ) : (
+        main
+      )}
+    </Card>
   )
 }
 
@@ -188,11 +213,11 @@ function ClientActions({ client }: { client: Client }) {
   })
 
   return (
-    <Card>
+    <div className="fs-section">
       <p className="ui-muted">{t('client.deleteHint')}</p>
       <ConfirmButton question={t('client.deleteConfirm')} onConfirm={() => remove.mutate()} loading={remove.isPending}>
         {t('client.delete')}
       </ConfirmButton>
-    </Card>
+    </div>
   )
 }

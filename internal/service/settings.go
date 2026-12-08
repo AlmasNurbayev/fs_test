@@ -26,6 +26,20 @@ type Settings struct {
 	loadedAt time.Time
 	policy   auth.Policy
 	images   ImageLimits
+	reserve  float64
+}
+
+// defaultReserveRatio — запас вопросов, ниже которого предупреждают о повторах (FR-T-4).
+const defaultReserveRatio = 1.5
+
+// ReserveRatio — коэффициент запаса вопросов из настроек.
+func (s *Settings) ReserveRatio(ctx context.Context) (float64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refresh(ctx); err != nil {
+		return defaultReserveRatio, err
+	}
+	return s.reserve, nil
 }
 
 // ImageLimits — пределы загружаемой картинки (FR-IMG-3).
@@ -80,6 +94,11 @@ func (s *Settings) refresh(ctx context.Context) error {
 	s.images = defaultImageLimits
 	intSetting(raw, "image_max_bytes", func(v int) { s.images.MaxBytes = v })
 	intSetting(raw, "image_max_side", func(v int) { s.images.MaxSide = v })
+	s.reserve = defaultReserveRatio
+	var ratio float64
+	if err := json.Unmarshal(raw["test_pool_reserve_ratio"], &ratio); err == nil && ratio >= 1 {
+		s.reserve = ratio
+	}
 	s.loadedAt = s.now()
 	return nil
 }
