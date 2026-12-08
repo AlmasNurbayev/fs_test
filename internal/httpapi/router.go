@@ -28,16 +28,17 @@ type Deps struct {
 	DB      Pinger
 	Version string
 
-	Auth      *service.Auth
-	Users     *service.Users
-	Clients   *service.Clients
-	Examinees *service.Examinees
-	Projects  *service.Projects
-	Software  *service.Software
-	Topics    *service.Topics
-	Questions *service.Questions
-	Images    *service.Images
-	Tests     *service.Tests
+	Auth        *service.Auth
+	Users       *service.Users
+	Clients     *service.Clients
+	Examinees   *service.Examinees
+	Projects    *service.Projects
+	Software    *service.Software
+	Topics      *service.Topics
+	Questions   *service.Questions
+	Images      *service.Images
+	Tests       *service.Tests
+	Assignments *service.Assignments
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -67,6 +68,7 @@ func NewRouter(d Deps) http.Handler {
 	qh := &questionHandlers{svc: d.Questions}
 	ih := &imageHandlers{svc: d.Images}
 	xh := &testHandlers{svc: d.Tests}
+	nh := &assignmentHandlers{svc: d.Assignments}
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
@@ -169,6 +171,15 @@ func NewRouter(d Deps) http.Handler {
 			a.Post("/tests/{testId}/archive", xh.transition(xh.svc.Archive))
 			a.Post("/tests/{testId}/restore", xh.transition(xh.svc.Restore))
 			a.Post("/tests/{testId}/copy", xh.copyTest)
+			// Назначения (FR-AS-*).
+			a.Get("/tests/{testId}/assignment-form", nh.form)
+			a.Get("/assignments", nh.list)
+			a.Post("/assignments", nh.create)
+			a.Post("/assignments/extend", nh.extend)
+			a.Post("/assignments/revoke", nh.bulk(nh.svc.Revoke))
+			a.Post("/assignments/extra-attempt", nh.bulk(nh.svc.ExtraAttempt))
+			a.Post("/assignments/{assignmentId}/link", nh.link(nh.svc.ReplaceLink))
+			a.Delete("/assignments/{assignmentId}/link", nh.link(nh.svc.RevokeLink))
 			// Отключение вопросов для клиента (FR-Q-10).
 			a.Get("/clients/{clientId}/questions", qh.forClient)
 			a.Put("/clients/{clientId}/questions/{questionId}/exclusion", qh.exclude(true))

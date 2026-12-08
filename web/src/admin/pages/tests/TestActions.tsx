@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation } from 'wouter'
 
-import { api, isApiError, unwrap, type Test } from '@shared/api'
+import { api, can as allowed, isApiError, unwrap, type Test } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
+import { useMe } from '@shared/session'
 
 import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
@@ -22,6 +23,7 @@ export function TestActions({ test: x, dirty }: { test: Test; dirty: boolean }) 
   const qc = useQueryClient()
   const [, navigate] = useLocation()
   const [copying, setCopying] = useState(false)
+  const assigns = allowed(useMe().data, 'assignments.manage')
   const path = { params: { path: { testId: x.id } } }
 
   const change = useMutation({
@@ -59,6 +61,14 @@ export function TestActions({ test: x, dirty }: { test: Test; dirty: boolean }) 
   return (
     <div className="fs-test-actions">
       <div className="fs-row-actions">
+        {assigns && x.status === 'published' && x.project_active && (
+          <Button variant="primary" isDisabled={dirty} onPress={() => navigate(`/assignments/new?test=${x.id}`)}>
+            {t('test.assign')}
+          </Button>
+        )}
+        {assigns && x.first_assigned_at !== null && (
+          <Button onPress={() => navigate(`/assignments?test=${x.id}`)}>{t('test.assignments')}</Button>
+        )}
         {can.publish && button('publish', true)}
         {can.restore && button('restore', true)}
         {can.unpublish && button('unpublish')}

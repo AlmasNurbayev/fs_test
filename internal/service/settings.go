@@ -27,6 +27,7 @@ type Settings struct {
 	policy   auth.Policy
 	images   ImageLimits
 	reserve  float64
+	timeZone string
 }
 
 // defaultReserveRatio — запас вопросов, ниже которого предупреждают о повторах (FR-T-4).
@@ -40,6 +41,19 @@ func (s *Settings) ReserveRatio(ctx context.Context) (float64, error) {
 		return defaultReserveRatio, err
 	}
 	return s.reserve, nil
+}
+
+// defaultTimeZone — пояс срока назначения, если он не задан в настройках (FR-AS-2).
+const defaultTimeZone = "Asia/Almaty"
+
+// TimeZone — часовой пояс по умолчанию для сроков назначения.
+func (s *Settings) TimeZone(ctx context.Context) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refresh(ctx); err != nil {
+		return defaultTimeZone, err
+	}
+	return s.timeZone, nil
 }
 
 // ImageLimits — пределы загружаемой картинки (FR-IMG-3).
@@ -98,6 +112,13 @@ func (s *Settings) refresh(ctx context.Context) error {
 	var ratio float64
 	if err := json.Unmarshal(raw["test_pool_reserve_ratio"], &ratio); err == nil && ratio >= 1 {
 		s.reserve = ratio
+	}
+	s.timeZone = defaultTimeZone
+	var zone string
+	if err := json.Unmarshal(raw["default_time_zone"], &zone); err == nil {
+		if _, ok := loadZone(zone); ok {
+			s.timeZone = zone
+		}
 	}
 	s.loadedAt = s.now()
 	return nil

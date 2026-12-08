@@ -132,6 +132,9 @@ INSERT INTO assignments (test_id, examinee_id, client_id, ends_at, time_zone, ac
     VALUES (:ta, 1, 1, now() + interval '7 days', 'Europe/Moscow', 'link', 1, 'Группа 2: расчётчики')
     RETURNING id AS a1 \gset
 
+-- у отозванной ссылки токена не остаётся (миграция 000010, решение 94)
+SELECT pg_temp.expect_error(format($f$INSERT INTO access_links (assignment_id, token_hash, token, revoked_at) VALUES (%s, sha256('revoked'), 'revoked', now())$f$, :a1), '23514', 'access_links_revoked_token_ck');
+
 -- ссылка и попытка
 INSERT INTO access_links (assignment_id, token_hash) VALUES (:a1, sha256('token')) RETURNING id AS l1 \gset
 INSERT INTO attempts (assignment_id, number, access_link_id, deadline_at, lang)

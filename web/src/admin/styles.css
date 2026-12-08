@@ -560,3 +560,39 @@ form .fs-inline-fields > .ui-select {
   padding: 0;
   font-weight: 700;
 }
+
+/* Параметры назначения: поля в строку, на узком экране — столбиком. */
+.fs-assign-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--fs-space-md);
+  margin-bottom: var(--fs-space-md);
+}
+
+.fs-assign-terms > .ui-field {
+  flex: 0 1 260px;
+}
+
+/* Одноразовая ссылка — длинная строка без пробелов. */
+.fs-link-text {
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+}
+
+.fs-nowrap {
+  white-space: nowrap;
+}
+
+/* Действия со ссылкой — столбиком: колонка не расширяет таблицу. */
+.fs-link-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fs-space-xs);
+}
+
+.fs-assign-next {
+  align-items: center;
+  margin-top: var(--fs-space-md);
+}

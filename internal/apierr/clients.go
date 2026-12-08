@@ -46,6 +46,14 @@ var (
 	// Вопрос входит в набор тестирования: его только отключают (FR-T-9).
 	ErrQuestionInTest = New(http.StatusConflict, "question_in_test",
 		"Вопрос входит в набор тестирования: удалить его нельзя, можно только отключить")
+	// Назначают только опубликованное тестирование (FR-T-12).
+	ErrTestNotPublished = New(http.StatusConflict, "test_not_published", "Тестирование не опубликовано")
+	// С публикации вопросы отключили или темы ушли в архив: назначать нечего.
+	ErrTestNotReady = New(http.StatusConflict, "test_not_ready",
+		"Тестирование сейчас нельзя назначить: проверьте, хватает ли вопросов")
+	// Действие над назначениями отклонено целиком; причины — в details.items (FR-AS-6, FR-AS-7).
+	ErrAssignmentsRejected = New(http.StatusConflict, "assignments_rejected",
+		"Действие не выполнено: часть выбранных назначений для него не подходит")
 	// Табельный номер уже у другого сотрудника клиента (examinees_client_personnel_no_uq).
 	ErrPersonnelNoTaken = New(http.StatusConflict, "personnel_no_taken",
 		"Этот табельный номер уже у другого сотрудника клиента")

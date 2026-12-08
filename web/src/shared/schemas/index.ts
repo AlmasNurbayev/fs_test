@@ -293,3 +293,27 @@ export const testSchema = z
     }),
   )
 export type TestForm = z.infer<typeof testSchema>
+
+/** Назначение тестирования (FR-AS-2). Дата и время — местные в выбранном поясе. */
+export const assignmentSchema = z
+  .object({
+    ends_at: z.string().check(z.minLength(1, required)),
+    time_zone: z.string().check(z.minLength(1, required)),
+    starts_at: z.string(),
+    access_method: z.enum(['password', 'link']),
+    max_attempts: z.string(),
+    training_group: z.string().check(z.maxLength(200, tooLong)),
+    comment: z.string().check(z.maxLength(2000, tooLong)),
+  })
+  .check(
+    // По ссылке попытка всегда одна (решение 93), поле не проверяется.
+    z.refine((v) => v.access_method === 'link' || intIn(1, 100)(v.max_attempts), {
+      path: ['max_attempts'],
+      message: 'field.attempts',
+    }),
+    z.refine((v) => v.starts_at === '' || v.ends_at === '' || v.starts_at < v.ends_at, {
+      path: ['starts_at'],
+      message: 'field.after_end',
+    }),
+  )
+export type AssignmentForm = z.infer<typeof assignmentSchema>

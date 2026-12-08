@@ -1,6 +1,6 @@
 // Поля ввода на React Aria. Состояние и проверки — снаружи (React Hook Form + Zod, решение 49),
 // поэтому validationBehavior="aria": браузер не проверяет поля сам, ошибку передаёт форма.
-import { useState, type ReactNode, type Ref } from 'react'
+import { useId, useState, type ReactNode, type Ref } from 'react'
 import {
   Button as AriaButton,
   Checkbox,
@@ -66,10 +66,12 @@ export interface TextInputProps extends FieldBase {
   onBlur?: () => void
   inputRef?: Ref<HTMLInputElement>
   autoComplete?: string
-  type?: 'text' | 'email' | 'date'
+  type?: 'text' | 'email' | 'date' | 'datetime-local'
+  /** id элемента <datalist> с подсказками. */
+  list?: string
 }
 
-export function TextInput({ label, hint, error, required, name, value, onChange, onBlur, inputRef, autoComplete, type }: TextInputProps) {
+export function TextInput({ label, hint, error, required, name, value, onChange, onBlur, inputRef, autoComplete, type, list }: TextInputProps) {
   return (
     <TextField
       className="ui-field"
@@ -84,7 +86,7 @@ export function TextInput({ label, hint, error, required, name, value, onChange,
       type={type}
     >
       <Caption label={label} required={required} />
-      <Input ref={inputRef} className="ui-input" />
+      <Input ref={inputRef} className="ui-input" list={list} />
       <Help hint={hint} error={error} />
     </TextField>
   )
@@ -207,6 +209,35 @@ export function RadioGroupInput({ label, hint, error, required, value, onChange,
       </div>
       <Help hint={hint} error={error} />
     </RadioGroup>
+  )
+}
+
+/** Длинный список (часовые пояса): системный список быстрее и ищет по набору с клавиатуры. */
+export function NativeSelectInput({ label, value, onChange, options, error, required }: FieldBase & {
+  value: string
+  onChange: (v: string) => void
+  options: string[]
+}) {
+  const id = useId()
+  return (
+    <div className="ui-field">
+      <label className="ui-field__label" htmlFor={id}>
+        {label}
+        {required && (
+          <span className="ui-field__required" aria-hidden="true">
+            {' '}*
+          </span>
+        )}
+      </label>
+      <select id={id} className="ui-input" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error}>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+      {error && <div className="ui-field__error">{error}</div>}
+    </div>
   )
 }
 

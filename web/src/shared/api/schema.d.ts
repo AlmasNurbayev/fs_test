@@ -1191,6 +1191,145 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tests/{testId}/assignment-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        /** Сотрудники и значения по умолчанию для назначения (FR-AS-1, FR-AS-2) */
+        get: operations["getAssignmentForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Назначения с их статусами (FR-AS-5) */
+        get: operations["listAssignments"];
+        put?: never;
+        /**
+         * Назначить тестирование сотрудникам (FR-AS-1, FR-AS-2, FR-AS-4)
+         * @description Тестирование — опубликованное (`409 test_not_published`, `test_archived`), проект действует
+         *     (`409 project_archived`), вопросов хватает (`409 test_not_ready`). Сотрудники — только
+         *     клиента проекта, иначе `422` на `examinee_ids`. Заблокированные и уже имеющие действующее
+         *     назначение этого тестирования пропускаются и перечисляются в `skipped` (решение 92).
+         *     `ends_at` и `starts_at` — местные дата и время в поясе `time_zone`. При доступе по ссылке
+         *     попытка одна (решение 93) и каждому выдаётся ссылка.
+         */
+        post: operations["createAssignments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assignments/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Продлить срок (FR-AS-7)
+         * @description Новый срок — в будущем и позже прежнего. Выполняется целиком или никак:
+         *     `409 assignments_rejected`, `details.items` — `[{id, code}]`, где `code`: `not_found`,
+         *     `revoked`, `project_archived`, `test_archived`, `ends_not_later`, `assigned_again`
+         *     (есть другое действующее назначение).
+         */
+        post: operations["extendAssignments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assignments/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отозвать назначения и их ссылки (FR-AS-6)
+         * @description Повтор ничего не меняет. `409 assignments_rejected` с кодом `finished` — все попытки
+         *     использованы, отзывать нечего; `not_found`.
+         */
+        post: operations["revokeAssignments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assignments/extra-attempt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Дополнительная попытка (FR-AS-6)
+         * @description Только тем, кто использовал все попытки; при доступе по ссылке выдаётся новая ссылка.
+         *     Коды `409 assignments_rejected`: `not_found`, `revoked`, `project_archived`,
+         *     `test_archived`, `expired` (сначала продлить), `attempts_left`, `too_many_attempts`.
+         */
+        post: operations["addExtraAttempts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assignments/{assignmentId}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Выдать новую ссылку вместо прежней (FR-AS-6)
+         * @description Прежняя перестаёт действовать, число попыток не меняется. Коды
+         *     `409 assignments_rejected`: `not_link`, `revoked`, `project_archived`, `test_archived`,
+         *     `expired`, `in_progress`, `no_attempts`.
+         */
+        post: operations["replaceAccessLink"];
+        /**
+         * Отозвать неиспользованную ссылку (FR-AS-6)
+         * @description Повтор ничего не меняет. `409 assignments_rejected` — `not_link`, `in_progress`.
+         */
+        delete: operations["revokeAccessLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1370,6 +1509,102 @@ export interface components {
             /** Format: int64 */
             software_version_id?: number | null;
             rules: components["schemas"]["TestRuleInput"][];
+        };
+        /** @enum {string} */
+        AssignmentStatus: "not_started" | "in_progress" | "passed" | "failed" | "annulled" | "expired" | "revoked";
+        Assignment: {
+            id: components["schemas"]["Id"];
+            test_id: components["schemas"]["Id"];
+            test_name: string | null;
+            test_name_kk: string | null;
+            project_id: components["schemas"]["Id"];
+            project_name: string;
+            client_id: components["schemas"]["Id"];
+            client_name: string;
+            examinee_id: components["schemas"]["Id"];
+            full_name: string;
+            login: string;
+            /** @description Вход сотрудника не заблокирован */
+            access_active: boolean;
+            /** @description Должность на момент назначения */
+            position: string | null;
+            department: string | null;
+            /** Format: date-time */
+            starts_at: string | null;
+            /** Format: date-time */
+            ends_at: string;
+            /** @description IANA-пояс, в нём показывают срок */
+            time_zone: string;
+            /** @enum {string} */
+            access_method: "password" | "link";
+            max_attempts: number;
+            extra_attempts: number;
+            used_attempts: number;
+            training_group: string | null;
+            comment: string | null;
+            status: components["schemas"]["AssignmentStatus"];
+            /** @description Действующая одноразовая ссылка */
+            link: {
+                url: string | null;
+            } | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AssignmentList: {
+            items: components["schemas"]["Assignment"][];
+            total: number;
+        };
+        AssignmentItems: {
+            items: components["schemas"]["Assignment"][];
+        };
+        Candidate: {
+            id: components["schemas"]["Id"];
+            full_name: string;
+            login: string;
+            personnel_no: string | null;
+            position: string | null;
+            department: string | null;
+            /** @description Есть действующее назначение этого тестирования */
+            assigned: boolean;
+        };
+        AssignmentForm: {
+            /** @description Пояс по умолчанию из настроек */
+            time_zone: string;
+            max_attempts: number;
+            training_groups: string[];
+            examinees: components["schemas"]["Candidate"][];
+        };
+        AssignmentCreate: {
+            test_id: components["schemas"]["Id"];
+            examinee_ids: components["schemas"]["Id"][];
+            /** @description Местные дата и время, например 2026-12-20T18:00 */
+            starts_at?: string | null;
+            ends_at: string;
+            time_zone: string;
+            /** @enum {string} */
+            access_method: "password" | "link";
+            max_attempts?: number | null;
+            training_group?: string | null;
+            comment?: string | null;
+        };
+        Skipped: {
+            examinee_id: components["schemas"]["Id"];
+            full_name: string;
+            /** @enum {string} */
+            reason: "blocked" | "already_assigned";
+        };
+        AssignmentCreated: {
+            created: components["schemas"]["Assignment"][];
+            skipped: components["schemas"]["Skipped"][];
+        };
+        AssignmentIds: {
+            assignment_ids: components["schemas"]["Id"][];
+        };
+        AssignmentExtend: {
+            assignment_ids: components["schemas"]["Id"][];
+            /** @description Местные дата и время, например 2026-12-20T18:00 */
+            ends_at: string;
+            time_zone: string;
         };
         /** Format: int64 */
         Id: number;
@@ -2042,6 +2277,7 @@ export interface components {
         TopicId: components["schemas"]["Id"];
         QuestionId: components["schemas"]["Id"];
         TestId: components["schemas"]["Id"];
+        AssignmentId: components["schemas"]["Id"];
         ImageId: components["schemas"]["Id"];
         ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
@@ -4255,6 +4491,255 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getAssignmentForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentForm"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAssignments: {
+        parameters: {
+            query?: {
+                test_id?: components["schemas"]["Id"];
+                project_id?: components["schemas"]["Id"];
+                client_id?: components["schemas"]["Id"];
+                status?: components["schemas"]["AssignmentStatus"];
+                /** @description Учебная группа целиком */
+                training_group?: string;
+                /** @description ФИО или логин */
+                q?: string;
+                sort?: "full_name" | "-full_name" | "ends_at" | "-ends_at" | "created_at" | "-created_at";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAssignments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Назначено */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCreated"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    extendAssignments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentExtend"];
+            };
+        };
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentItems"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    revokeAssignments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentIds"];
+            };
+        };
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentItems"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    addExtraAttempts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentIds"];
+            };
+        };
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentItems"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    replaceAccessLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assignment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    revokeAccessLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assignment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

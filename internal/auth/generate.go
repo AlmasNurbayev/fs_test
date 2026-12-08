@@ -30,7 +30,8 @@ func GeneratePassword(length int) (string, error) {
 // tokenBytes — 256 бит случайности в токене сессии.
 const tokenBytes = 32
 
-// NewSessionToken создаёт токен сессии для cookie и его хеш для базы (FR-AU-2).
+// NewSessionToken создаёт случайный токен — сессии для cookie или одноразовой ссылки — и его
+// хеш, по которому токен ищут в базе (FR-AU-2, FR-AS-4).
 func NewSessionToken() (token string, hash []byte, err error) {
 	b := make([]byte, tokenBytes)
 	if _, err := rand.Read(b); err != nil {

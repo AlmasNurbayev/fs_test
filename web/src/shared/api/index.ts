@@ -25,6 +25,10 @@ export type TestSummary = Schemas['TestSummary']
 export type DisableImpact = Schemas['DisableImpact']
 export type TestPool = Schemas['TestPool']
 export type TestBody = Schemas['TestBody']
+export type Assignment = Schemas['Assignment']
+export type AssignmentStatus = Schemas['AssignmentStatus']
+export type Candidate = Schemas['Candidate']
+export type AssignmentCreated = Schemas['AssignmentCreated']
 export type QuestionSummary = Schemas['QuestionSummary']
 export type QuestionBody = Schemas['QuestionUpdate']
 export type Session = Schemas['Session']
@@ -43,6 +47,7 @@ export type Permission =
   | 'clients.manage'
   | 'catalog.manage'
   | 'tests.manage'
+  | 'assignments.manage'
   | 'questions.manage'
 
 export function can(me: Me | null | undefined, perm: Permission): boolean {

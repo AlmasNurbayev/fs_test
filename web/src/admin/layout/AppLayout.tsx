@@ -20,6 +20,7 @@ export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
     canReadTopics(me) && { href: '/topics', label: t('nav.topics') },
     can(me, 'questions.manage') && { href: '/questions', label: t('nav.questions') },
     can(me, 'tests.manage') && { href: '/tests', label: t('nav.tests') },
+    can(me, 'assignments.manage') && { href: '/assignments', label: t('nav.assignments') },
     canReadSoftware(me) && { href: '/software', label: t('nav.software') },
     can(me, 'users.manage') && { href: '/users', label: t('nav.users') },
     { href: '/profile', label: t('nav.profile') },

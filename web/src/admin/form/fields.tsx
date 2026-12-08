@@ -23,9 +23,10 @@ function useField<T extends FieldValues>(control: Control<T>, name: FieldPath<T>
   return { field, error }
 }
 
-export function TextField<T extends FieldValues>({ control, name, label, hint, required, autoComplete, type }: FieldProps<T> & {
+export function TextField<T extends FieldValues>({ control, name, label, hint, required, autoComplete, type, list }: FieldProps<T> & {
   autoComplete?: string
-  type?: 'text' | 'email' | 'date'
+  type?: 'text' | 'email' | 'date' | 'datetime-local'
+  list?: string
 }) {
   const { field, error } = useField(control, name)
   return (
@@ -41,6 +42,7 @@ export function TextField<T extends FieldValues>({ control, name, label, hint, r
       inputRef={field.ref}
       autoComplete={autoComplete}
       type={type}
+      list={list}
     />
   )
 }

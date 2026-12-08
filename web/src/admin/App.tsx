@@ -27,6 +27,8 @@ const ProjectPage = lazy(() => import('./pages/projects/ProjectPage'))
 const TestListPage = lazy(() => import('./pages/tests/TestListPage'))
 const TestPage = lazy(() => import('./pages/tests/TestPage'))
 const TestCreatePage = lazy(() => import('./pages/tests/TestCreatePage'))
+const AssignmentsPage = lazy(() => import('./pages/assignments/AssignmentsPage'))
+const AssignPage = lazy(() => import('./pages/assignments/AssignPage'))
 const SoftwareListPage = lazy(() => import('./pages/software/SoftwareListPage'))
 const SoftwarePage = lazy(() => import('./pages/software/SoftwarePage'))
 const TopicsPage = lazy(() => import('./pages/topics/TopicsPage'))
@@ -69,6 +71,8 @@ export function App() {
           {can(user, 'tests.manage') && (
             <Route path="/tests/:id">{(p) => (/^\d+$/.test(p.id) ? <TestPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
           )}
+          {can(user, 'assignments.manage') && <Route path="/assignments" component={AssignmentsPage} />}
+          {can(user, 'assignments.manage') && <Route path="/assignments/new" component={AssignPage} />}
           {canReadSoftware(user) && <Route path="/software" component={SoftwareListPage} />}
           {canReadSoftware(user) && (
             <Route path="/software/:id">{(p) => (/^\d+$/.test(p.id) ? <SoftwarePage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
