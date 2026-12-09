@@ -34,6 +34,7 @@ html:has(.ui-modal-overlay) * {
   font: inherit;
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none; /* ссылка в виде кнопки */
   outline: none;
 }
 

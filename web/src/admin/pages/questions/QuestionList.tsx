@@ -134,7 +134,7 @@ export function QuestionList({ topic }: { topic?: { id: number; canCreate: boole
                   <Cell>
                     {q.is_active ? <Tag tone="success">{t('question.statusActive')}</Tag> : <Tag>{t('question.statusInactive')}</Tag>}
                     {q.first_used_at && <Tag tone="accent">{t('question.statusUsed')}</Tag>}
-                    {q.text_kk && <Tag>{t(q.text ? 'question.langBoth' : 'question.langKk')}</Tag>}
+                    <Tag>{t(q.text_kk ? (q.text ? 'question.langBoth' : 'question.langKk') : 'question.langRuTag')}</Tag>
                   </Cell>
                 </Row>
               )}

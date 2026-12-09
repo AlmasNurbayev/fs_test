@@ -616,3 +616,16 @@ form .fs-inline-fields > .ui-select {
   align-items: center;
   margin-top: var(--fs-space-md);
 }
+
+/* Импорт вопросов (FR-IMP-1…7) */
+.fs-import-form { display: grid; gap: var(--fs-space-md); max-width: 880px; }
+.fs-import-file { display: flex; align-items: center; gap: var(--fs-space-sm); }
+.fs-import-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--fs-space-sm); margin-top: var(--fs-space-md); }
+.fs-import-params { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--fs-space-md); margin: 0 0 var(--fs-space-md); }
+.fs-import-params dd { margin: 0; }
+.fs-import-summary { font-weight: 600; display: flex; align-items: center; gap: var(--fs-space-sm); }
+.fs-import-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--fs-space-sm); margin-bottom: var(--fs-space-sm); }
+.fs-import-problems { margin: 0; padding-left: 1.1em; }
+.fs-import-problems__error { color: var(--fs-color-danger); }
+.fs-import-problems__warning { color: var(--fs-color-warning); }
+.fs-import-row--excluded td { opacity: 0.55; }
