@@ -209,4 +209,17 @@ BEGIN
     END IF;
 END $$;
 
+-- Использованность вопроса определяется по попыткам (решение 101): отметки в questions нет,
+-- а индекс (question_id, attempt_id) на месте.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'questions' AND column_name = 'first_used_at') THEN
+        RAISE EXCEPTION 'FAIL: questions.first_used_at должна быть удалена';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'attempt_questions_question_attempt_idx')
+       OR EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'attempt_questions_question_idx') THEN
+        RAISE EXCEPTION 'FAIL: индекс attempt_questions (question_id, attempt_id)';
+    END IF;
+END $$;
+
 \echo ALL_CHECKS_PASSED

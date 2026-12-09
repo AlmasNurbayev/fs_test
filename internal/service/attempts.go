@@ -175,8 +175,13 @@ func (s *Attempts) Start(ctx context.Context, p *auth.Principal, m ClientMeta, a
 		if err != nil {
 			return err
 		}
-		if err := repo.MarkQuestionsUsed(ctx, tx, ids, now); err != nil {
+		// Вопрос могли удалить после отбора: тогда попытку не начинаем (FR-Q-7).
+		locked, err := repo.LockQuestionsForUse(ctx, tx, ids)
+		if err != nil {
 			return err
+		}
+		if locked != len(ids) {
+			return apierr.ErrQuestionsUnavailable
 		}
 		questions, err := attemptQuestions(ctx, tx, ids, test.ShuffleOptions, r)
 		if err != nil {

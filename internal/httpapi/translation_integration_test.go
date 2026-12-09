@@ -4,7 +4,6 @@
 package httpapi
 
 import (
-	"context"
 	"maps"
 	"net/http"
 	"testing"
@@ -117,9 +116,7 @@ func TestQuestionTranslation(t *testing.T) {
 
 	// Использованный вопрос: перевод добавляется один раз (FR-LANG-4).
 	path := "/questions/" + itoa(bare)
-	if _, err := e.pool.Exec(context.Background(), `UPDATE questions SET first_used_at = now() WHERE id = $1`, bare); err != nil {
-		t.Fatal(err)
-	}
+	e.useQuestion(t, adm, bare)
 	// Вместе с переводом нельзя поменять русский текст, и неполный перевод не принимается.
 	expect(t, adm.do(http.MethodPut, path, with(with(plain, translation), map[string]any{"text": "Другое"})),
 		http.StatusConflict, "question_used")
@@ -148,9 +145,7 @@ func TestQuestionTranslation(t *testing.T) {
 
 	// Использованному казахскому вопросу добавляется русский; новое пояснение — нельзя.
 	path = "/questions/" + itoa(onlyKK)
-	if _, err := e.pool.Exec(context.Background(), `UPDATE questions SET first_used_at = now() WHERE id = $1`, onlyKK); err != nil {
-		t.Fatal(err)
-	}
+	e.useQuestion(t, adm, onlyKK)
 	russian := with(kazakh, map[string]any{
 		"text":    "Чем оформляется трудовой договор? " + tag,
 		"options": []map[string]any{option("Приказ", "Бұйрық", true), option("Письмо", "Хат", false)},

@@ -91,9 +91,7 @@ func TestQuestions(t *testing.T) {
 	uq := id(r, http.StatusCreated)
 	upath := "/questions/" + itoa(uq)
 	ctx := context.Background()
-	if _, err := e.pool.Exec(ctx, `UPDATE questions SET first_used_at = now() WHERE id = $1`, uq); err != nil {
-		t.Fatal(err)
-	}
+	e.useQuestion(t, adm, uq)
 	changed := maps.Clone(used)
 	changed["text"] = "Другой текст"
 	expect(t, author.do(http.MethodPut, upath, changed), http.StatusConflict, "question_used")
@@ -196,10 +194,7 @@ func TestQuestionsListAndBulk(t *testing.T) {
 	pay := question(topic, "Как начисляются отпускные?", map[string]any{"type": "multi"})
 	sick := question(child, "Кто оплачивает больничный?", map[string]any{"is_active": false})
 	foreign := question(clientTopic, "Отпуск у клиента", nil)
-	ctx := context.Background()
-	if _, err := e.pool.Exec(ctx, `UPDATE questions SET first_used_at = now() WHERE id = $1`, pay); err != nil {
-		t.Fatal(err)
-	}
+	e.useQuestion(t, adm, pay)
 
 	// Фильтры, поиск и сортировка (FR-Q-5, NFR-P-5).
 	found := func(query string) []int64 {

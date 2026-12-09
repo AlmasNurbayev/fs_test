@@ -256,7 +256,7 @@ func TestAttemptPassing(t *testing.T) {
 		}
 	}
 	// Вопросы отмечены использованными и больше не правятся (FR-Q-7).
-	if n := w.count(`SELECT count(*) FROM questions WHERE id = ANY($1) AND first_used_at IS NOT NULL`, w.questions); n != 3 {
+	if n := w.count(`SELECT count(DISTINCT question_id) FROM attempt_questions WHERE question_id = ANY($1)`, w.questions); n != 3 {
 		t.Fatalf("использованных вопросов: %d", n)
 	}
 

@@ -6,7 +6,6 @@ package httpapi
 
 import (
 	"bytes"
-	"context"
 	"image"
 	"image/png"
 	"maps"
@@ -178,9 +177,7 @@ func TestImages(t *testing.T) {
 	expect(t, author.do(http.MethodGet, path, nil), http.StatusOK, "")
 
 	// У использованного вопроса картинки не меняются (FR-Q-7).
-	if _, err := e.pool.Exec(context.Background(), `UPDATE questions SET first_used_at = now() WHERE id = $1`, q); err != nil {
-		t.Fatal(err)
-	}
+	e.useQuestion(t, adm, q)
 	third := id(author.upload("org", "третья.png", pngFile(t)), http.StatusCreated)
 	for _, images := range [][]int64{{}, {third}, {first, third}} {
 		expect(t, author.do(http.MethodPut, qpath, body(images...)), http.StatusConflict, "question_used")

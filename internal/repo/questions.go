@@ -53,19 +53,22 @@ type Question struct {
 	VersionFrom       *VersionRef
 	VersionTo         *VersionRef
 	IsActive          bool
-	FirstUsedAt       *time.Time
-	OptionsCount      int
-	ImagesCount       int
-	Images            []Image // только в GetQuestion
-	SourceQuestionID  *int64  // из какого вопроса сделана копия (решение 74)
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// FirstUsedAt — старт первой попытки с этим вопросом; nil — вопрос не использован (FR-Q-7).
+	FirstUsedAt      *time.Time
+	OptionsCount     int
+	ImagesCount      int
+	Images           []Image // только в GetQuestion
+	SourceQuestionID *int64  // из какого вопроса сделана копия (решение 74)
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 const questionSelect = `SELECT q.id, q.topic_id, t.name, q.owner_client_id, cl.name,
        q.type, q.text, q.weight, q.difficulty, q.explanation, q.text_kk, q.explanation_kk, q.software_id, q.version_from_id, q.version_to_id,
        s.short_name, vf.major, vf.minor, vf.release, vt.major, vt.minor, vt.release,
-       q.is_active, q.first_used_at,
+       q.is_active,
+       (SELECT a.started_at FROM attempts a
+         WHERE a.id = (SELECT min(aq.attempt_id) FROM attempt_questions aq WHERE aq.question_id = q.id)),
        (SELECT count(*) FROM answer_options o WHERE o.question_id = q.id),
        (SELECT count(*) FROM question_images qi WHERE qi.question_id = q.id), q.source_question_id, q.created_at, q.updated_at
 FROM questions q
@@ -206,7 +209,7 @@ func ListQuestions(ctx context.Context, q db.DBTX, f QuestionFilter) ([]Question
 		where = append(where, "q.is_active = "+arg(*f.IsActive))
 	}
 	if f.Used != nil {
-		where = append(where, "(q.first_used_at IS NOT NULL) = "+arg(*f.Used))
+		where = append(where, "EXISTS (SELECT 1 FROM attempt_questions aq WHERE aq.question_id = q.id) = "+arg(*f.Used))
 	}
 	if f.HasImage != nil {
 		where = append(where, "EXISTS (SELECT 1 FROM question_images qi WHERE qi.question_id = q.id) = "+arg(*f.HasImage))
@@ -249,10 +252,20 @@ type QuestionState struct {
 }
 
 // LockQuestions блокирует строки вопросов до конца транзакции; отсутствующих в ответе нет.
+//
+// Блокировка и чтение признаков — два запроса (FR-Q-7, DB_SCHEMA.md, разд. 3.4). Запрос,
+// дождавшийся блокировки, видит другие таблицы на момент своего начала: если бы EXISTS по
+// attempt_questions стоял рядом с FOR UPDATE, старт попытки, державший FOR SHARE, остался бы
+// для него невидимым и использованный вопрос считался бы свободным. Второй запрос READ
+// COMMITTED берёт новый снимок и видит всё, что зафиксировано до получения блокировки.
 func LockQuestions(ctx context.Context, q db.DBTX, ids []int64) ([]QuestionState, error) {
-	rows, err := q.Query(ctx, `SELECT id, owner_client_id, first_used_at IS NOT NULL,
+	if _, err := q.Exec(ctx, `SELECT id FROM questions WHERE id = ANY($1) ORDER BY id FOR UPDATE`, ids); err != nil {
+		return nil, err
+	}
+	rows, err := q.Query(ctx, `SELECT id, owner_client_id,
+    EXISTS (SELECT 1 FROM attempt_questions aq WHERE aq.question_id = questions.id),
     EXISTS (SELECT 1 FROM test_questions tq WHERE tq.question_id = questions.id)
-FROM questions WHERE id = ANY($1) ORDER BY id FOR UPDATE`, ids)
+FROM questions WHERE id = ANY($1) ORDER BY id`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -288,8 +301,28 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING i
 	return id, err
 }
 
+// LockQuestion блокирует строку вопроса до конца транзакции (FOR UPDATE). Правка вопроса
+// начинается с неё: пока идёт старт попытки с этим вопросом (он держит FOR SHARE), она ждёт,
+// а после — видит попытки в QuestionUsed (FR-Q-7, DB_SCHEMA.md, разд. 3.4).
+func LockQuestion(ctx context.Context, q db.DBTX, id int64) error {
+	var got int64
+	err := q.QueryRow(ctx, `SELECT id FROM questions WHERE id = $1 FOR UPDATE`, id).Scan(&got)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// QuestionUsed — вопрос использован, если на него ссылается хотя бы одна строка попытки
+// (FR-Q-7). Отметки в самом вопросе нет: факт хранится там, где он возникает.
+func QuestionUsed(ctx context.Context, q db.DBTX, id int64) (bool, error) {
+	var used bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attempt_questions WHERE question_id = $1)`, id).Scan(&used)
+	return used, err
+}
+
 // ReplaceOptions заменяет варианты вопроса. Вызывается только для неиспользованного
-// вопроса, после проверки отметки first_used_at в той же транзакции.
+// вопроса, после LockQuestion и QuestionUsed в той же транзакции.
 func ReplaceOptions(ctx context.Context, q db.DBTX, questionID int64, options []Option) error {
 	if _, err := q.Exec(ctx, `DELETE FROM answer_options WHERE question_id = $1`, questionID); err != nil {
 		return err
@@ -304,13 +337,13 @@ func ReplaceOptions(ctx context.Context, q db.DBTX, questionID int64, options []
 	return nil
 }
 
-// UpdateUnusedQuestion меняет вопрос целиком. Отметка использования проверяется в самом
-// UPDATE (DB_SCHEMA.md, разд. 3.4): false — вопрос уже попал в попытку (FR-Q-7).
+// UpdateUnusedQuestion меняет вопрос целиком. Вызывается после LockQuestion и QuestionUsed
+// (DB_SCHEMA.md, разд. 3.4); false — строки нет.
 func UpdateUnusedQuestion(ctx context.Context, q db.DBTX, id, topicID int64, c QuestionContent, active bool, now time.Time) (bool, error) {
 	tag, err := q.Exec(ctx, `UPDATE questions SET topic_id = $2, type = $3, text = $4, weight = $5, difficulty = $6,
     explanation = $7, software_id = $8, version_from_id = $9, version_to_id = $10, is_active = $11, updated_at = $12,
     text_kk = $13, explanation_kk = $14
-WHERE id = $1 AND first_used_at IS NULL`,
+WHERE id = $1`,
 		id, topicID, c.Type, c.Text, c.Weight, c.Difficulty, c.Explanation, c.SoftwareID, c.VersionFromID, c.VersionToID,
 		active, now, c.TextKK, c.ExplanationKK)
 	return err == nil && tag.RowsAffected() == 1, err
@@ -376,8 +409,10 @@ func AddExplanation(ctx context.Context, q db.DBTX, id int64, lang Lang, explana
 }
 
 // DeleteUnusedQuestions удаляет вопросы, не попадавшие в попытки, вместе с отключениями для
-// клиентов; копии этих вопросов теряют ссылку на них. Возвращает число удалённых: если оно
-// меньше числа ids, транзакцию нужно откатить. Варианты и привязки картинок удаляются каскадом,
+// клиентов; копии этих вопросов теряют ссылку на них. Вызывается после блокировки строк
+// (LockQuestion, LockQuestions): иначе идущий старт попытки не виден и удаление упрётся во
+// внешний ключ attempt_questions. Возвращает число удалённых: если оно меньше числа ids,
+// транзакцию нужно откатить — отключения и ссылки копий уже изменены. Варианты и привязки картинок удаляются каскадом,
 // а сами картинки — если больше нигде не прикреплены.
 func DeleteUnusedQuestions(ctx context.Context, q db.DBTX, ids []int64) (int, error) {
 	if _, err := q.Exec(ctx, `DELETE FROM client_question_exclusions WHERE question_id = ANY($1)`, ids); err != nil {
@@ -394,7 +429,8 @@ func DeleteUnusedQuestions(ctx context.Context, q db.DBTX, ids []int64) (int, er
 	if err != nil {
 		return 0, err
 	}
-	tag, err := q.Exec(ctx, `DELETE FROM questions WHERE id = ANY($1) AND first_used_at IS NULL`, ids)
+	tag, err := q.Exec(ctx, `DELETE FROM questions WHERE id = ANY($1)
+    AND NOT EXISTS (SELECT 1 FROM attempt_questions aq WHERE aq.question_id = questions.id)`, ids)
 	if err != nil {
 		return 0, err
 	}

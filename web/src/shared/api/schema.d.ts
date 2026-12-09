@@ -1036,7 +1036,7 @@ export interface paths {
          *     того же владельца (`fields.topic_id = foreign_owner`, FR-OWN-3) вне архивной ветки.
          *     Включить вопрос клиента в архиве нельзя (`409 client_archived`).
          *
-         *     У использованного вопроса (`first_used_at` заполнено) можно изменить только тему,
+         *     У использованного вопроса (есть попытки с ним, `first_used_at` заполнено) можно изменить только тему,
          *     «версию по» и `is_active` и добавить отсутствовавший язык: текст вопроса и всех вариантов
          *     сразу, а пояснение — только как перевод имеющегося на другом языке (FR-LANG-4).
          *     Заполненные тексты не меняются;
@@ -2274,7 +2274,7 @@ export interface components {
             is_active: boolean;
             /**
              * Format: date-time
-             * @description Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
+             * @description Старт первой попытки с этим вопросом (вычисляется по попыткам); после него вопрос неизменяем (FR-Q-7)
              */
             first_used_at: string | null;
             options_count: number;
@@ -2314,7 +2314,7 @@ export interface components {
             is_active: boolean;
             /**
              * Format: date-time
-             * @description Первое попадание в попытку; после него вопрос неизменяем (FR-Q-7)
+             * @description Старт первой попытки с этим вопросом (вычисляется по попыткам); после него вопрос неизменяем (FR-Q-7)
              */
             first_used_at: string | null;
             options_count: number;

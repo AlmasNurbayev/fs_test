@@ -191,12 +191,18 @@ SELECT idx, id FROM candidates WHERE CASE $6::text WHEN 'ru' THEN ru ELSE kk END
 	return out, err
 }
 
-// MarkQuestionsUsed отмечает первое попадание вопросов в попытку (FR-Q-7). Строки
-// блокируются, поэтому правка вопроса либо уже зафиксирована, либо получит отказ.
-func MarkQuestionsUsed(ctx context.Context, q db.DBTX, ids []int64, now time.Time) error {
-	_, err := q.Exec(ctx, `UPDATE questions SET first_used_at = $2 WHERE id IN (
-    SELECT id FROM questions WHERE id = ANY($1) AND first_used_at IS NULL ORDER BY id FOR UPDATE)`, ids, now)
-	return err
+// LockQuestionsForUse берёт общую блокировку строк вопросов (FOR SHARE) до конца транзакции
+// старта и возвращает, сколько строк нашлось. Старты не мешают друг другу, а правка вопроса
+// (LockQuestion) ждёт их фиксации и затем видит попытку: вопрос, попавший в попытку,
+// неизменяем (FR-Q-7). Варианты читаются только после этой блокировки. Строки берутся в
+// порядке id, как и у правок, чтобы не было взаимных ожиданий.
+func LockQuestionsForUse(ctx context.Context, q db.DBTX, ids []int64) (int, error) {
+	rows, err := q.Query(ctx, `SELECT id FROM questions WHERE id = ANY($1) ORDER BY id FOR SHARE`, ids)
+	if err != nil {
+		return 0, err
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	return len(found), err
 }
 
 // OptionIDs — варианты вопроса в исходном порядке.

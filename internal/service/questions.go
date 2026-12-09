@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -218,7 +219,16 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 	now := s.auth.now()
 	var out repo.Question
 	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
+		// Блокировка раньше чтения: старт попытки с этим вопросом либо уже зафиксирован и виден
+		// ниже, либо начнётся после правки и увидит новые варианты (FR-Q-7).
+		if err := repo.LockQuestion(ctx, tx, id); err != nil {
+			return notFound(err)
+		}
 		cur, err := visibleQuestion(ctx, tx, p, id)
+		if err != nil {
+			return err
+		}
+		used, err := repo.QuestionUsed(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -241,7 +251,7 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 			return err
 		}
 		updated := false
-		if cur.FirstUsedAt == nil {
+		if !used {
 			if updated, err = repo.UpdateUnusedQuestion(ctx, tx, id, in.TopicID, in.QuestionContent, in.IsActive, now); err != nil {
 				return err
 			}
@@ -254,7 +264,7 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 				}
 			}
 		}
-		if !updated { // использован — в том числе попал в попытку прямо сейчас
+		if !updated { // использован
 			if !keepsContent(cur.QuestionContent, in.QuestionContent) {
 				return apierr.ErrQuestionUsed
 			}
@@ -367,6 +377,11 @@ func (s *Questions) Delete(ctx context.Context, p *auth.Principal, id int64) err
 		return err
 	}
 	return db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
+		// Блокировка до проверки: идущий старт попытки с вопросом сначала зафиксируется, и
+		// DELETE его увидит (FR-Q-7, DB_SCHEMA.md, разд. 3.4).
+		if err := repo.LockQuestion(ctx, tx, id); err != nil {
+			return notFound(err)
+		}
 		if _, err := visibleQuestion(ctx, tx, p, id); err != nil {
 			return err
 		}
@@ -455,7 +470,11 @@ func (s *Questions) Bulk(ctx context.Context, p *auth.Principal, in BulkInput) (
 			}
 			changed = len(off)
 		case BulkDelete:
-			changed, err = repo.DeleteUnusedQuestions(ctx, tx, in.IDs)
+			if changed, err = repo.DeleteUnusedQuestions(ctx, tx, in.IDs); err == nil && changed != len(in.IDs) {
+				// Строки заблокированы и проверены выше, так что сюда не попасть; если всё же
+				// попали, откатываем вместе с отключениями и ссылками копий (FR-Q-7).
+				return fmt.Errorf("массовое удаление: удалено %d вопросов из %d", changed, len(in.IDs))
+			}
 		}
 		return err
 	})
