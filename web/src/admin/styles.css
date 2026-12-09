@@ -511,6 +511,26 @@ form .fs-inline-fields > .ui-select {
   justify-content: center;
 }
 
+/* Назначавшееся тестирование: поля только для просмотра (FR-T-14). Обёртка не меняет раскладку. */
+.fs-readonly {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fs-readonly :disabled,
+.fs-readonly [aria-disabled='true'] {
+  cursor: default;
+}
+
+.fs-readonly input:disabled,
+.fs-readonly textarea:disabled,
+.fs-readonly button:disabled {
+  color: var(--fs-color-text);
+  opacity: 0.85;
+}
+
 /* Редактор тестирования: правило отбора и языки (FR-T-2, FR-T-16). */
 .fs-rule,
 .fs-languages {

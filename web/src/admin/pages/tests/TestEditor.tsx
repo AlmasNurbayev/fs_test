@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useController, useFieldArray, useForm, useWatch, type Control } from 'react-hook-form'
 
 import { api, isApiError, unwrap, type Test, type TestBody, type TestPool } from '@shared/api'
@@ -199,6 +199,17 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
     </>
   )
 
+  // Назначавшееся тестирование только для просмотра (FR-T-14): поля отключены целиком, а вкладки
+  // и ссылки на вопросы остаются рабочими.
+  const frozen = (body: ReactNode) =>
+    locked ? (
+      <fieldset disabled className="fs-readonly">
+        {body}
+      </fieldset>
+    ) : (
+      body
+    )
+
   return (
     <form
       noValidate
@@ -213,8 +224,8 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
         selectedId={tab}
         onSelect={(id) => onTabChange(id as TestTab)}
         items={[
-          { id: 'main', title: t('test.tabMain'), content: main },
-          { id: 'questions', title: t('test.tabQuestions'), content: questions },
+          { id: 'main', title: t('test.tabMain'), content: frozen(main) },
+          { id: 'questions', title: t('test.tabQuestions'), content: frozen(questions) },
         ]}
       />
 
