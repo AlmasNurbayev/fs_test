@@ -13,31 +13,34 @@ export function rowHasErrors(r: ImportRow): boolean {
 export interface Counts {
   create: number
   update: number
+  /** Строки, которые не загрузятся: пропущенные сервером, с ошибками и не отмеченные. */
   skip: number
-  /** Строки с ошибками, которые не исключены: пока они есть, загрузить нельзя. */
-  errors: number
 }
 
-/** Итог «будет создано N, обновлено M, пропущено K» с учётом исключённых строк. */
-export function countRows(rows: ImportRow[], excluded: ReadonlySet<number>): Counts {
-  const c: Counts = { create: 0, update: 0, skip: 0, errors: 0 }
+/** Итог «будет создано N, обновлено M, пропущено K» по отмеченным строкам. */
+export function countRows(rows: ImportRow[], included: ReadonlySet<number>): Counts {
+  const c: Counts = { create: 0, update: 0, skip: 0 }
   for (const r of rows) {
-    if (excluded.has(r.line) || r.action === 'skip') c.skip++
-    else if (rowHasErrors(r)) c.errors++
+    if (!included.has(r.line) || r.action === 'skip' || rowHasErrors(r)) c.skip++
     else if (r.action === 'update') c.update++
     else c.create++
   }
   return c
 }
 
-/** Можно ли сохранять: нет неисключённых ошибок и есть что сохранять. */
+/** Можно ли сохранять: есть что сохранять. */
 export function canCommit(c: Counts): boolean {
-  return c.errors === 0 && c.create + c.update > 0
+  return c.create + c.update > 0
 }
 
-/** Номера строк с ошибками — для кнопки «Исключить все строки с ошибками». */
-export function errorLines(rows: ImportRow[]): number[] {
-  return rows.filter(rowHasErrors).map((r) => r.line)
+/** Строки, которые можно отметить: без ошибок и не пропущенные сервером (FR-IMP-3). */
+export function cleanLines(rows: ImportRow[]): number[] {
+  return rows.filter((r) => r.action !== 'skip' && !rowHasErrors(r)).map((r) => r.line)
+}
+
+/** Номера строк, которые не нужно загружать: сервер принимает список исключённых (FR-IMP-3). */
+export function excludedLines(rows: ImportRow[], included: ReadonlySet<number>): number[] {
+  return rows.filter((r) => !included.has(r.line)).map((r) => r.line)
 }
 
 /** Код проблемы файла из ответа 422 import_file_invalid. */

@@ -9,7 +9,7 @@ import (
 )
 
 func oneQuestion(t *testing.T, picture string) []byte {
-	return book(t, "Вопросы", [][]any{header, {"", "", "", "В", "", "", "а", "б", "", "", "", "", 1, "", "", picture}})
+	return book(t, "Вопросы", [][]any{header, {"", "В", "", "", "а", "б", "", "", "", "", 1, "", "", picture}})
 }
 
 // FR-IMG-8, разд. 5.1: ZIP — книга в корне и картинки в images/; имя из таблицы ищется без учёта регистра.

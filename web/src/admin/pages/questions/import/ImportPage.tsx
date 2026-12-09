@@ -7,6 +7,7 @@ import { errorText } from '@shared/i18n/errors'
 import { useI18n } from '../../../i18n'
 import { Loading } from '../../../ui/Button'
 import { Alert, Card, Result, Tag } from '../../../ui/Card'
+import { Tabs } from '../../../ui/Tabs'
 import { ImportForm } from './ImportForm'
 import { ImportJournal } from './ImportJournal'
 import { ImportPreviewView } from './ImportPreview'
@@ -18,35 +19,42 @@ import { ImportPreviewView } from './ImportPreview'
 export default function ImportPage() {
   const { t } = useI18n()
   const [, navigate] = useLocation()
-  const param = new URLSearchParams(useSearch()).get('import')
+  const params = new URLSearchParams(useSearch())
+  const param = params.get('import')
   const importId = param && /^\d+$/.test(param) ? Number(param) : null
+  const tab = params.get('tab') === 'journal' ? 'journal' : 'upload'
 
   return (
-    <>
-      <Card
-        title={t('import.title')}
-        extra={
-          <Link href="/questions" className="ui-link">
-            {t('import.toQuestions')}
-          </Link>
-        }
-      >
-        {importId === null ? (
-          <ImportForm onUploaded={(id) => navigate(`/questions/import?import=${id}`)} />
-        ) : (
-          <Step2 id={importId} onDone={() => navigate('/questions/import', { replace: true })} />
-        )}
-      </Card>
-      {importId === null && (
-        <Card title={t('import.journal')}>
-          <ImportJournal />
-        </Card>
+    <Card
+      title={t('import.title')}
+      extra={
+        <Link href="/questions" className="ui-link">
+          {t('import.toQuestions')}
+        </Link>
+      }
+    >
+      {importId === null ? (
+        <Tabs
+          label={t('import.tabs')}
+          selectedId={tab}
+          onSelect={(id) => navigate(id === 'journal' ? '/questions/import?tab=journal' : '/questions/import', { replace: true })}
+          items={[
+            { id: 'upload', title: t('import.tabUpload'), content: <ImportForm onUploaded={(id) => navigate(`/questions/import?import=${id}`)} /> },
+            { id: 'journal', title: t('import.journal'), content: <ImportJournal /> },
+          ]}
+        />
+      ) : (
+        <Step2
+          id={importId}
+          // После загрузки открывается журнал: в нём виден итог; после отмены — снова форма.
+          onDone={(committed) => navigate(committed ? '/questions/import?tab=journal' : '/questions/import', { replace: true })}
+        />
       )}
-    </>
+    </Card>
   )
 }
 
-function Step2({ id, onDone }: { id: number; onDone: () => void }) {
+function Step2({ id, onDone }: { id: number; onDone: (committed: boolean) => void }) {
   const { t, tryT } = useI18n()
   const q = useQuery({
     queryKey: ['imports', id],

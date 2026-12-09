@@ -51,7 +51,7 @@ export function ImportForm({ onUploaded }: { onUploaded: (importId: number) => v
     resolver: zodResolver(schema),
     defaultValues: { rights: undefined, client_id: '', topic_id: '', software_id: '', version_from_id: '', version_to_id: '', mode: 'add' },
   })
-  const [rights, clientId, softwareId] = useWatch({ control, name: ['rights', 'client_id', 'software_id'] })
+  const [rights, clientId, softwareId, mode] = useWatch({ control, name: ['rights', 'client_id', 'software_id', 'mode'] })
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [newTopic, setNewTopic] = useState(false)
@@ -146,7 +146,7 @@ export function ImportForm({ onUploaded }: { onUploaded: (importId: number) => v
         )}
 
         {ownerKnown && (
-          <div className="fs-inline-fields">
+          <div className="fs-inline-fields fs-import-topic">
             <SelectField control={control} name="topic_id" label={t('import.topic')} options={tree.options} required />
             <Button onPress={() => setNewTopic(true)}>{t('import.newTopic')}</Button>
           </div>
@@ -182,6 +182,7 @@ export function ImportForm({ onUploaded }: { onUploaded: (importId: number) => v
             { value: 'add_update', label: t('import.modeAddUpdate') },
           ]}
         />
+        {mode === 'add_update' && <Alert tone="warning" title={t('import.updateWarning')} />}
 
         <div className="ui-field">
           <span className="ui-field__label">{t('import.file')}</span>

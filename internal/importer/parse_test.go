@@ -27,12 +27,12 @@ func fileCode(t *testing.T, err error) string {
 }
 
 // FR-IMP-10, разд. 5.4: порядок колонок любой, регистр и пробелы в названиях не важны,
-// тип по числу правильных, версия без релиза — «3.1» = «3.1.0».
+// тип по числу правильных.
 func TestParseBasics(t *testing.T) {
 	data := book(t, "Вопросы", [][]any{
-		{" правильные ", "ВОПРОС", "ответ 1", "Ответ  2", "Ответ 3", "Версия с", "Баллы", "Сложность", "Активен"},
-		{"1", "Чем оформляется отпуск?", "Приказ", "Письмо", "", "3.1", "2,5", 2, "нет"},
-		{"1;3", "Что входит в расчёт?", "Оклад", "Премия", "Надбавка", "3.1.25", "", "", ""},
+		{" правильные ", "ВОПРОС", "ответ 1", "Ответ  2", "Ответ 3", "Баллы", "Сложность", "Активен"},
+		{"1", "Чем оформляется отпуск?", "Приказ", "Письмо", "", "2,5", 2, "нет"},
+		{"1;3", "Что входит в расчёт?", "Оклад", "Премия", "Надбавка", "", "", ""},
 	})
 	p, err := parseBook(t, data)
 	if err != nil {
@@ -43,11 +43,11 @@ func TestParseBasics(t *testing.T) {
 	}
 	a, b := p.Rows[0], p.Rows[1]
 	if a.Line != 2 || a.Type != "single" || a.Weight != 2.5 || *a.Difficulty != 2 || a.Active || len(a.Options) != 2 ||
-		!a.Options[0].Correct || a.Options[1].Correct || *a.VersionFrom != (Version{3, 1, 0}) {
+		!a.Options[0].Correct || a.Options[1].Correct {
 		t.Errorf("первая строка: %+v", a)
 	}
 	if b.Line != 3 || b.Type != "multi" || b.Weight != 1 || b.Difficulty != nil || !b.Active || len(b.Options) != 3 ||
-		!b.Options[0].Correct || b.Options[1].Correct || !b.Options[2].Correct || *b.VersionFrom != (Version{3, 1, 25}) {
+		!b.Options[0].Correct || b.Options[1].Correct || !b.Options[2].Correct {
 		t.Errorf("вторая строка: %+v", b)
 	}
 }
@@ -57,9 +57,9 @@ func TestParseBasics(t *testing.T) {
 func TestParseCellsAndLines(t *testing.T) {
 	data := book(t, "Вопросы", [][]any{
 		header,
-		{18342, "", "", "Порт по умолчанию?", "Әдепкі порт қандай?", "один", 443, 80, 8080, "443", "80", "8080", 1, "", "", "", "", "", ""},
+		{18342, "Порт по умолчанию?", "Әдепкі порт қандай?", "один", 443, 80, 8080, "443", "80", "8080", 1, "", "", "", "", "", ""},
 		{},
-		{"", "", "", "Вопрос  с пробелами ", "", "", " да ", "нет", "", "", "", "", "1", "", "", "", "", "", ""},
+		{"", "Вопрос  с пробелами ", "", "", " да ", "нет", "", "", "", "", "1", "", "", "", "", "", ""},
 	})
 	p, err := parseBook(t, data)
 	if err != nil {
@@ -84,17 +84,16 @@ func TestParseRowProblems(t *testing.T) {
 		row  []any
 		want []string
 	}{
-		{"ID не число", []any{"abc", "", "", "В", "", "", "а", "б", "", "", "", "", 1}, []string{"ID:invalid_number"}},
-		{"ID с дробью", []any{"1.5", "", "", "В", "", "", "а", "б", "", "", "", "", 1}, []string{"ID:invalid_number"}},
-		{"версия", []any{"", "3", "3.x", "В", "", "", "а", "б", "", "", "", "", 1}, []string{"Версия с:invalid_version", "Версия по:invalid_version"}},
-		{"тип", []any{"", "", "", "В", "", "много", "а", "б", "", "", "", "", 1}, []string{"Тип:invalid_type"}},
-		{"активен", []any{"", "", "", "В", "", "", "а", "б", "", "", "", "", 1, "", "", "", "", "", "возможно"}, []string{"Активен:invalid_active"}},
-		{"баллы", []any{"", "", "", "В", "", "", "а", "б", "", "", "", "", 1, "много"}, []string{"Баллы:invalid_number"}},
-		{"правильный вне диапазона", []any{"", "", "", "В", "", "", "а", "б", "", "", "", "", "3"}, []string{"Правильные:correct_range"}},
-		{"правильный не число", []any{"", "", "", "В", "", "", "а", "б", "", "", "", "", "первый"}, []string{"Правильные:invalid_correct"}},
-		{"правильный повторён", []any{"", "", "", "В", "", "", "а", "б", "", "", "", "", "1;1"}, []string{"Правильные:correct_repeat"}},
-		{"нет правильных не здесь", []any{"", "", "", "В", "", "", "а", "б", "", "", "", "", ""}, nil},
-		{"пропуск варианта", []any{"", "", "", "В", "", "", "а", "", "в", "", "", "", 2}, []string{"Ответ 2:option_gap", "Правильные:correct_range"}},
+		{"ID не число", []any{"abc", "В", "", "", "а", "б", "", "", "", "", 1}, []string{"ID:invalid_number"}},
+		{"ID с дробью", []any{"1.5", "В", "", "", "а", "б", "", "", "", "", 1}, []string{"ID:invalid_number"}},
+		{"тип", []any{"", "В", "", "много", "а", "б", "", "", "", "", 1}, []string{"Тип:invalid_type"}},
+		{"активен", []any{"", "В", "", "", "а", "б", "", "", "", "", 1, "", "", "", "", "", "возможно"}, []string{"Активен:invalid_active"}},
+		{"баллы", []any{"", "В", "", "", "а", "б", "", "", "", "", 1, "много"}, []string{"Баллы:invalid_number"}},
+		{"правильный вне диапазона", []any{"", "В", "", "", "а", "б", "", "", "", "", "3"}, []string{"Правильные:correct_range"}},
+		{"правильный не число", []any{"", "В", "", "", "а", "б", "", "", "", "", "первый"}, []string{"Правильные:invalid_correct"}},
+		{"правильный повторён", []any{"", "В", "", "", "а", "б", "", "", "", "", "1;1"}, []string{"Правильные:correct_repeat"}},
+		{"нет правильных не здесь", []any{"", "В", "", "", "а", "б", "", "", "", "", ""}, nil},
+		{"пропуск варианта", []any{"", "В", "", "", "а", "", "в", "", "", "", 2}, []string{"Ответ 2:option_gap", "Правильные:correct_range"}},
 	}
 	for _, c := range cases {
 		p, err := parseBook(t, book(t, "Вопросы", [][]any{header, c.row}))
@@ -109,7 +108,7 @@ func TestParseRowProblems(t *testing.T) {
 
 func TestParseCorrectSeparators(t *testing.T) {
 	for _, v := range []string{"1;3", "1,3", "1; 3", "1 3"} {
-		p, err := parseBook(t, book(t, "Вопросы", [][]any{header, {"", "", "", "В", "", "", "а", "б", "в", "", "", "", v}}))
+		p, err := parseBook(t, book(t, "Вопросы", [][]any{header, {"", "В", "", "", "а", "б", "в", "", "", "", v}}))
 		if err != nil || len(p.Problems) != 0 {
 			t.Fatalf("%q: %v %v", v, err, p.Problems)
 		}
@@ -121,14 +120,14 @@ func TestParseCorrectSeparators(t *testing.T) {
 
 // Заданный тип сохраняется, чтобы сервис мог сообщить о «один» при нескольких правильных.
 func TestParseExplicitType(t *testing.T) {
-	p, err := parseBook(t, book(t, "Вопросы", [][]any{header, {"", "", "", "В", "", "один", "а", "б", "", "", "", "", "1;2"}}))
+	p, err := parseBook(t, book(t, "Вопросы", [][]any{header, {"", "В", "", "один", "а", "б", "", "", "", "", "1;2"}}))
 	if err != nil || p.Rows[0].Type != "single" || countCorrect(p.Rows[0].Options) != 2 {
 		t.Fatalf("%v %+v", err, p.Rows[0])
 	}
 }
 
 func TestParseRepeatedID(t *testing.T) {
-	row := func(id int) []any { return []any{id, "", "", "В", "", "", "а", "б", "", "", "", "", 1} }
+	row := func(id int) []any { return []any{id, "В", "", "", "а", "б", "", "", "", "", 1} }
 	p, err := parseBook(t, book(t, "Вопросы", [][]any{header, row(7), row(8), row(7)}))
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +139,7 @@ func TestParseRepeatedID(t *testing.T) {
 
 func TestParseUnknownColumnIsWarning(t *testing.T) {
 	h := append(slices.Clone(header), "Ответ 11")
-	p, err := parseBook(t, book(t, "Вопросы", [][]any{h, {"", "", "", "В", "", "", "а", "б", "", "", "", "", 1}}))
+	p, err := parseBook(t, book(t, "Вопросы", [][]any{h, {"", "В", "", "", "а", "б", "", "", "", "", 1}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +152,7 @@ func TestParseUnknownColumnIsWarning(t *testing.T) {
 }
 
 func TestParseFileErrors(t *testing.T) {
-	ok := []any{"", "", "", "В", "", "", "а", "б", "", "", "", "", 1}
+	ok := []any{"", "В", "", "", "а", "б", "", "", "", "", 1}
 	cases := []struct {
 		name, code string
 		data       []byte
@@ -183,7 +182,7 @@ func TestParseFileErrors(t *testing.T) {
 func TestParseRowLimit(t *testing.T) {
 	rows := [][]any{header}
 	for i := 0; i <= MaxQuestions; i++ {
-		rows = append(rows, []any{"", "", "", "В", "", "", "а", "б", "", "", "", "", 1})
+		rows = append(rows, []any{"", "В", "", "", "а", "б", "", "", "", "", 1})
 	}
 	_, err := parseBook(t, book(t, "Вопросы", rows))
 	if fileCode(t, err) != CodeTooManyRows {

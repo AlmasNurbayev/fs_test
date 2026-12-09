@@ -629,3 +629,13 @@ form .fs-inline-fields > .ui-select {
 .fs-import-problems__error { color: var(--fs-color-danger); }
 .fs-import-problems__warning { color: var(--fs-color-warning); }
 .fs-import-row--excluded td { opacity: 0.55; }
+.fs-import-topic > .ui-button { margin-top: 25px; /* высота подписи поля «Тема»: кнопка на одном уровне с полем */ }
+.fs-import-selection { display: inline-flex; gap: var(--fs-space-xs); }
+.ui-icon-button { padding: 0; min-width: 32px; min-height: 32px; }
+.ui-tooltip {
+  background: var(--fs-color-text);
+  color: var(--fs-color-surface);
+  padding: var(--fs-space-xs) var(--fs-space-sm);
+  border-radius: var(--fs-radius);
+  font-size: 13px;
+}

@@ -19,7 +19,7 @@ import (
 
 // Импорт вопросов (FR-IMP-1…8, разд. 5): предпросмотр, сверка со справочниками, сохранение.
 
-var importHeader = []any{"ID", "Версия с", "Версия по", "Вопрос", "Вопрос (каз)", "Тип", "Ответ 1", "Ответ 2", "Ответ 3",
+var importHeader = []any{"ID", "Вопрос", "Вопрос (каз)", "Тип", "Ответ 1", "Ответ 2", "Ответ 3",
 	"Ответ 1 (каз)", "Ответ 2 (каз)", "Ответ 3 (каз)", "Правильные", "Баллы", "Сложность", "Картинка", "Пояснение", "Пояснение (каз)", "Активен"}
 
 // importRow — строка с вопросом на русском и тремя вариантами; change правит ячейки по названию колонки.
@@ -37,13 +37,18 @@ func importRow(text string, correct any, change map[string]any) []any {
 
 func xlsxFile(t *testing.T, rows ...[]any) []byte {
 	t.Helper()
+	return xlsxWithHeader(t, importHeader, rows...)
+}
+
+func xlsxWithHeader(t *testing.T, header []any, rows ...[]any) []byte {
+	t.Helper()
 	f := excelize.NewFile()
 	defer f.Close()
 	if _, err := f.NewSheet("Вопросы"); err != nil {
 		t.Fatal(err)
 	}
 	_ = f.DeleteSheet("Sheet1")
-	for i, row := range append([][]any{importHeader}, rows...) {
+	for i, row := range append([][]any{header}, rows...) {
 		for j, v := range row {
 			if v == nil {
 				continue
@@ -185,24 +190,20 @@ func commit(c *client, id int64, excluded ...int) resp {
 func TestImportFlow(t *testing.T) {
 	w := newImportWorld(t)
 	data := xlsxFile(t,
-		importRow("Первый вопрос", 1, map[string]any{"Баллы": "2,5", "Версия с": "3.2"}),
+		importRow("Первый вопрос", 1, map[string]any{"Баллы": "2,5"}),
 		importRow("Второй вопрос", "1;3", nil),
 		importRow("Без правильного", "", nil),
-		importRow("Версия не из справочника", 1, map[string]any{"Версия с": "9.9"}),
 	)
 	r := w.adm.importUpload(w.form("add", nil), "вопросы.xlsx", data)
 	expect(t, r, http.StatusCreated, "")
 	imp := int64(r.body["id"].(float64))
 	sum := r.body["summary"].(map[string]any)
-	if r.body["status"] != "preview" || sum["create"] != float64(2) || sum["errors"] != float64(2) || sum["skip"] != float64(0) ||
+	if r.body["status"] != "preview" || sum["create"] != float64(2) || sum["errors"] != float64(1) || sum["skip"] != float64(0) ||
 		r.body["file_name"] != "вопросы.xlsx" || r.body["topic_id"] != float64(w.topic) {
 		t.Fatalf("предпросмотр: %v", r.body)
 	}
 	if got := rowProblems(r, 4); !slices.Equal(got, []string{"Правильные:no_correct"}) {
 		t.Errorf("строка 4: %v", got)
-	}
-	if got := rowProblems(r, 5); !slices.Equal(got, []string{"Версия с:version_unknown"}) {
-		t.Errorf("строка 5: %v", got)
 	}
 	if len(w.questions(w.topic)) != 0 {
 		t.Fatal("предпросмотр ничего не сохраняет")
@@ -211,21 +212,21 @@ func TestImportFlow(t *testing.T) {
 	// Те же данные по GET, пока не загружено.
 	again := w.adm.do(http.MethodGet, "/imports/"+itoa(imp), nil)
 	expect(t, again, http.StatusOK, "")
-	if again.body["summary"].(map[string]any)["create"] != float64(2) || len(again.body["rows"].([]any)) != 4 {
+	if again.body["summary"].(map[string]any)["create"] != float64(2) || len(again.body["rows"].([]any)) != 3 {
 		t.Fatalf("GET: %v", again.body)
 	}
 
 	// Ошибки не исключены — отказ, ничего не сохранено.
-	r = commit(w.adm, imp, 4)
+	r = commit(w.adm, imp)
 	expect(t, r, http.StatusConflict, "import_has_errors")
 	if len(w.questions(w.topic)) != 0 {
 		t.Fatal("отказ не должен ничего сохранять")
 	}
 	// Исключили строки с ошибками.
 	expect(t, commit(w.adm, imp, 999), http.StatusUnprocessableEntity, "validation_failed")
-	r = commit(w.adm, imp, 4, 5)
+	r = commit(w.adm, imp, 4)
 	expect(t, r, http.StatusOK, "")
-	if r.body["status"] != "committed" || r.body["created_count"] != float64(2) || r.body["skipped_count"] != float64(2) || r.body["error_count"] != float64(2) {
+	if r.body["status"] != "committed" || r.body["created_count"] != float64(2) || r.body["skipped_count"] != float64(1) || r.body["error_count"] != float64(1) {
 		t.Fatalf("итог: %v", r.body)
 	}
 	items := w.questions(w.topic)
@@ -239,7 +240,7 @@ func TestImportFlow(t *testing.T) {
 		q := w.adm.do(http.MethodGet, "/questions/"+itoa(int64(x.(map[string]any)["id"].(float64))), nil)
 		if q.body["text"] == "Первый вопрос" {
 			found = true
-			if q.body["weight"] != float64(2.5) || q.body["version_from"] != "3.2" || q.body["software_id"] != float64(w.software) ||
+			if q.body["weight"] != float64(2.5) || q.body["version_from"] != "3.1" || q.body["software_id"] != float64(w.software) ||
 				q.body["type"] != "single" || q.body["owner_client_id"] != nil {
 				t.Errorf("первый вопрос: %v", q.body)
 			}
@@ -550,5 +551,70 @@ func TestImportConcurrentCommit(t *testing.T) {
 	}
 	if n := len(w.questions(w.topic)); n != 2 {
 		t.Fatalf("создано %d вопросов", n)
+	}
+}
+
+// Решение 104: версии ПО задаются только формой. Колонки «Версия с» и «Версия по» из старых
+// файлов не распознаются: предупреждение, значение не используется.
+func TestImportVersionsOnlyFromForm(t *testing.T) {
+	w := newImportWorld(t)
+	data := xlsxWithHeader(t, append(slices.Clone(importHeader), "Версия с", "Версия по"),
+		append(importRow("Из старого файла", 1, nil), "3.2", "3.10"))
+	r := w.adm.importUpload(w.form("add", nil), "старый.xlsx", data)
+	expect(t, r, http.StatusCreated, "")
+	problems := r.body["file_problems"].([]any)
+	if len(problems) != 2 || problems[0].(map[string]any)["code"] != "unknown_column" || problems[0].(map[string]any)["warning"] != true {
+		t.Fatalf("проблемы файла: %v", problems)
+	}
+	expect(t, commit(w.adm, int64(r.body["id"].(float64))), http.StatusOK, "")
+	q := w.adm.do(http.MethodGet, "/questions/"+itoa(int64(w.questions(w.topic)[0].(map[string]any)["id"].(float64))), nil)
+	if q.body["version_from"] != "3.1" || q.body["version_to"] != nil {
+		t.Errorf("версии должны быть из формы: %v", q.body)
+	}
+}
+
+// Журнал хранит только загруженные импорты (FR-IMP-7): неудачная загрузка, отменённый и
+// забытый предпросмотр записей не оставляют.
+func TestImportFailedAttemptsNotStored(t *testing.T) {
+	w := newImportWorld(t)
+	journal := func() int {
+		r := w.adm.do(http.MethodGet, "/imports?limit=200", nil)
+		expect(t, r, http.StatusOK, "")
+		return int(r.body["total"].(float64))
+	}
+	before := journal()
+
+	// Файл не годится целиком.
+	expect(t, w.adm.importUpload(w.form("add", nil), "q.xlsx", []byte("не книга")), http.StatusUnprocessableEntity, "import_file_invalid")
+	if journal() != before {
+		t.Error("отклонённый файл попал в журнал")
+	}
+
+	// Отмена предпросмотра.
+	good := xlsxFile(t, importRow("Вопрос", 1, nil))
+	r := w.adm.importUpload(w.form("add", nil), "q.xlsx", good)
+	expect(t, r, http.StatusCreated, "")
+	id := int64(r.body["id"].(float64))
+	if journal() != before+1 {
+		t.Fatal("предпросмотр должен быть виден до подтверждения")
+	}
+	expect(t, w.adm.do(http.MethodDelete, "/imports/"+itoa(id), nil), http.StatusNoContent, "")
+	expect(t, w.adm.do(http.MethodGet, "/imports/"+itoa(id), nil), http.StatusNotFound, "not_found")
+	if journal() != before {
+		t.Error("отменённый предпросмотр остался в журнале")
+	}
+
+	// Забытый предпросмотр исчезает при следующей загрузке.
+	r = w.adm.importUpload(w.form("add", nil), "q.xlsx", good)
+	expect(t, r, http.StatusCreated, "")
+	old := int64(r.body["id"].(float64))
+	if _, err := w.e.pool.Exec(t.Context(), `UPDATE imports SET created_at = now() - interval '2 days' WHERE id = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+	r = w.adm.importUpload(w.form("add", nil), "q.xlsx", good)
+	expect(t, r, http.StatusCreated, "")
+	expect(t, w.adm.do(http.MethodGet, "/imports/"+itoa(old), nil), http.StatusNotFound, "not_found")
+	if journal() != before+1 {
+		t.Errorf("в журнале %d записей, ожидалась одна новая", journal())
 	}
 }

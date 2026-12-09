@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -35,17 +34,13 @@ const (
 // Коды проблем строки, которые находит сервис по справочникам и базе (FR-IMP-4); коды разбора
 // и содержимого вопроса — в пакете importer и import_rules.go.
 const (
-	problemVersionUnknown    = "version_unknown"
-	problemVersionArchived   = "version_archived"
-	problemVersionNoSoftware = "version_no_software"
-	problemVersionRange      = "version_range"
-	problemIDNotFound        = "id_not_found"
-	problemIDOtherOwner      = "id_other_owner"
-	problemIDOtherTopic      = "id_other_topic"
-	problemIDOtherSoftware   = "id_other_software"
-	problemIDSkipped         = "id_skipped"
-	problemQuestionUsed      = "question_used"
-	problemImagePrefix       = "image_"
+	problemIDNotFound      = "id_not_found"
+	problemIDOtherOwner    = "id_other_owner"
+	problemIDOtherTopic    = "id_other_topic"
+	problemIDOtherSoftware = "id_other_software"
+	problemIDSkipped       = "id_skipped"
+	problemQuestionUsed    = "question_used"
+	problemImagePrefix     = "image_"
 	// previewTTL — сколько живёт предпросмотр, который не загрузили: потом файл удаляется.
 	previewTTL = 24 * time.Hour
 )
@@ -126,47 +121,41 @@ func importFileError(err error) error {
 }
 
 // checkImportForm проверяет параметры формы: режим, владелец, тема, ПО и версии. Возвращает
-// тему и версии выбранного ПО.
-func checkImportForm(ctx context.Context, q db.DBTX, p *auth.Principal, f ImportForm) (repo.Topic, []repo.SoftwareVersion, error) {
+// тему импорта. ПО и версии задаются только формой (решение 104).
+func checkImportForm(ctx context.Context, q db.DBTX, p *auth.Principal, f ImportForm) (repo.Topic, error) {
 	if f.Mode != repo.ImportModeAdd && f.Mode != repo.ImportModeAddUpdate {
-		return repo.Topic{}, nil, apierr.FieldErrors(map[string]string{"mode": "invalid"})
+		return repo.Topic{}, apierr.FieldErrors(map[string]string{"mode": "invalid"})
 	}
 	if f.OwnerClientID != nil {
 		if !p.CanSeeClient(*f.OwnerClientID) {
-			return repo.Topic{}, nil, apierr.FieldErrors(map[string]string{"owner_client_id": "invalid"})
+			return repo.Topic{}, apierr.FieldErrors(map[string]string{"owner_client_id": "invalid"})
 		}
 		c, err := repo.GetClient(ctx, q, *f.OwnerClientID)
 		if errors.Is(err, repo.ErrNotFound) {
-			return repo.Topic{}, nil, apierr.FieldErrors(map[string]string{"owner_client_id": "invalid"})
+			return repo.Topic{}, apierr.FieldErrors(map[string]string{"owner_client_id": "invalid"})
 		}
 		if err != nil {
-			return repo.Topic{}, nil, err
+			return repo.Topic{}, err
 		}
 		if !c.IsActive {
-			return repo.Topic{}, nil, apierr.ErrClientArchived
+			return repo.Topic{}, apierr.ErrClientArchived
 		}
 	} else if !canSeeOwner(p, nil) {
-		return repo.Topic{}, nil, apierr.ErrNotFound
+		return repo.Topic{}, apierr.ErrNotFound
 	}
 	t, err := targetTopic(ctx, q, p, f.TopicID)
 	if err != nil {
-		return t, nil, err
+		return t, err
 	}
 	// Вопросы файла — материал владельца темы: выбранные владелец и тема должны совпадать.
 	if ownerKey(t.OwnerClientID) != ownerKey(f.OwnerClientID) {
-		return t, nil, apierr.FieldErrors(map[string]string{"topic_id": "foreign_owner"})
+		return t, apierr.FieldErrors(map[string]string{"topic_id": "foreign_owner"})
 	}
 	content := repo.QuestionContent{SoftwareID: f.SoftwareID, VersionFromID: f.VersionFromID, VersionToID: f.VersionToID}
 	if err := checkVersions(ctx, q, content, nil); err != nil {
-		return t, nil, err
+		return t, err
 	}
-	var versions []repo.SoftwareVersion
-	if f.SoftwareID != nil {
-		if versions, err = repo.ListVersions(ctx, q, *f.SoftwareID); err != nil {
-			return t, nil, err
-		}
-	}
-	return t, versions, nil
+	return t, nil
 }
 
 func formOf(i repo.Import) ImportForm {
@@ -180,7 +169,7 @@ func (s *Imports) Upload(ctx context.Context, p *auth.Principal, f ImportForm, n
 	if err := s.allow(p); err != nil {
 		return ImportPreview{}, err
 	}
-	if _, _, err := checkImportForm(ctx, s.auth.pool, p, f); err != nil {
+	if _, err := checkImportForm(ctx, s.auth.pool, p, f); err != nil {
 		return ImportPreview{}, err
 	}
 	s.expirePreviews(ctx)
@@ -412,7 +401,8 @@ func (s *Imports) Cancel(ctx context.Context, p *auth.Principal, id int64) error
 			return apierr.ErrImportNotPending
 		}
 		path = imp.FilePath
-		_, err = tx.Exec(ctx, `UPDATE imports SET status = 'cancelled', file_path = NULL WHERE id = $1`, id)
+		// Неудачная попытка в журнале не нужна: на предпросмотр вопросы не ссылаются.
+		_, err = tx.Exec(ctx, `DELETE FROM imports WHERE id = $1 AND status = 'preview'`, id)
 		return err
 	})
 	if err == nil && path != nil {
@@ -431,21 +421,20 @@ type imageInfo struct {
 
 // planner — состояние одного разбора: справочники, кеш картинок и загруженные вопросы.
 type planner struct {
-	s        *Imports
-	q        db.DBTX
-	p        *auth.Principal
-	imp      repo.Import
-	src      *importer.Source
-	topic    repo.Topic
-	versions map[importer.Version]repo.SoftwareVersion
-	limits   ImageLimits
-	images   map[string]imageInfo
+	s      *Imports
+	q      db.DBTX
+	p      *auth.Principal
+	imp    repo.Import
+	src    *importer.Source
+	topic  repo.Topic
+	limits ImageLimits
+	images map[string]imageInfo
 }
 
 // plan разбирает файл и сверяет каждую строку со справочниками и вопросами банка (FR-IMP-4,
 // FR-IMP-5). Ничего не пишет: им пользуются и предпросмотр, и сохранение (внутри транзакции).
 func (s *Imports) plan(ctx context.Context, q db.DBTX, p *auth.Principal, imp repo.Import, src *importer.Source) (ImportPreview, error) {
-	topic, versions, err := checkImportForm(ctx, q, p, formOf(imp))
+	topic, err := checkImportForm(ctx, q, p, formOf(imp))
 	if err != nil {
 		return ImportPreview{}, err
 	}
@@ -457,11 +446,7 @@ func (s *Imports) plan(ctx context.Context, q db.DBTX, p *auth.Principal, imp re
 	if err != nil {
 		return ImportPreview{}, importFileError(err)
 	}
-	pl := &planner{s: s, q: q, p: p, imp: imp, src: src, topic: topic, limits: limits,
-		versions: map[importer.Version]repo.SoftwareVersion{}, images: map[string]imageInfo{}}
-	for _, v := range versions {
-		pl.versions[importer.Version{Major: v.Major, Minor: v.Minor, Release: v.Release}] = v
-	}
+	pl := &planner{s: s, q: q, p: p, imp: imp, src: src, topic: topic, limits: limits, images: map[string]imageInfo{}}
 
 	var out ImportPreview
 	byLine := map[int][]importer.Problem{}
@@ -508,7 +493,6 @@ func (pl *planner) row(ctx context.Context, r importer.Row, problems []importer.
 	content := importContent(r)
 	content.SoftwareID = pl.imp.SoftwareID
 	content.VersionFromID, content.VersionToID = pl.imp.VersionFromID, pl.imp.VersionToID
-	pl.rowVersions(r, &content, add)
 
 	// «Добавить новые»: строка с ID — уже существующий вопрос, она пропускается (FR-IMP-5).
 	if r.ID != nil && pl.imp.Mode == repo.ImportModeAdd {
@@ -536,53 +520,6 @@ func rowText(r importer.Row) string {
 		return truncateRunes(*r.TextKK, 200)
 	}
 	return ""
-}
-
-// rowVersions задаёт диапазон версий вопроса: форма, уточнённая колонками строки (FR-IMP-1).
-func (pl *planner) rowVersions(r importer.Row, c *repo.QuestionContent, add func(col, code, value string)) {
-	pick := func(col string, v *importer.Version, dst **int64) (repo.SoftwareVersion, bool) {
-		if v == nil {
-			return repo.SoftwareVersion{}, false
-		}
-		if pl.imp.SoftwareID == nil {
-			add(col, problemVersionNoSoftware, "")
-			return repo.SoftwareVersion{}, false
-		}
-		found, ok := pl.versions[*v]
-		switch {
-		case !ok:
-			add(col, problemVersionUnknown, fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Release))
-			return found, false
-		case !found.IsActive && !samePtr(pl.imp.VersionFromID, &found.ID) && !samePtr(pl.imp.VersionToID, &found.ID):
-			add(col, problemVersionArchived, fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Release))
-			return found, false
-		}
-		id := found.ID
-		*dst = &id
-		return found, true
-	}
-	from, fromOK := pick(importer.ColVersionFrom, r.VersionFrom, &c.VersionFromID)
-	to, toOK := pick(importer.ColVersionTo, r.VersionTo, &c.VersionToID)
-
-	// Границу, которой в строке нет, берём из формы, чтобы проверить диапазон целиком.
-	if !fromOK && c.VersionFromID != nil && r.VersionFrom == nil {
-		from, fromOK = pl.byID(*c.VersionFromID)
-	}
-	if !toOK && c.VersionToID != nil && r.VersionTo == nil {
-		to, toOK = pl.byID(*c.VersionToID)
-	}
-	if fromOK && toOK && versionNumber(to) < versionNumber(from) {
-		add(importer.ColVersionTo, problemVersionRange, "")
-	}
-}
-
-func (pl *planner) byID(id int64) (repo.SoftwareVersion, bool) {
-	for _, v := range pl.versions {
-		if v.ID == id {
-			return v, true
-		}
-	}
-	return repo.SoftwareVersion{}, false
 }
 
 // rowImages проверяет картинки строки по содержимому и настройкам (FR-IMG-3, FR-IMG-4) и

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { canCommit, countRows, errorLines, fileErrorCode, uploadBody, type ImportRow } from './importUtils'
+import { canCommit, cleanLines, countRows, excludedLines, fileErrorCode, uploadBody, type ImportRow } from './importUtils'
 
 const row = (line: number, action: ImportRow['action'], problems: ImportRow['problems'] = []): ImportRow => ({
   line,
@@ -14,29 +14,29 @@ const row = (line: number, action: ImportRow['action'], problems: ImportRow['pro
 const bad = { row: 0, column: 'Вопрос', code: 'any_language' }
 const warn = { row: 0, column: 'ID', code: 'id_skipped', warning: true }
 
-describe('countRows', () => {
+describe('отмеченные строки', () => {
   const rows = [row(2, 'create'), row(3, 'update'), row(4, 'skip', [warn]), row(5, 'create', [bad]), row(6, 'create', [warn])]
 
-  it('считает создаваемые, обновляемые, пропущенные и ошибочные строки', () => {
-    expect(countRows(rows, new Set())).toEqual({ create: 2, update: 1, skip: 1, errors: 1 })
+  it('отметить можно только строки без ошибок и не пропущенные', () => {
+    expect(cleanLines(rows)).toEqual([2, 3, 6])
   })
 
-  it('исключённая строка с ошибкой не мешает загрузке и считается пропущенной', () => {
-    const c = countRows(rows, new Set([5]))
-    expect(c).toEqual({ create: 2, update: 1, skip: 2, errors: 0 })
-    expect(canCommit(c)).toBe(true)
+  it('считает создаваемые, обновляемые и пропущенные строки', () => {
+    expect(countRows(rows, new Set(cleanLines(rows)))).toEqual({ create: 2, update: 1, skip: 2 })
+    expect(countRows(rows, new Set([2]))).toEqual({ create: 1, update: 0, skip: 4 })
   })
 
-  it('с ошибкой в строке загрузить нельзя', () => {
+  it('строка с ошибкой не загружается, даже если её номер попал в набор', () => {
+    expect(countRows(rows, new Set([2, 5]))).toEqual({ create: 1, update: 0, skip: 4 })
+  })
+
+  it('если ничего не отмечено, загружать нечего', () => {
     expect(canCommit(countRows(rows, new Set()))).toBe(false)
+    expect(canCommit(countRows(rows, new Set([2])))).toBe(true)
   })
 
-  it('если все строки исключены, загружать нечего', () => {
-    expect(canCommit(countRows([row(2, 'create')], new Set([2])))).toBe(false)
-  })
-
-  it('предупреждение не считается ошибкой', () => {
-    expect(errorLines(rows)).toEqual([5])
+  it('на сервер уходят номера неотмеченных строк', () => {
+    expect(excludedLines(rows, new Set(cleanLines(rows)))).toEqual([4, 5])
   })
 })
 

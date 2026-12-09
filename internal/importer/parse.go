@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -14,8 +13,6 @@ import (
 // Названия колонок листа «Вопросы» (разд. 5.4 требований).
 const (
 	ColID           = "ID"
-	ColVersionFrom  = "Версия с"
-	ColVersionTo    = "Версия по"
 	ColQuestion     = "Вопрос"
 	ColQuestionKK   = "Вопрос (каз)"
 	ColType         = "Тип"
@@ -41,8 +38,7 @@ func OptionColumn(n int, kk bool) string {
 
 // Коды проблем строки. Серьёзность — в Problem.Warning.
 const (
-	ProblemInvalidNumber  = "invalid_number"  // ID, баллы, сложность не число
-	ProblemInvalidVersion = "invalid_version" // не «мажор.минор[.релиз]»
+	ProblemInvalidNumber  = "invalid_number" // ID, баллы, сложность не число
 	ProblemInvalidType    = "invalid_type"
 	ProblemInvalidActive  = "invalid_active"
 	ProblemInvalidCorrect = "invalid_correct" // в «Правильные» не номера
@@ -67,23 +63,16 @@ type Problem struct {
 	Warning bool   `json:"warning,omitempty"`
 }
 
-// Version — версия ПО из колонок «Версия с» и «Версия по».
-type Version struct {
-	Major, Minor, Release int
-}
-
 // Option — вариант ответа строки. Номер в списке — номер варианта (1…).
 type Option struct {
 	Text, TextKK *string
 	Correct      bool
 }
 
-// Row — один вопрос файла. Значения «из формы» (пустые версии) остаются nil.
+// Row — один вопрос файла. ПО и версии в файле не задаются: они только в форме (решение 104).
 type Row struct {
 	Line          int // номер строки в Excel
 	ID            *int64
-	VersionFrom   *Version
-	VersionTo     *Version
 	Text, TextKK  *string
 	Type          string // "single" или "multi"; пусто в файле — по числу правильных (FR-IMP-10)
 	Options       []Option
@@ -112,8 +101,6 @@ func (p *Parsed) Errors(line int) []Problem {
 	}
 	return out
 }
-
-var versionRe = regexp.MustCompile(`^(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?$`)
 
 // Parse читает лист «Вопросы» (или единственный лист книги): первая строка — заголовки,
 // колонки ищутся по названию без учёта регистра, пробелов и порядка (разд. 5.4).
@@ -211,7 +198,7 @@ func normHeader(s string) string {
 
 func readHeader(cells []string, p *Parsed) (columns, error) {
 	known := map[string]string{}
-	for _, c := range []string{ColID, ColVersionFrom, ColVersionTo, ColQuestion, ColQuestionKK, ColType, ColCorrect,
+	for _, c := range []string{ColID, ColQuestion, ColQuestionKK, ColType, ColCorrect,
 		ColWeight, ColDifficulty, ColImage, ColExplanation, ColExplanationK, ColActive} {
 		known[normHeader(c)] = c
 	}
@@ -306,18 +293,6 @@ func (c columns) row(line int, cells []string, s *Source, p *Parsed) Row {
 			r.ID = &id
 		} else {
 			bad(ColID, ProblemInvalidNumber, v)
-		}
-	}
-	for _, col := range []struct {
-		name string
-		dst  **Version
-	}{{ColVersionFrom, &r.VersionFrom}, {ColVersionTo, &r.VersionTo}} {
-		if v := c.cell(cells, col.name); v != "" {
-			if ver, ok := parseVersion(v); ok {
-				*col.dst = &ver
-			} else {
-				bad(col.name, ProblemInvalidVersion, v)
-			}
 		}
 	}
 	if v := c.cell(cells, ColWeight); v != "" {
@@ -490,18 +465,6 @@ func decimal(s string) (float64, bool) {
 		return 0, false
 	}
 	return f, true
-}
-
-func parseVersion(s string) (Version, bool) {
-	m := versionRe.FindStringSubmatch(s)
-	if m == nil {
-		return Version{}, false
-	}
-	n := func(i int) int {
-		v, _ := strconv.Atoi(m[i])
-		return v
-	}
-	return Version{Major: n(1), Minor: n(2), Release: n(3)}, true // нет релиза — 0 («3.1» = «3.1.0»)
 }
 
 func parseYesNo(s string) (on, ok bool) {

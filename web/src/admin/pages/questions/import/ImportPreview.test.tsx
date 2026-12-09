@@ -50,7 +50,7 @@ const preview: ImportPreview = {
   rows: [row(2, 'create'), row(3, 'create', [{ row: 3, column: 'Вопрос', code: 'any_language' }]), row(4, 'create')],
 }
 
-function setup(onDone = vi.fn<() => void>()) {
+function setup(onDone = vi.fn<(committed: boolean) => void>()) {
   const sent: { url: URL; body: unknown }[] = []
   mockApi(async (req) => {
     const url = new URL(req.url)
@@ -75,25 +75,40 @@ function setup(onDone = vi.fn<() => void>()) {
 }
 
 describe('ImportPreviewView', () => {
-  it('показывает проблему строки и не даёт загрузить, пока ошибка не исключена', () => {
-    setup()
-    expect(screen.getByText('Будет создано: 2, обновлено: 0, пропущено: 0.')).toBeTruthy()
-    expect(screen.getByText(/Вопрос: Заполните вопрос на русском или казахском/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Загрузить (2)' }).matches(':disabled')).toBe(true)
-  })
-
-  it('исключение строки с ошибкой открывает загрузку и отправляет её номер', async () => {
+  it('по умолчанию отмечены строки без ошибок, и загрузка сразу доступна', async () => {
     const user = userEvent.setup()
     const { sent, onDone } = setup()
-    await user.click(screen.getByRole('button', { name: /Исключить строки с ошибками \(1\)/ }))
     expect(screen.getByText('Будет создано: 2, обновлено: 0, пропущено: 1.')).toBeTruthy()
+    expect(screen.getByText(/Вопрос: Заполните вопрос на русском или казахском/)).toBeTruthy()
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[]
+    expect(boxes.map((b) => b.checked)).toEqual([true, false, true])
 
-    const commit = screen.getByRole('button', { name: 'Загрузить (2)' })
-    expect(commit.matches(':disabled')).toBe(false)
-    await user.click(commit)
-    await waitFor(() => expect(onDone).toHaveBeenCalled())
-    const post = sent.find((r) => r.url.pathname.endsWith('/imports/7/commit'))
-    expect(post?.body).toEqual({ excluded_rows: [3] })
+    await user.click(screen.getByRole('button', { name: 'Загрузить (2)' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(true))
+    // На сервер уходят номера неотмеченных строк.
+    expect(sent.find((r) => r.url.pathname.endsWith('/imports/7/commit'))?.body).toEqual({ excluded_rows: [3] })
+  })
+
+  it('строку с ошибкой отметить нельзя', async () => {
+    const user = userEvent.setup()
+    setup()
+    const bad = screen.getByRole('checkbox', { name: 'Загрузить строку 3' }) as HTMLInputElement
+    expect(bad.disabled).toBe(true)
+    expect(screen.getByText('Строк с ошибками: 1 — они не загрузятся')).toBeTruthy()
+    await user.click(bad)
+    expect(screen.getByText('Будет создано: 2, обновлено: 0, пропущено: 1.')).toBeTruthy()
+  })
+
+  it('«Снять выделение» и «Выделить все» отмечают все доступные строки или ни одной', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.click(screen.getByRole('button', { name: 'Снять выделение' }))
+    expect(screen.getByText('Будет создано: 0, обновлено: 0, пропущено: 3.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Загрузить (0)' }).matches(':disabled')).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Выделить все' }))
+    expect(screen.getByText('Будет создано: 2, обновлено: 0, пропущено: 1.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Загрузить (2)' }).matches(':disabled')).toBe(false)
   })
 
   it('«Только строки с проблемами» скрывает чистые строки', async () => {

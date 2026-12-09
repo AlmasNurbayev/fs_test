@@ -2207,18 +2207,18 @@ paths:
         определяется по содержимому. Вопросы файла становятся материалом владельца темы: `owner_client_id`
         не задан — библиотека организатора, иначе клиент (он должен быть активен, `409 client_archived`);
         тема должна принадлежать тому же владельцу (`fields.topic_id = foreign_owner`) и не быть в архивной
-        ветке (`409 topic_archived`). ПО и версии проверяются как у вопроса (FR-Q-11). Строка файла
-        может уточнить версии (колонки `Версия с`, `Версия по`).
+        ветке (`409 topic_archived`). ПО и версии проверяются как у вопроса (FR-Q-11) и задаются только
+        формой для всего файла: колонок версий в файле нет (старые колонки `Версия с`, `Версия по` дают
+        предупреждение `unknown_column` и не используются).
 
         Ничего из вопросов не сохраняется: в ответе — запись импорта в состоянии `preview` и разбор файла:
         по каждой строке действие (`create`, `update`, `skip`), номер строки Excel и проблемы с названием
         колонки. Проблема с `warning = true` не мешает загрузке. Проблемы строки (`problems[].code`):
-        разбора — `invalid_number`, `invalid_version`, `invalid_type`, `invalid_active`, `invalid_correct`,
+        разбора — `invalid_number`, `invalid_type`, `invalid_active`, `invalid_correct`,
         `correct_range`, `correct_repeat`, `option_gap`, `image_missing`, `image_repeat`, `images_count`,
         `images_no_archive`, `id_repeat`; содержимого вопроса (как у формы вопроса) — `any_language`,
         `language_text`, `options_ru`, `options_kk`, `options_count`, `no_correct`, `single_correct`,
-        `option_text`, `too_long`, `invalid`; по справочникам и банку — `version_unknown`, `version_archived`,
-        `version_no_software`, `version_range`, `id_not_found`, `id_other_owner`, `id_other_topic`,
+        `option_text`, `too_long`, `invalid`; по справочникам и банку — `id_not_found`, `id_other_owner`, `id_other_topic`,
         `id_other_software`, `question_used`, `image_too_large`, `image_not_image`, `image_side_too_large`;
         предупреждения — `unknown_column`, `id_skipped` (режим `add`: строка с `ID` пропускается).
 
@@ -2338,7 +2338,7 @@ paths:
       operationId: getImport
       summary: Запись импорта; пока не загружен — предпросмотр заново по файлу (FR-IMP-3)
       description: |
-        Свой импорт; администратору — любой, чужой для менеджера — `404`. У загруженного или отменённого
+        Свой импорт; администратору — любой, чужой для менеджера — `404`. У загруженного
         импорта `rows` пуст, а `summary` — итог (в `skip` — пропущенные и исключённые строки). Если исходный
         файл удалён с диска — `409 import_file_gone`.
       responses:
@@ -2364,7 +2364,9 @@ paths:
       tags: [imports]
       operationId: cancelImport
       summary: Отменить предпросмотр
-      description: Закрывает ещё не загруженный импорт и удаляет файл. Загруженный — `409 import_not_pending`.
+      description: |
+        Удаляет ещё не загруженный импорт вместе с файлом, в журнале остаются только загруженные импорты.
+        Загруженный — `409 import_not_pending`; удалённый — `404`.
       parameters:
         - $ref: '#/components/parameters/XRequestedWith'
       responses:
@@ -2393,7 +2395,7 @@ paths:
         если строку не удалось сохранить из-за параллельной правки — `409 import_row_failed`,
         `details.row`, ничего не создано. Вопросы получают владельца темы и номер импорта,
         картинки из архива — владельца вопросов (FR-OWN-5). Нечего сохранять — `422 import_empty`;
-        уже загружен или отменён — `409 import_not_pending`. У клиента в архиве — `409 client_archived`.
+        уже загружен — `409 import_not_pending`; отменённый удалён — `404`. У клиента в архиве — `409 client_archived`.
       parameters:
         - $ref: '#/components/parameters/ImportId'
         - $ref: '#/components/parameters/XRequestedWith'

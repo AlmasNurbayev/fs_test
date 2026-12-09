@@ -11,30 +11,34 @@ import (
 
 const instructionSheet = "Инструкция"
 
-// templateColumns — колонки листа «Вопросы» в порядке разд. 5.4.
+// IDWarning — предупреждение о колонке ID в шаблоне (заметка к ячейке и лист «Инструкция»).
+const IDWarning = "Для новых вопросов колонку ID оставьте пустой: номер присвоит система. Заполняйте её только для обновления уже загруженных вопросов (режим «добавить и обновить») и только их настоящими номерами из списка вопросов. Не нумеруйте строки: номер 1, 2, 3… совпадёт с чужими вопросами, и они будут перезаписаны."
+
+// templateColumns — колонки листа «Вопросы» в порядке разд. 5.4; ID — последняя.
 func templateColumns() []string {
-	cols := []string{ColID, ColVersionFrom, ColVersionTo, ColQuestion, ColQuestionKK, ColType}
+	cols := []string{ColQuestion, ColQuestionKK, ColType}
 	for n := 1; n <= MaxOptions; n++ {
 		cols = append(cols, OptionColumn(n, false))
 	}
 	for n := 1; n <= MaxOptions; n++ {
 		cols = append(cols, OptionColumn(n, true))
 	}
-	return append(cols, ColCorrect, ColWeight, ColDifficulty, ColImage, ColExplanation, ColExplanationK, ColActive)
+	// ID — в самом конце, чтобы его не заполняли «по порядку» вместе с первыми колонками.
+	return append(cols, ColCorrect, ColWeight, ColDifficulty, ColImage, ColExplanation, ColExplanationK, ColActive, ColID)
 }
 
 // templateExamples — примеры строк: один правильный ответ, несколько и два языка.
 func templateExamples() []map[string]string {
 	return []map[string]string{
 		{
-			ColVersionFrom: "3.1", ColQuestion: "Каким документом в ЗУП оформляется ежегодный отпуск?",
-			ColType: "один", OptionColumn(1, false): "Отпуск", OptionColumn(2, false): "Командировка",
+			ColQuestion: "Каким документом в ЗУП оформляется ежегодный отпуск?",
+			ColType:     "один", OptionColumn(1, false): "Отпуск", OptionColumn(2, false): "Командировка",
 			OptionColumn(3, false): "Больничный лист", ColCorrect: "1", ColWeight: "1", ColDifficulty: "1",
 			ColExplanation: "Ежегодный отпуск оформляется документом «Отпуск».", ColActive: "да",
 		},
 		{
-			ColVersionFrom: "3.1.10", ColVersionTo: "3.1.25", ColQuestion: "Какие виды начислений входят в расчёт среднего заработка?",
-			ColType: "несколько", OptionColumn(1, false): "Оклад", OptionColumn(2, false): "Премия за месяц",
+			ColQuestion: "Какие виды начислений входят в расчёт среднего заработка?",
+			ColType:     "несколько", OptionColumn(1, false): "Оклад", OptionColumn(2, false): "Премия за месяц",
 			OptionColumn(3, false): "Материальная помощь", OptionColumn(4, false): "Надбавка за вредность",
 			ColCorrect: "1;2;4", ColWeight: "2", ColDifficulty: "2", ColActive: "да",
 		},
@@ -51,9 +55,6 @@ type instructionRow struct{ column, required, description, example string }
 
 func instructionColumns() []instructionRow {
 	return []instructionRow{
-		{ColID, "нет", "Системный ID вопроса. Пусто — новый вопрос. Заполнено (например, из выгрузки) — обновление этого вопроса в режиме «добавить и обновить». Вопрос, который уже попадал в попытки, не обновляется.", "18342"},
-		{ColVersionFrom, "нет", "Версия ПО, с которой вопрос применим: «мажор.минор» или «мажор.минор.релиз» (3.1 = 3.1.0). Пусто — значение из формы загрузки.", "3.1.25"},
-		{ColVersionTo, "нет", "Последняя версия, к которой вопрос применим, включительно; формат тот же. Пусто — значение из формы (если и там пусто — по последнюю).", "3.1.10"},
 		{ColQuestion, "один из двух", "Текст вопроса на русском. Если пуст, обязателен «Вопрос (каз)».", "Каким документом в ЗУП оформляется отпуск?"},
 		{ColQuestionKK, "один из двух", "Текст вопроса на казахском.", "ЗУП-та демалыс қандай құжатпен рәсімделеді?"},
 		{ColType, "нет", "«один» или «несколько». Если пусто, тип определяется по числу правильных ответов.", "один"},
@@ -66,6 +67,7 @@ func instructionColumns() []instructionRow {
 		{ColExplanation, "нет", "Показывается в разборе после тестирования.", "Отпуск оформляется документом «Отпуск»."},
 		{ColExplanationK, "нет", "Пояснение на казахском; от русского не зависит.", ""},
 		{ColActive, "нет", "«да» или «нет», по умолчанию «да». Неактивный вопрос в тестирования не выдаётся.", "да"},
+		{ColID, "нет", "ТОЛЬКО ДЛЯ ОБНОВЛЕНИЯ. Номер вопроса в системе (колонка «№» в списке вопросов). Для новых вопросов оставьте пустым. Заполнено — в режиме «добавить и обновить» этот вопрос будет заменён строкой файла, поэтому не нумеруйте строки сами. Вопрос, который уже попадал в попытки, не обновляется.", "18342"},
 	}
 }
 
@@ -77,14 +79,14 @@ func instructionNotes() []string {
 		"3. В форме загрузки выберите правообладателя, тему, ПО и версии, режим и загрузите файл. Перед сохранением откроется предпросмотр с ошибками по строкам и колонкам.",
 		"",
 		"Что задаётся в форме, а не в файле",
-		"Владелец вопросов (клиент или библиотека организатора), тема, ПО и диапазон версий задаются в форме для всего файла. Колонок «Тема», «Клиент», «ПО» и «Авторские права» в файле нет. Колонки «Версия с» и «Версия по» уточняют диапазон версий для отдельных строк. Вопросы разных тем загружаются разными файлами.",
+		"Владелец вопросов (клиент или библиотека организатора), тема, ПО и диапазон версий задаются в форме для всего файла. Колонок «Тема», «Клиент», «ПО», «Версия с», «Версия по» и «Авторские права» в файле нет: если вопросам нужны разные версии ПО, загрузите их разными файлами. Вопросы разных тем загружаются разными файлами.",
 		"",
 		"Языки вопроса",
 		"Вопрос можно заполнить на русском, на казахском или на обоих языках. На каждом заполняемом языке нужны текст вопроса и все варианты ответа. Номера вариантов на двух языках совпадают. Пояснения на двух языках независимы и необязательны. Строка без единого языка — ошибка.",
 		"",
 		"Правила файла",
 		"Первая строка листа — заголовки; колонки ищутся по названию, порядок и регистр не важны, лишние колонки не учитываются (будет предупреждение). Пробелы в начале и конце значений обрезаются, пустые строки пропускаются.",
-		"Все ячейки листа «Вопросы» имеют текстовый формат: так «443» и «3.10» не превращаются в числа и даты. Если создаёте файл заново, задайте колонкам «Версия с», «Версия по» и «Ответ N» текстовый формат.",
+		"Все ячейки листа «Вопросы» имеют текстовый формат: так «443» и «3.10» не превращаются в числа и даты. Если создаёте файл заново, задайте колонкам «ID» и «Ответ N» текстовый формат.",
 		"Не больше 5000 вопросов за один импорт; .xlsx — до 20 МБ, .zip — до 200 МБ; у вопроса не больше 10 картинок и 10 вариантов ответа.",
 		"Картинки, вставленные прямо в ячейки Excel, не поддерживаются.",
 		"Этот лист при импорте игнорируется.",
@@ -165,6 +167,30 @@ func fillQuestions(f *excelize.File) error {
 	if err := f.SetCellStyle(sheetName, "A1", last, head); err != nil {
 		return err
 	}
+	// ID — только для обновления: подставленные «для порядка» номера перезапишут чужие вопросы.
+	warn, err := f.NewStyle(&excelize.Style{
+		NumFmt:    49,
+		Font:      &excelize.Font{Bold: true, Color: "C00000"},
+		Fill:      excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FDE9E7"}},
+		Alignment: &excelize.Alignment{Vertical: "center", WrapText: true},
+		Border:    []excelize.Border{{Type: "bottom", Color: "808080", Style: 1}},
+	})
+	if err != nil {
+		return err
+	}
+	idCell, _ := excelize.CoordinatesToCellName(indexOf(cols, ColID)+1, 1)
+	if err := f.SetCellStyle(sheetName, idCell, idCell, warn); err != nil {
+		return err
+	}
+	if err := f.AddComment(sheetName, excelize.Comment{
+		Cell: idCell, Author: "Система", Width: 320, Height: 130,
+		Paragraph: []excelize.RichTextRun{
+			{Text: "ID вводить только для обновления.\n", Font: &excelize.Font{Bold: true, Color: "C00000"}},
+			{Text: IDWarning},
+		},
+	}); err != nil {
+		return err
+	}
 	if err := f.SetRowHeight(sheetName, 1, 32); err != nil {
 		return err
 	}
@@ -242,6 +268,17 @@ func fillInstruction(f *excelize.File) error {
 	if err := f.SetCellStyle(instructionSheet, "A1", "A1", title); err != nil {
 		return err
 	}
+	red, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Color: "C00000"}})
+	if err != nil {
+		return err
+	}
+	row = 2
+	if err := set("A", "Внимание! "+IDWarning); err != nil {
+		return err
+	}
+	if err := f.SetCellStyle(instructionSheet, "A2", "A2", red); err != nil {
+		return err
+	}
 	row = 3
 	for i, h := range []string{"Колонка", "Обязательна", "Описание", "Пример"} {
 		if err := f.SetCellStr(instructionSheet, fmt.Sprintf("%c%d", 'A'+i, row), h); err != nil {
@@ -251,6 +288,13 @@ func fillInstruction(f *excelize.File) error {
 	if err := f.SetCellStyle(instructionSheet, fmt.Sprintf("A%d", row), fmt.Sprintf("D%d", row), head); err != nil {
 		return err
 	}
+	redWrap, err := f.NewStyle(&excelize.Style{
+		Font:      &excelize.Font{Bold: true, Color: "C00000"},
+		Alignment: &excelize.Alignment{Vertical: "top", WrapText: true},
+	})
+	if err != nil {
+		return err
+	}
 	for _, c := range instructionColumns() {
 		row++
 		for i, v := range []string{c.column, c.required, c.description, c.example} {
@@ -258,7 +302,11 @@ func fillInstruction(f *excelize.File) error {
 				return err
 			}
 		}
-		if err := f.SetCellStyle(instructionSheet, fmt.Sprintf("A%d", row), fmt.Sprintf("D%d", row), wrap); err != nil {
+		style := wrap
+		if c.column == ColID {
+			style = redWrap
+		}
+		if err := f.SetCellStyle(instructionSheet, fmt.Sprintf("A%d", row), fmt.Sprintf("D%d", row), style); err != nil {
 			return err
 		}
 	}

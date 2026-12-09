@@ -131,15 +131,10 @@ ORDER BY i.created_at DESC, i.id DESC LIMIT $2 OFFSET $3`, f.UploadedBy, f.Limit
 	return list, total, err
 }
 
-// ExpirePreviews закрывает предпросмотры, которые так и не загрузили, и возвращает пути их
-// файлов для удаления с диска.
+// ExpirePreviews удаляет предпросмотры, которые так и не загрузили (в журнале остаются только
+// загруженные импорты), и возвращает имена их файлов для удаления с диска.
 func ExpirePreviews(ctx context.Context, q db.DBTX, before time.Time) ([]string, error) {
-	rows, err := q.Query(ctx, `WITH old AS (
-    SELECT id, file_path FROM imports WHERE status = 'preview' AND created_at < $1 AND file_path IS NOT NULL FOR UPDATE
-), gone AS (
-    UPDATE imports SET status = 'cancelled', file_path = NULL WHERE id IN (SELECT id FROM old)
-)
-SELECT file_path FROM old`, before)
+	rows, err := q.Query(ctx, `DELETE FROM imports WHERE status = 'preview' AND created_at < $1 RETURNING file_path`, before)
 	if err != nil {
 		return nil, err
 	}
