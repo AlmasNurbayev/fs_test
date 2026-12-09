@@ -3,7 +3,7 @@
 # В docker-compose migrate запускается тем же образом.
 
 # alpine: сборка без CGO, gcc и пакеты Debian не нужны; образ сборки 75 МБ против 317 МБ у trixie (сжатые).
-FROM golang:1.27.4-alpine3.23 AS build
+FROM golang:1.27.5-alpine3.25 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
