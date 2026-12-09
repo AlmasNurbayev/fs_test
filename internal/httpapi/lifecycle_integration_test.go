@@ -219,12 +219,14 @@ func TestTestingLifecycle(t *testing.T) {
 		expect(t, r, http.StatusNotFound, "not_found")
 	}
 
-	// Каждое изменение статуса вопроса — в журнале (FR-Q-10).
+	// Каждое изменение статуса вопроса — в журнале (FR-Q-10); правки содержимого — история вопроса,
+	// её проверяет TestQuestionHistory.
 	expect(t, adm.do(http.MethodPost, "/questions/bulk", map[string]any{"action": "deactivate", "ids": []int64{q1, q2}}),
 		http.StatusOK, "")
 	setActive(q1, library, true)
 	var actions []string
-	if err := e.pool.QueryRow(ctx, `SELECT array_agg(action ORDER BY id) FROM audit_log WHERE entity = 'question' AND entity_id = $1`,
+	if err := e.pool.QueryRow(ctx, `SELECT array_agg(action ORDER BY id) FROM audit_log WHERE entity = 'question' AND entity_id = $1
+		AND action NOT IN ('question.create', 'question.update', 'question.delete')`,
 		q1).Scan(&actions); err != nil {
 		t.Fatal(err)
 	}

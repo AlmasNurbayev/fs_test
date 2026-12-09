@@ -2164,6 +2164,33 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
 
+  /questions/{questionId}/history:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      tags: [questions]
+      operationId: getQuestionHistory
+      summary: История вопроса (FR-AUD-1)
+      description: |
+        Кто и когда создал вопрос (в том числе импортом или копированием), менял, включал, отключал и
+        удалял его; новые сверху, не больше 200 записей. Тексты не хранятся: у изменения — названия
+        изменённых полей (`changed`). Видна тем, кто видит сам вопрос.
+      responses:
+        '200':
+          description: История
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionHistory'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
   /questions/{questionId}/clone:
     parameters:
       - $ref: '#/components/parameters/QuestionId'
@@ -5045,6 +5072,56 @@ components:
           type: boolean
       additionalProperties: false
 
+    QuestionHistory:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionHistoryItem'
+    QuestionHistoryItem:
+      type: object
+      additionalProperties: false
+      required: [id, at, user_id, user_name, action, changed, topic_id, import_id, source_question_id]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        at:
+          type: string
+          format: date-time
+        user_id:
+          type: integer
+          format: int64
+          nullable: true
+        user_name:
+          type: string
+          nullable: true
+        action:
+          type: string
+          enum: [question.create, question.update, question.activate, question.deactivate, question.delete]
+        changed:
+          type: array
+          description: Названия изменённых полей (для `question.update`)
+          items:
+            type: string
+            enum: [topic_id, type, text, text_kk, weight, difficulty, explanation, explanation_kk, software_id, version_from_id, version_to_id, options, images]
+        topic_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: Тема нового вопроса или тема, в которую вопрос перенесён
+        import_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: Импорт, которым создан или изменён вопрос
+        source_question_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: Вопрос, из которого сделана копия
     QuestionSummary:
       type: object
       required: [id, topic_id, topic_name, owner_client_id, owner_name, type, text, weight, difficulty, software_id, software_short_name, version_from_id, version_to_id, version_from, version_to, is_active, first_used_at, text_kk, options_count, images_count, source_question_id, created_at, updated_at]

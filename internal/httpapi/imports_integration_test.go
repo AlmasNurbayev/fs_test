@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -616,5 +618,36 @@ func TestImportFailedAttemptsNotStored(t *testing.T) {
 	expect(t, w.adm.do(http.MethodGet, "/imports/"+itoa(old), nil), http.StatusNotFound, "not_found")
 	if journal() != before+1 {
 		t.Errorf("в журнале %d записей, ожидалась одна новая", journal())
+	}
+}
+
+// Решение 107: файл загруженного импорта не хранится, а журнал помнит, кто и что загрузил.
+func TestImportFileRemovedAfterCommit(t *testing.T) {
+	w := newImportWorld(t)
+	r := w.adm.importUpload(w.form("add", nil), "вопросы.xlsx", xlsxFile(t, importRow("Один", 1, nil)))
+	expect(t, r, http.StatusCreated, "")
+	id := int64(r.body["id"].(float64))
+	files := func() int {
+		list, err := os.ReadDir(filepath.Join(w.e.importDir, "imports"))
+		if err != nil {
+			return 0
+		}
+		return len(list)
+	}
+	if files() != 1 {
+		t.Fatalf("до подтверждения файл должен лежать на диске, файлов %d", files())
+	}
+	expect(t, commit(w.adm, id), http.StatusOK, "")
+	if n := files(); n != 0 {
+		t.Errorf("после загрузки на диске осталось файлов: %d", n)
+	}
+	var path *string
+	if err := w.e.pool.QueryRow(t.Context(), `SELECT file_path FROM imports WHERE id = $1`, id).Scan(&path); err != nil || path != nil {
+		t.Errorf("file_path = %v, %v", path, err)
+	}
+	got := w.adm.do(http.MethodGet, "/imports/"+itoa(id), nil)
+	expect(t, got, http.StatusOK, "")
+	if got.body["file_name"] != "вопросы.xlsx" || got.body["uploaded_by_name"] == "" || got.body["created_count"] != float64(1) || got.body["status"] != "committed" {
+		t.Errorf("журнал: %v", got.body)
 	}
 }

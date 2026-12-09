@@ -607,6 +607,8 @@ type ImportResult struct {
 	Created int
 	Updated int
 	Skipped int
+	// history — записи истории вопросов, их пишет Commit одним запросом (FR-AUD-1).
+	history []repo.AuditEntry
 }
 
 // Commit сохраняет вопросы файла одной транзакцией: или всё, или ничего (FR-IMP-6). Строки из
@@ -614,6 +616,7 @@ type ImportResult struct {
 // потому что справочники и вопросы могли измениться после предпросмотра.
 func (s *Imports) Commit(ctx context.Context, p *auth.Principal, id int64, excluded []int) (ImportResult, error) {
 	var res ImportResult
+	var file string
 	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
 		if err := repo.LockImport(ctx, tx, id); err != nil {
 			return notFound(err)
@@ -633,7 +636,8 @@ func (s *Imports) Commit(ctx context.Context, p *auth.Principal, id int64, exclu
 				return err
 			}
 		}
-		src, closeFile, err := s.openFile(*imp.FilePath)
+		file = *imp.FilePath
+		src, closeFile, err := s.openFile(file)
 		if err != nil {
 			return err
 		}
@@ -658,6 +662,10 @@ func (s *Imports) Commit(ctx context.Context, p *auth.Principal, id int64, exclu
 		res, err = s.apply(ctx, tx, p, imp, plan, skip, src)
 		return err
 	})
+	if err == nil {
+		// Файл после загрузки не нужен: в журнале остаются автор, время, итог и хеш (решение 107).
+		s.remove(file)
+	}
 	return res, err
 }
 
@@ -704,6 +712,10 @@ func (s *Imports) apply(ctx context.Context, tx pgx.Tx, p *auth.Principal, imp r
 	if err != nil {
 		return res, err
 	}
+	// История вопросов одним запросом: по записи на каждый созданный и изменённый вопрос.
+	if err := repo.WriteAuditBatch(ctx, tx, res.history); err != nil {
+		return res, err
+	}
 	if err := repo.CommitImport(ctx, tx, imp.ID, res.Created, res.Updated, res.Skipped, errRows, report, s.auth.now()); err != nil {
 		return res, err
 	}
@@ -730,8 +742,12 @@ func (s *Imports) applyRow(ctx context.Context, tx pgx.Tx, p *auth.Principal, im
 		return apierr.ErrImportRowFailed.WithDetails(map[string]any{"row": r.Line, "code": "invalid"})
 	}
 	if r.Action == ImportUpdate {
-		if _, err := updateQuestionTx(ctx, tx, p, *r.QuestionID, in, s.auth.now()); err != nil {
+		_, changed, err := updateQuestionTx(ctx, tx, p, *r.QuestionID, in, s.auth.now())
+		if err != nil {
 			return fail(err)
+		}
+		if e := questionUpdated(p.UserID, *r.QuestionID, changed, &imp.ID); e != nil {
+			res.history = append(res.history, *e)
 		}
 		res.Updated++
 		return nil
@@ -743,6 +759,7 @@ func (s *Imports) applyRow(ctx context.Context, tx pgx.Tx, p *auth.Principal, im
 	if err := repo.SetQuestionImport(ctx, tx, q.ID, imp.ID); err != nil {
 		return err
 	}
+	res.history = append(res.history, questionCreated(p.UserID, q, &imp.ID, nil))
 	res.Created++
 	return nil
 }

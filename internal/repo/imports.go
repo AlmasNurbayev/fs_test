@@ -105,7 +105,7 @@ WHERE id = $1 AND status = 'preview'`, id, created, updated, skipped, errs, repo
 // CommitImport закрывает импорт после сохранения вопросов.
 func CommitImport(ctx context.Context, q db.DBTX, id int64, created, updated, skipped, errs int, report []byte, now time.Time) error {
 	_, err := q.Exec(ctx, `UPDATE imports SET status = 'committed', created_cnt = $2, updated_cnt = $3, skipped_cnt = $4, error_cnt = $5,
-    report = $6, committed_at = $7 WHERE id = $1`, id, created, updated, skipped, errs, report, now)
+    report = $6, committed_at = $7, file_path = NULL WHERE id = $1`, id, created, updated, skipped, errs, report, now)
 	return err
 }
 

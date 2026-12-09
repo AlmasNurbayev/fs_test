@@ -121,7 +121,7 @@ docker compose up -d
 | `HTTP_ADDR` | api | нет, `:8080` | Адрес HTTP-сервера |
 | `COOKIE_SECURE` | api | нет, `true` | Cookie только по HTTPS; `false` — только для локальной разработки |
 | `TRUSTED_PROXIES` | api | нет | Сети reverse proxy, которым доверяем `X-Forwarded-For` |
-| `TEMP_DIR` | api | нет, `<tmp>/fs_test` | Каталог временных файлов: исходники импорта лежат в `TEMP_DIR/imports`. В контейнере по умолчанию `/tmp/fs_test` и пропадает вместе с контейнером; чтобы файлы переживали обновление образа, смонтируйте том |
+| `TEMP_DIR` | api | нет, `<tmp>/fs_test` | Каталог временных файлов: исходники импорта лежат в `TEMP_DIR/imports` только до подтверждения предпросмотра (после загрузки или отмены удаляются, решение 108), поэтому том для него не нужен |
 | `LOG_LEVEL` | api, migrate | нет, `info` | `debug`, `info`, `warn`, `error` |
 | `INITIAL_ADMIN_LOGIN`, `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_PASSWORD` | api | нет; пароль — секрет | Первый администратор: создаётся, только если активного администратора нет; пароль сменить при первом входе (FR-AU-8). Есть вариант `INITIAL_ADMIN_PASSWORD_FILE` |
 | `TZ` | все контейнеры | задана в compose: `Asia/Almaty` | Часовой пояс времени в логах. Метки времени в базе и API — в UTC; на PostgreSQL не влияет, его пояса — в `postgresql.conf` |

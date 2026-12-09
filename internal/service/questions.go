@@ -176,8 +176,10 @@ func (s *Questions) Create(ctx context.Context, p *auth.Principal, in QuestionIn
 	}
 	var out repo.Question
 	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) (err error) {
-		out, err = createQuestionTx(ctx, tx, p, in)
-		return err
+		if out, err = createQuestionTx(ctx, tx, p, in); err != nil {
+			return err
+		}
+		return repo.WriteAudit(ctx, tx, questionCreated(p.UserID, out, nil, nil))
 	})
 	return out, err
 }
@@ -225,77 +227,86 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 	}
 	now := s.auth.now()
 	var out repo.Question
-	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) (err error) {
-		out, err = updateQuestionTx(ctx, tx, p, id, in, now)
-		return err
+	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
+		q, changed, err := updateQuestionTx(ctx, tx, p, id, in, now)
+		if err != nil {
+			return err
+		}
+		out = q
+		if e := questionUpdated(p.UserID, id, changed, nil); e != nil {
+			return repo.WriteAudit(ctx, tx, *e)
+		}
+		return nil
 	})
 	return out, err
 }
 
-// updateQuestionTx меняет вопрос внутри транзакции вызывающего (см. createQuestionTx).
-func updateQuestionTx(ctx context.Context, tx pgx.Tx, p *auth.Principal, id int64, in QuestionInput, now time.Time) (repo.Question, error) {
+// updateQuestionTx меняет вопрос внутри транзакции вызывающего (см. createQuestionTx) и
+// возвращает названия изменённых полей для истории вопроса.
+func updateQuestionTx(ctx context.Context, tx pgx.Tx, p *auth.Principal, id int64, in QuestionInput, now time.Time) (repo.Question, []string, error) {
 	// Блокировка раньше чтения: старт попытки с этим вопросом либо уже зафиксирован и виден
 	// ниже, либо начнётся после правки и увидит новые варианты (FR-Q-7).
 	if err := repo.LockQuestion(ctx, tx, id); err != nil {
-		return repo.Question{}, notFound(err)
+		return repo.Question{}, nil, notFound(err)
 	}
 	cur, err := visibleQuestion(ctx, tx, p, id)
 	if err != nil {
-		return repo.Question{}, err
+		return repo.Question{}, nil, err
 	}
 	used, err := repo.QuestionUsed(ctx, tx, id)
 	if err != nil {
-		return repo.Question{}, err
+		return repo.Question{}, nil, err
 	}
 	if !cur.IsActive && in.IsActive && cur.OwnerClientID != nil {
 		if err := lockActiveClient(ctx, tx, *cur.OwnerClientID); err != nil {
-			return repo.Question{}, err
+			return repo.Question{}, nil, err
 		}
 	}
 	if in.TopicID != cur.TopicID {
 		t, err := targetTopic(ctx, tx, p, in.TopicID)
 		if err != nil {
-			return repo.Question{}, err
+			return repo.Question{}, nil, err
 		}
 		// Материал клиента не переносится ни в библиотеку, ни к другому клиенту (FR-OWN-3).
 		if ownerKey(t.OwnerClientID) != ownerKey(cur.OwnerClientID) {
-			return repo.Question{}, apierr.FieldErrors(map[string]string{"topic_id": "foreign_owner"})
+			return repo.Question{}, nil, apierr.FieldErrors(map[string]string{"topic_id": "foreign_owner"})
 		}
 	}
 	if err := checkVersions(ctx, tx, in.QuestionContent, &cur.QuestionContent); err != nil {
-		return repo.Question{}, err
+		return repo.Question{}, nil, err
 	}
 	updated := false
 	if !used {
 		if updated, err = repo.UpdateUnusedQuestion(ctx, tx, id, in.TopicID, in.QuestionContent, in.IsActive, now); err != nil {
-			return repo.Question{}, err
+			return repo.Question{}, nil, err
 		}
 		if updated {
 			if err := repo.ReplaceOptions(ctx, tx, id, in.Options); err != nil {
-				return repo.Question{}, err
+				return repo.Question{}, nil, err
 			}
 			if err := replaceImages(ctx, tx, p, cur, in.ImageIDs); err != nil {
-				return repo.Question{}, err
+				return repo.Question{}, nil, err
 			}
 		}
 	}
 	if !updated { // использован
 		if !keepsContent(cur.QuestionContent, in.QuestionContent) {
-			return repo.Question{}, apierr.ErrQuestionUsed
+			return repo.Question{}, nil, apierr.ErrQuestionUsed
 		}
 		if err := addLanguages(ctx, tx, cur, in.QuestionContent); err != nil {
-			return repo.Question{}, err
+			return repo.Question{}, nil, err
 		}
 		if err := repo.UpdateUsedQuestion(ctx, tx, id, in.TopicID, in.VersionToID, in.IsActive, now); err != nil {
-			return repo.Question{}, notFound(err)
+			return repo.Question{}, nil, notFound(err)
 		}
 	}
 	if cur.IsActive != in.IsActive {
 		if err := auditQuestion(ctx, tx, p, id, in.IsActive); err != nil {
-			return repo.Question{}, err
+			return repo.Question{}, nil, err
 		}
 	}
-	return repo.GetQuestion(ctx, tx, id)
+	out, err := repo.GetQuestion(ctx, tx, id)
+	return out, changedFields(cur, in.TopicID, in.QuestionContent), err
 }
 
 // auditQuestion пишет в журнал включение или отключение выдачи вопроса (FR-Q-10).
@@ -377,8 +388,10 @@ func (s *Questions) Clone(ctx context.Context, p *auth.Principal, id int64) (rep
 		if err != nil {
 			return notFound(err)
 		}
-		out, err = repo.GetQuestion(ctx, tx, newID)
-		return err
+		if out, err = repo.GetQuestion(ctx, tx, newID); err != nil {
+			return err
+		}
+		return repo.WriteAudit(ctx, tx, questionCreated(p.UserID, out, nil, &id))
 	})
 	return out, err
 }
@@ -394,14 +407,19 @@ func (s *Questions) Delete(ctx context.Context, p *auth.Principal, id int64) err
 		if err := repo.LockQuestion(ctx, tx, id); err != nil {
 			return notFound(err)
 		}
-		if _, err := visibleQuestion(ctx, tx, p, id); err != nil {
+		cur, err := visibleQuestion(ctx, tx, p, id)
+		if err != nil {
 			return err
 		}
 		n, err := repo.DeleteUnusedQuestions(ctx, tx, []int64{id})
 		if err == nil && n != 1 {
 			return apierr.ErrQuestionUsed // транзакция откатит и удаление отключений
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return repo.WriteAudit(ctx, tx, repo.AuditEntry{UserID: p.UserID, Action: actionQuestionDelete, Entity: "question", EntityID: id,
+			Diff: map[string]any{"topic_id": cur.TopicID}})
 	})
 }
 
@@ -469,7 +487,16 @@ func (s *Questions) Bulk(ctx context.Context, p *auth.Principal, in BulkInput) (
 		}
 		switch in.Action {
 		case BulkMove:
-			changed, err = repo.MoveQuestions(ctx, tx, in.IDs, in.TopicID, now)
+			if changed, err = repo.MoveQuestions(ctx, tx, in.IDs, in.TopicID, now); err != nil {
+				return err
+			}
+			entries := make([]repo.AuditEntry, 0, len(in.IDs))
+			for _, id := range in.IDs {
+				e := questionUpdated(p.UserID, id, []string{"topic_id"}, nil)
+				e.Diff["topic_id"] = in.TopicID
+				entries = append(entries, *e)
+			}
+			return repo.WriteAuditBatch(ctx, tx, entries)
 		case BulkDeactivate:
 			var off []int64
 			if off, err = repo.DeactivateQuestions(ctx, tx, in.IDs, now); err != nil {
@@ -487,6 +514,11 @@ func (s *Questions) Bulk(ctx context.Context, p *auth.Principal, in BulkInput) (
 				// попали, откатываем вместе с отключениями и ссылками копий (FR-Q-7).
 				return fmt.Errorf("массовое удаление: удалено %d вопросов из %d", changed, len(in.IDs))
 			}
+			entries := make([]repo.AuditEntry, 0, len(in.IDs))
+			for _, id := range in.IDs {
+				entries = append(entries, repo.AuditEntry{UserID: p.UserID, Action: actionQuestionDelete, Entity: "question", EntityID: id})
+			}
+			return repo.WriteAuditBatch(ctx, tx, entries)
 		}
 		return err
 	})

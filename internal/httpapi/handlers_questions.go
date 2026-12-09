@@ -329,3 +329,35 @@ func (h *questionHandlers) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+type historyItemDTO struct {
+	ID               int64     `json:"id"`
+	At               time.Time `json:"at"`
+	UserID           *int64    `json:"user_id"`
+	UserName         *string   `json:"user_name"`
+	Action           string    `json:"action"`
+	Changed          []string  `json:"changed"`
+	TopicID          *int64    `json:"topic_id"`
+	ImportID         *int64    `json:"import_id"`
+	SourceQuestionID *int64    `json:"source_question_id"`
+}
+
+// history — GET /questions/{questionId}/history: кто и когда создавал и менял вопрос (FR-AUD-1).
+func (h *questionHandlers) history(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "questionId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	items, err := h.svc.History(r.Context(), PrincipalFrom(r.Context()), id)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	out := make([]historyItemDTO, 0, len(items))
+	for _, i := range items {
+		out = append(out, historyItemDTO{ID: i.ID, At: i.At, UserID: i.UserID, UserName: i.UserName, Action: i.Action, Changed: i.Changed,
+			TopicID: i.TopicID, ImportID: i.ImportID, SourceQuestionID: i.SourceQuestionID})
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": out})
+}

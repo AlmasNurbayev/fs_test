@@ -1054,6 +1054,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/questions/{questionId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * История вопроса (FR-AUD-1)
+         * @description Кто и когда создал вопрос (в том числе импортом или копированием), менял, включал, отключал и
+         *     удалял его; новые сверху, не больше 200 записей. Тексты не хранятся: у изменения — названия
+         *     изменённых полей (`changed`). Видна тем, кто видит сам вопрос.
+         */
+        get: operations["getQuestionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/questions/{questionId}/clone": {
         parameters: {
             query?: never;
@@ -2369,6 +2393,36 @@ export interface components {
             /** @description Казахский текст (FR-LANG-1) */
             text_kk?: string | null;
             is_correct: boolean;
+        };
+        QuestionHistory: {
+            items: components["schemas"]["QuestionHistoryItem"][];
+        };
+        QuestionHistoryItem: {
+            id: components["schemas"]["Id"];
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            user_id: number | null;
+            user_name: string | null;
+            /** @enum {string} */
+            action: "question.create" | "question.update" | "question.activate" | "question.deactivate" | "question.delete";
+            /** @description Названия изменённых полей (для `question.update`) */
+            changed: ("topic_id" | "type" | "text" | "text_kk" | "weight" | "difficulty" | "explanation" | "explanation_kk" | "software_id" | "version_from_id" | "version_to_id" | "options" | "images")[];
+            /**
+             * Format: int64
+             * @description Тема нового вопроса или тема, в которую вопрос перенесён
+             */
+            topic_id: number | null;
+            /**
+             * Format: int64
+             * @description Импорт, которым создан или изменён вопрос
+             */
+            import_id: number | null;
+            /**
+             * Format: int64
+             * @description Вопрос, из которого сделана копия
+             */
+            source_question_id: number | null;
         };
         QuestionSummary: {
             id: components["schemas"]["Id"];
@@ -4855,6 +4909,32 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getQuestionHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description История */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionHistory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     cloneQuestion: {

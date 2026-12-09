@@ -40,7 +40,9 @@ type env struct {
 	users *service.Users
 	// attempts — чтобы вызвать фоновое завершение попыток, не дожидаясь таймера.
 	attempts *service.Attempts
-	router   routers.Router
+	// importDir — каталог файлов импорта: после загрузки он должен быть пуст.
+	importDir string
+	router    routers.Router
 }
 
 // newEnv — окружение для большинства тестов: предел частоты запросов к попытке (FR-AC-10)
@@ -70,7 +72,7 @@ func newEnvRate(t *testing.T, rate int) *env {
 	users := service.NewUsers(authSvc)
 
 	images := service.NewImages(authSvc, repo.PGBlobs{})
-	e := &env{t: t, pool: pool, users: users, attempts: service.NewAttempts(authSvc, repo.PGBlobs{})}
+	e := &env{t: t, pool: pool, users: users, attempts: service.NewAttempts(authSvc, repo.PGBlobs{}), importDir: t.TempDir()}
 	// Адрес сервера нужен роутеру для проверки Origin, поэтому обработчик ставится после запуска.
 	e.srv = httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(e.srv.Close)
@@ -78,7 +80,7 @@ func newEnvRate(t *testing.T, rate int) *env {
 	e.srv.Config.Handler = NewRouter(Deps{
 		Logger: discardLogger(), DB: pool, Version: "test",
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
-		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: images, Imports: service.NewImports(authSvc, images, t.TempDir(), discardLogger()), Tests: service.NewTests(authSvc),
+		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: images, Imports: service.NewImports(authSvc, images, e.importDir, discardLogger()), Tests: service.NewTests(authSvc),
 		Assignments: service.NewAssignments(authSvc, pub), Attempts: e.attempts, PublicURL: pub, CookieSecure: false,
 		AttemptRate: rate,
 	})

@@ -207,6 +207,7 @@ func NewRouter(d Deps) http.Handler {
 			a.Put("/questions/{questionId}", qh.update)
 			a.Delete("/questions/{questionId}", qh.remove)
 			a.Post("/questions/{questionId}/clone", qh.clone)
+			a.Get("/questions/{questionId}/history", qh.history)
 			// Тестирования (FR-T-*): права и область видимости проверяет сервис.
 			a.Get("/tests", xh.list)
 			a.Post("/tests", xh.create)

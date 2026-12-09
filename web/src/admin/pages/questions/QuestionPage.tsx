@@ -11,6 +11,7 @@ import { Card, Result, Tag } from '../../ui/Card'
 import { ConfirmButton } from '../../ui/overlays'
 import { toast } from '../../ui/toast'
 import { QuestionEditor } from './QuestionEditor'
+import { QuestionHistory as History } from './QuestionHistory'
 import { questionToForm } from './questionForm'
 import { UsedQuestion } from './UsedQuestion'
 
@@ -68,6 +69,7 @@ export default function QuestionPage({ id }: { id: number }) {
         />
       )}
       <Actions question={q} />
+      <History id={q.id} version={q.updated_at} />
     </Card>
   )
 }
