@@ -26,6 +26,20 @@ func TestLoadAPIDefaults(t *testing.T) {
 	if got := cfg.PublicURL.String(); got != "https://tests.example.com" {
 		t.Errorf("PublicURL = %q", got)
 	}
+	if want := filepath.Join(os.TempDir(), "fs_test"); cfg.TempDir != want {
+		t.Errorf("TempDir = %q, ожидалось %q", cfg.TempDir, want)
+	}
+}
+
+func TestTempDir(t *testing.T) {
+	cfg, err := LoadAPI(env(map[string]string{
+		"DATABASE_URL": "postgres://ts_app:x@db/fs_test",
+		"PUBLIC_URL":   "https://tests.example.com/",
+		"TEMP_DIR":     "/var/lib/fs_test",
+	}))
+	if err != nil || cfg.TempDir != "/var/lib/fs_test" {
+		t.Errorf("TempDir = %q, %v", cfg.TempDir, err)
+	}
 }
 
 func TestLoadAPICollectsAllErrors(t *testing.T) {

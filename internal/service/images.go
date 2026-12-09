@@ -60,18 +60,16 @@ func (s *Images) Upload(ctx context.Context, p *auth.Principal, owner *int64, da
 	if !canSeeOwner(p, owner) {
 		return img, false, apierr.ErrNotFound
 	}
-	if len(data) > limits.MaxBytes {
-		return img, false, fileLimit("too_large", "max_bytes", limits.MaxBytes)
+	img, code := inspectImage(limits, data)
+	switch code {
+	case imageTooLarge:
+		return img, false, fileLimit(code, "max_bytes", limits.MaxBytes)
+	case imageSideTooLarge:
+		return img, false, fileLimit(code, "max_side", limits.MaxSide)
+	case imageNotImage:
+		return img, false, apierr.FieldErrors(map[string]string{"file": code})
 	}
-	mime, width, height, ok := sniffImage(data)
-	if !ok {
-		return img, false, apierr.FieldErrors(map[string]string{"file": "not_image"})
-	}
-	if max(width, height) > limits.MaxSide {
-		return img, false, fileLimit("side_too_large", "max_side", limits.MaxSide)
-	}
-	sum := sha256.Sum256(data)
-	img = repo.Image{OwnerClientID: owner, Mime: mime, SizeBytes: len(data), Width: width, Height: height, SHA256: sum[:]}
+	img.OwnerClientID = owner
 	err = db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
 		// У клиента в архиве материал не заводят (FR-ARC-1).
 		if owner != nil {
@@ -79,12 +77,45 @@ func (s *Images) Upload(ctx context.Context, p *auth.Principal, owner *int64, da
 				return err
 			}
 		}
-		if img.ID, created, err = repo.InsertImage(ctx, tx, img, p.UserID); err != nil || !created {
-			return err
-		}
-		return s.blobs.Put(ctx, tx, img.ID, data)
+		img, created, err = storeImage(ctx, tx, s.blobs, img, data, p.UserID)
+		return err
 	})
 	return img, created, err
+}
+
+// Коды отказа по картинке (FR-IMG-3, FR-IMG-4): те же в ответе API и в предпросмотре импорта.
+const (
+	imageTooLarge     = "too_large"
+	imageNotImage     = "not_image"
+	imageSideTooLarge = "side_too_large"
+)
+
+// inspectImage проверяет файл по настройкам: размер, тип по содержимому, стороны. Возвращает
+// описание картинки (без владельца) и код отказа, пустой — если файл годится.
+func inspectImage(limits ImageLimits, data []byte) (repo.Image, string) {
+	if len(data) > limits.MaxBytes {
+		return repo.Image{}, imageTooLarge
+	}
+	mime, width, height, ok := sniffImage(data)
+	if !ok {
+		return repo.Image{}, imageNotImage
+	}
+	if max(width, height) > limits.MaxSide {
+		return repo.Image{}, imageSideTooLarge
+	}
+	sum := sha256.Sum256(data)
+	return repo.Image{Mime: mime, SizeBytes: len(data), Width: width, Height: height, SHA256: sum[:]}, ""
+}
+
+// storeImage сохраняет картинку внутри транзакции вызывающего; тот же файл у того же владельца
+// повторно не сохраняется (created = false).
+func storeImage(ctx context.Context, tx pgx.Tx, blobs BlobStore, img repo.Image, data []byte, by int64) (repo.Image, bool, error) {
+	var created bool
+	var err error
+	if img.ID, created, err = repo.InsertImage(ctx, tx, img, by); err != nil || !created {
+		return img, created, err
+	}
+	return img, true, blobs.Put(ctx, tx, img.ID, data)
 }
 
 // Get — сведения о картинке.

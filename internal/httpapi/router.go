@@ -44,6 +44,7 @@ type Deps struct {
 	Topics      *service.Topics
 	Questions   *service.Questions
 	Images      *service.Images
+	Imports     *service.Imports
 	Tests       *service.Tests
 	Assignments *service.Assignments
 	Attempts    *service.Attempts
@@ -92,6 +93,7 @@ func NewRouter(d Deps) http.Handler {
 	th := &topicHandlers{svc: d.Topics}
 	qh := &questionHandlers{svc: d.Questions}
 	ih := &imageHandlers{svc: d.Images}
+	mh := &importHandlers{svc: d.Imports}
 	xh := &testHandlers{svc: d.Tests}
 	nh := &assignmentHandlers{svc: d.Assignments}
 	pt := &attemptHandlers{svc: d.Attempts}
@@ -231,6 +233,13 @@ func NewRouter(d Deps) http.Handler {
 			a.Put("/clients/{clientId}/questions/{questionId}/exclusion", qh.exclude(true))
 			a.Delete("/clients/{clientId}/questions/{questionId}/exclusion", qh.exclude(false))
 			a.Post("/questions/disable-impact", qh.disableImpact)
+			// Импорт вопросов из XLSX и ZIP (FR-IMP-1…8).
+			a.Get("/imports/template", mh.template)
+			a.Post("/imports", mh.upload)
+			a.Get("/imports", mh.list)
+			a.Get("/imports/{importId}", mh.get)
+			a.Delete("/imports/{importId}", mh.cancel)
+			a.Post("/imports/{importId}/commit", mh.commit)
 			// Картинки вопросов (FR-IMG-1…4).
 			a.Post("/images", ih.upload)
 			a.Get("/images/{imageId}", ih.get)

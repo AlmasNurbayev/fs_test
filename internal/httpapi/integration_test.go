@@ -69,6 +69,7 @@ func newEnvRate(t *testing.T, rate int) *env {
 	authSvc := service.NewAuth(pool, settings, time.Now)
 	users := service.NewUsers(authSvc)
 
+	images := service.NewImages(authSvc, repo.PGBlobs{})
 	e := &env{t: t, pool: pool, users: users, attempts: service.NewAttempts(authSvc, repo.PGBlobs{})}
 	// Адрес сервера нужен роутеру для проверки Origin, поэтому обработчик ставится после запуска.
 	e.srv = httptest.NewServer(http.NotFoundHandler())
@@ -77,7 +78,7 @@ func newEnvRate(t *testing.T, rate int) *env {
 	e.srv.Config.Handler = NewRouter(Deps{
 		Logger: discardLogger(), DB: pool, Version: "test",
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
-		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: service.NewImages(authSvc, repo.PGBlobs{}), Tests: service.NewTests(authSvc),
+		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: images, Imports: service.NewImports(authSvc, images, t.TempDir(), discardLogger()), Tests: service.NewTests(authSvc),
 		Assignments: service.NewAssignments(authSvc, pub), Attempts: e.attempts, PublicURL: pub, CookieSecure: false,
 		AttemptRate: rate,
 	})

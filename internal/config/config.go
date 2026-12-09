@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -27,6 +28,7 @@ type API struct {
 	TrustedProxies []netip.Prefix // TRUSTED_PROXIES: сети прокси, которым доверяем X-Forwarded-For
 	LogLevel       slog.Level     // LOG_LEVEL: debug | info | warn | error, по умолчанию info
 	InitialAdmin   InitialAdmin   // INITIAL_ADMIN_*: первый администратор (FR-AU-8)
+	TempDir        string         // TEMP_DIR: временные файлы (исходники импорта), по умолчанию <tmp>/fs_test
 }
 
 // InitialAdmin — первый администратор. API создаёт его при старте, только если в базе нет
@@ -58,6 +60,7 @@ func LoadAPI(getenv Getenv) (API, error) {
 		PublicURL:    r.url("PUBLIC_URL"),
 		CookieSecure: r.boolean("COOKIE_SECURE", true),
 		LogLevel:     r.level("LOG_LEVEL"),
+		TempDir:      r.str("TEMP_DIR", filepath.Join(os.TempDir(), "fs_test")),
 	}
 	cfg.TrustedProxies = r.prefixes("TRUSTED_PROXIES")
 	cfg.InitialAdmin = InitialAdmin{

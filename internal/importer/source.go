@@ -70,19 +70,29 @@ type Source struct {
 	Archive bool
 }
 
-// Open определяет тип файла по содержимому, а не по расширению (README, «Защита», п. 6):
-// и XLSX, и ZIP — это ZIP-контейнеры, различаются они составом.
+// Open открывает файл из памяти.
 func Open(data []byte) (*Source, error) {
-	if len(data) > MaxZipBytes {
-		return nil, fileErr(CodeTooLarge, "%d байт", len(data))
+	return OpenReaderAt(bytes.NewReader(data), int64(len(data)))
+}
+
+// OpenReaderAt определяет тип файла по содержимому, а не по расширению (README, «Защита»,
+// п. 6): и XLSX, и ZIP — это ZIP-контейнеры, различаются они составом. Файл остаётся открытым
+// у вызывающего: картинки читаются из него по требованию, пока жив Source.
+func OpenReaderAt(r io.ReaderAt, size int64) (*Source, error) {
+	if size > MaxZipBytes {
+		return nil, fileErr(CodeTooLarge, "%d байт", size)
 	}
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	zr, err := zip.NewReader(r, size)
 	if err != nil {
 		return nil, fileErr(CodeNotSpreadsheet, "%v", err)
 	}
 	if isWorkbook(zr) {
-		if len(data) > MaxXLSXBytes {
-			return nil, fileErr(CodeXLSXTooLarge, "%d байт", len(data))
+		if size > MaxXLSXBytes {
+			return nil, fileErr(CodeXLSXTooLarge, "%d байт", size)
+		}
+		data, err := io.ReadAll(io.NewSectionReader(r, 0, size))
+		if err != nil {
+			return nil, fileErr(CodeXLSXInvalid, "%v", err)
 		}
 		return &Source{xlsx: data}, nil
 	}

@@ -87,3 +87,25 @@ func TestCheckImportRowSkipsReportedOptions(t *testing.T) {
 		t.Error("без сообщения разбора ошибка вариантов нужна")
 	}
 }
+
+// Примеры шаблона (FR-IMP-2) проходят и проверки содержимого: файл из шаблона, не тронутый
+// пользователем, не даёт ошибок.
+func TestTemplateExamplesAreValid(t *testing.T) {
+	data, err := importer.Template()
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := importer.Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := importer.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range p.Rows {
+		if got := CheckImportRow(r, p.Problems); len(got) != 0 {
+			t.Errorf("строка %d: %v", r.Line, got)
+		}
+	}
+}

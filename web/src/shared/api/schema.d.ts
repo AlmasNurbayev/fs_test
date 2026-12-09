@@ -1079,6 +1079,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Журнал импортов (FR-IMP-7)
+         * @description Администратор видит все импорты, менеджер — свои. Новые сверху. Без разбора строк.
+         */
+        get: operations["listImports"];
+        put?: never;
+        /**
+         * Загрузить файл импорта и получить предпросмотр (FR-IMP-1, FR-IMP-3, FR-IMP-4)
+         * @description `multipart/form-data`: сначала текстовые поля формы, **последним — файл** `file` (он пишется потоком на диск).
+         *     Файл — `.xlsx` (до 20 МБ) или `.zip` (до 200 МБ) с книгой в корне и картинками в `images/`; тип
+         *     определяется по содержимому. Вопросы файла становятся материалом владельца темы: `owner_client_id`
+         *     не задан — библиотека организатора, иначе клиент (он должен быть активен, `409 client_archived`);
+         *     тема должна принадлежать тому же владельцу (`fields.topic_id = foreign_owner`) и не быть в архивной
+         *     ветке (`409 topic_archived`). ПО и версии проверяются как у вопроса (FR-Q-11). Строка файла
+         *     может уточнить версии (колонки `Версия с`, `Версия по`).
+         *
+         *     Ничего из вопросов не сохраняется: в ответе — запись импорта в состоянии `preview` и разбор файла:
+         *     по каждой строке действие (`create`, `update`, `skip`), номер строки Excel и проблемы с названием
+         *     колонки. Проблема с `warning = true` не мешает загрузке. Проблемы строки (`problems[].code`):
+         *     разбора — `invalid_number`, `invalid_version`, `invalid_type`, `invalid_active`, `invalid_correct`,
+         *     `correct_range`, `correct_repeat`, `option_gap`, `image_missing`, `image_repeat`, `images_count`,
+         *     `images_no_archive`, `id_repeat`; содержимого вопроса (как у формы вопроса) — `any_language`,
+         *     `language_text`, `options_ru`, `options_kk`, `options_count`, `no_correct`, `single_correct`,
+         *     `option_text`, `too_long`, `invalid`; по справочникам и банку — `version_unknown`, `version_archived`,
+         *     `version_no_software`, `version_range`, `id_not_found`, `id_other_owner`, `id_other_topic`,
+         *     `id_other_software`, `question_used`, `image_too_large`, `image_not_image`, `image_side_too_large`;
+         *     предупреждения — `unknown_column`, `id_skipped` (режим `add`: строка с `ID` пропускается).
+         *
+         *     Файл не годится целиком — `422 import_file_invalid`, `details.code` называет причину: `not_spreadsheet`,
+         *     `zip_unsafe_path`, `zip_too_many_entries`, `zip_too_large`, `zip_no_xlsx`, `zip_many_xlsx`,
+         *     `xlsx_too_large`, `xlsx_invalid`, `sheet_not_found`, `no_header`, `missing_column`, `duplicate_column`,
+         *     `too_many_rows`, `no_rows`.
+         */
+        post: operations["uploadImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Шаблон файла импорта (FR-IMP-2)
+         * @description XLSX с листом «Вопросы» (все колонки и три примера, текстовый формат ячеек) и листом «Инструкция»
+         *     (описание колонок, правила языков и лимиты). Лист «Инструкция» при импорте игнорируется.
+         */
+        get: operations["getImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{importId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importId: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Запись импорта; пока не загружен — предпросмотр заново по файлу (FR-IMP-3)
+         * @description Свой импорт; администратору — любой, чужой для менеджера — `404`. У загруженного или отменённого
+         *     импорта `rows` пуст, а `summary` — итог (в `skip` — пропущенные и исключённые строки). Если исходный
+         *     файл удалён с диска — `409 import_file_gone`.
+         */
+        get: operations["getImport"];
+        put?: never;
+        post?: never;
+        /**
+         * Отменить предпросмотр
+         * @description Закрывает ещё не загруженный импорт и удаляет файл. Загруженный — `409 import_not_pending`.
+         */
+        delete: operations["cancelImport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{importId}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сохранить вопросы файла одной транзакцией (FR-IMP-6)
+         * @description Файл читается и сверяется заново: справочники и вопросы могли измениться после предпросмотра. Строки
+         *     из `excluded_rows` (номера строк Excel) пропускаются; у остальных не должно быть ошибок —
+         *     иначе `409 import_has_errors`, `details.rows` — сколько строк. Сохраняется всё или ничего:
+         *     если строку не удалось сохранить из-за параллельной правки — `409 import_row_failed`,
+         *     `details.row`, ничего не создано. Вопросы получают владельца темы и номер импорта,
+         *     картинки из архива — владельца вопросов (FR-OWN-5). Нечего сохранять — `422 import_empty`;
+         *     уже загружен или отменён — `409 import_not_pending`. У клиента в архиве — `409 client_archived`.
+         */
+        post: operations["commitImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/images": {
         parameters: {
             query?: never;
@@ -2349,6 +2471,91 @@ export interface components {
             width: number;
             height: number;
         };
+        Import: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            status: "preview" | "committed" | "cancelled" | "failed";
+            /** @enum {string} */
+            mode: "add" | "add_update";
+            /**
+             * Format: int64
+             * @description Правообладатель; null — библиотека организатора
+             */
+            owner_client_id: number | null;
+            owner_name: string | null;
+            topic_id: components["schemas"]["Id"];
+            topic_name: string;
+            /** Format: int64 */
+            software_id: number | null;
+            software_name: string | null;
+            /** Format: int64 */
+            version_from_id: number | null;
+            /** Format: int64 */
+            version_to_id: number | null;
+            file_name: string;
+            /** Format: int64 */
+            file_size: number;
+            created_count: number;
+            updated_count: number;
+            skipped_count: number;
+            error_count: number;
+            uploaded_by: components["schemas"]["Id"];
+            uploaded_by_name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            committed_at: string | null;
+        };
+        ImportList: {
+            items: components["schemas"]["Import"][];
+            total: number;
+        };
+        ImportProblem: {
+            /** @description Номер строки в Excel; 1 — заголовки */
+            row: number;
+            /** @description Название колонки файла */
+            column: string;
+            code: string;
+            /** @description Значение, на которое указывает проблема */
+            value?: string;
+            /** @description Предупреждение — загрузке не мешает */
+            warning?: boolean;
+        };
+        ImportRow: {
+            /** @description Номер строки в Excel */
+            line: number;
+            /** @enum {string} */
+            action: "create" | "update" | "skip";
+            /**
+             * Format: int64
+             * @description Обновляемый вопрос
+             */
+            question_id: number | null;
+            /** @description Начало текста вопроса */
+            text: string;
+            /** @enum {string} */
+            type: "single" | "multi";
+            options_count: number;
+            problems: components["schemas"]["ImportProblem"][];
+        };
+        ImportSummary: {
+            create: number;
+            update: number;
+            skip: number;
+            /** @description Строки с ошибками */
+            errors: number;
+            warnings: number;
+        };
+        ImportPreview: components["schemas"]["Import"] & {
+            summary: components["schemas"]["ImportSummary"];
+            /** @description Проблемы всего файла (строка 1), например нераспознанные колонки */
+            file_problems: components["schemas"]["ImportProblem"][];
+            rows: components["schemas"]["ImportRow"][];
+        };
+        ImportCommitRequest: {
+            /** @description Строки Excel, которые не загружать */
+            excluded_rows: number[];
+        };
         QuestionList: {
             items: components["schemas"]["QuestionSummary"][];
             total: number;
@@ -2638,6 +2845,7 @@ export interface components {
         QuestionId: components["schemas"]["Id"];
         TestId: components["schemas"]["Id"];
         AssignmentId: components["schemas"]["Id"];
+        ImportId: components["schemas"]["Id"];
         ImageId: components["schemas"]["Id"];
         ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
@@ -4676,6 +4884,200 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница журнала */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    uploadImport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * @description `add` — только новые: строки с `ID` пропускаются; `add_update` — строки с `ID` обновляют
+                     *     существующие вопросы (FR-IMP-5)
+                     * @enum {string}
+                     */
+                    mode: "add" | "add_update";
+                    /**
+                     * Format: int64
+                     * @description Клиент-правообладатель; не задан — библиотека организатора
+                     */
+                    owner_client_id?: number;
+                    /** Format: int64 */
+                    topic_id: number;
+                    /** Format: int64 */
+                    software_id?: number;
+                    /** Format: int64 */
+                    version_from_id?: number;
+                    /** Format: int64 */
+                    version_to_id?: number;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Файл разобран, ждёт подтверждения */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Файл шаблона */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importId: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Запись и разбор */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    cancelImport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                importId: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отменён */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    commitImport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                importId: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportCommitRequest"];
+            };
+        };
+        responses: {
+            /** @description Сохранено; запись импорта с итогом */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     uploadImage: {

@@ -40,6 +40,8 @@ tags:
     description: Темы банка вопросов — дерево по владельцам, количество вопросов, архивация (FR-PT-1a…4, решение 72)
   - name: questions
     description: Банк вопросов — вопросы и варианты ответа (FR-Q-1…4, FR-Q-7, FR-Q-11)
+  - name: imports
+    description: Импорт вопросов из XLSX и ZIP — предпросмотр и сохранение (4.5, разд. 5); администратор и менеджер (`questions.manage`)
   - name: tests
     description: Тестирования проектов (4.6)
   - name: assignments
@@ -2194,6 +2196,233 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
 
+  /imports:
+    post:
+      tags: [imports]
+      operationId: uploadImport
+      summary: Загрузить файл импорта и получить предпросмотр (FR-IMP-1, FR-IMP-3, FR-IMP-4)
+      description: |
+        `multipart/form-data`: сначала текстовые поля формы, **последним — файл** `file` (он пишется потоком на диск).
+        Файл — `.xlsx` (до 20 МБ) или `.zip` (до 200 МБ) с книгой в корне и картинками в `images/`; тип
+        определяется по содержимому. Вопросы файла становятся материалом владельца темы: `owner_client_id`
+        не задан — библиотека организатора, иначе клиент (он должен быть активен, `409 client_archived`);
+        тема должна принадлежать тому же владельцу (`fields.topic_id = foreign_owner`) и не быть в архивной
+        ветке (`409 topic_archived`). ПО и версии проверяются как у вопроса (FR-Q-11). Строка файла
+        может уточнить версии (колонки `Версия с`, `Версия по`).
+
+        Ничего из вопросов не сохраняется: в ответе — запись импорта в состоянии `preview` и разбор файла:
+        по каждой строке действие (`create`, `update`, `skip`), номер строки Excel и проблемы с названием
+        колонки. Проблема с `warning = true` не мешает загрузке. Проблемы строки (`problems[].code`):
+        разбора — `invalid_number`, `invalid_version`, `invalid_type`, `invalid_active`, `invalid_correct`,
+        `correct_range`, `correct_repeat`, `option_gap`, `image_missing`, `image_repeat`, `images_count`,
+        `images_no_archive`, `id_repeat`; содержимого вопроса (как у формы вопроса) — `any_language`,
+        `language_text`, `options_ru`, `options_kk`, `options_count`, `no_correct`, `single_correct`,
+        `option_text`, `too_long`, `invalid`; по справочникам и банку — `version_unknown`, `version_archived`,
+        `version_no_software`, `version_range`, `id_not_found`, `id_other_owner`, `id_other_topic`,
+        `id_other_software`, `question_used`, `image_too_large`, `image_not_image`, `image_side_too_large`;
+        предупреждения — `unknown_column`, `id_skipped` (режим `add`: строка с `ID` пропускается).
+
+        Файл не годится целиком — `422 import_file_invalid`, `details.code` называет причину: `not_spreadsheet`,
+        `zip_unsafe_path`, `zip_too_many_entries`, `zip_too_large`, `zip_no_xlsx`, `zip_many_xlsx`,
+        `xlsx_too_large`, `xlsx_invalid`, `sheet_not_found`, `no_header`, `missing_column`, `duplicate_column`,
+        `too_many_rows`, `no_rows`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [mode, topic_id, file]
+              properties:
+                mode:
+                  type: string
+                  enum: [add, add_update]
+                  description: |
+                    `add` — только новые: строки с `ID` пропускаются; `add_update` — строки с `ID` обновляют
+                    существующие вопросы (FR-IMP-5)
+                owner_client_id:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: Клиент-правообладатель; не задан — библиотека организатора
+                topic_id:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                software_id:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                version_from_id:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                version_to_id:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                file:
+                  type: string
+                  format: binary
+              additionalProperties: false
+      responses:
+        '201':
+          description: Файл разобран, ждёт подтверждения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreview'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [imports]
+      operationId: listImports
+      summary: Журнал импортов (FR-IMP-7)
+      description: |
+        Администратор видит все импорты, менеджер — свои. Новые сверху. Без разбора строк.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страница журнала
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /imports/template:
+    get:
+      tags: [imports]
+      operationId: getImportTemplate
+      summary: Шаблон файла импорта (FR-IMP-2)
+      description: |
+        XLSX с листом «Вопросы» (все колонки и три примера, текстовый формат ячеек) и листом «Инструкция»
+        (описание колонок, правила языков и лимиты). Лист «Инструкция» при импорте игнорируется.
+      responses:
+        '200':
+          description: Файл шаблона
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /imports/{importId}:
+    parameters:
+      - $ref: '#/components/parameters/ImportId'
+    get:
+      tags: [imports]
+      operationId: getImport
+      summary: Запись импорта; пока не загружен — предпросмотр заново по файлу (FR-IMP-3)
+      description: |
+        Свой импорт; администратору — любой, чужой для менеджера — `404`. У загруженного или отменённого
+        импорта `rows` пуст, а `summary` — итог (в `skip` — пропущенные и исключённые строки). Если исходный
+        файл удалён с диска — `409 import_file_gone`.
+      responses:
+        '200':
+          description: Запись и разбор
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreview'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [imports]
+      operationId: cancelImport
+      summary: Отменить предпросмотр
+      description: Закрывает ещё не загруженный импорт и удаляет файл. Загруженный — `409 import_not_pending`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '204':
+          description: Отменён
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /imports/{importId}/commit:
+    post:
+      tags: [imports]
+      operationId: commitImport
+      summary: Сохранить вопросы файла одной транзакцией (FR-IMP-6)
+      description: |
+        Файл читается и сверяется заново: справочники и вопросы могли измениться после предпросмотра. Строки
+        из `excluded_rows` (номера строк Excel) пропускаются; у остальных не должно быть ошибок —
+        иначе `409 import_has_errors`, `details.rows` — сколько строк. Сохраняется всё или ничего:
+        если строку не удалось сохранить из-за параллельной правки — `409 import_row_failed`,
+        `details.row`, ничего не создано. Вопросы получают владельца темы и номер импорта,
+        картинки из архива — владельца вопросов (FR-OWN-5). Нечего сохранять — `422 import_empty`;
+        уже загружен или отменён — `409 import_not_pending`. У клиента в архиве — `409 client_archived`.
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportCommitRequest'
+      responses:
+        '200':
+          description: Сохранено; запись импорта с итогом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Import'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
   /images:
     post:
       tags: [questions]
@@ -3152,6 +3381,12 @@ components:
         $ref: '#/components/schemas/Id'
     AssignmentId:
       name: assignmentId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    ImportId:
+      name: importId
       in: path
       required: true
       schema:
@@ -5013,6 +5248,199 @@ components:
         height:
           type: integer
           minimum: 1
+      additionalProperties: false
+
+    Import:
+      type: object
+      required: [id, status, mode, owner_client_id, owner_name, topic_id, topic_name, software_id, software_name, version_from_id, version_to_id, file_name, file_size, created_count, updated_count, skipped_count, error_count, uploaded_by, uploaded_by_name, created_at, committed_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum: [preview, committed, cancelled, failed]
+        mode:
+          type: string
+          enum: [add, add_update]
+        owner_client_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          description: Правообладатель; null — библиотека организатора
+        owner_name:
+          type: string
+          nullable: true
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        topic_name:
+          type: string
+        software_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        software_name:
+          type: string
+          nullable: true
+        version_from_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        version_to_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        file_name:
+          type: string
+        file_size:
+          type: integer
+          format: int64
+          minimum: 1
+        created_count:
+          type: integer
+          minimum: 0
+        updated_count:
+          type: integer
+          minimum: 0
+        skipped_count:
+          type: integer
+          minimum: 0
+        error_count:
+          type: integer
+          minimum: 0
+        uploaded_by:
+          $ref: '#/components/schemas/Id'
+        uploaded_by_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        committed_at:
+          type: string
+          format: date-time
+          nullable: true
+      # Без additionalProperties: false — схему расширяет ImportPreview (allOf).
+
+    ImportList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Import'
+        total:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    ImportProblem:
+      type: object
+      required: [row, column, code]
+      properties:
+        row:
+          type: integer
+          minimum: 0
+          description: Номер строки в Excel; 1 — заголовки
+        column:
+          type: string
+          description: Название колонки файла
+        code:
+          type: string
+        value:
+          type: string
+          description: Значение, на которое указывает проблема
+        warning:
+          type: boolean
+          description: Предупреждение — загрузке не мешает
+      additionalProperties: false
+
+    ImportRow:
+      type: object
+      required: [line, action, question_id, text, type, options_count, problems]
+      properties:
+        line:
+          type: integer
+          minimum: 2
+          description: Номер строки в Excel
+        action:
+          type: string
+          enum: [create, update, skip]
+        question_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          description: Обновляемый вопрос
+        text:
+          type: string
+          description: Начало текста вопроса
+        type:
+          type: string
+          enum: [single, multi]
+        options_count:
+          type: integer
+          minimum: 0
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportProblem'
+      additionalProperties: false
+
+    ImportSummary:
+      type: object
+      required: [create, update, skip, errors, warnings]
+      properties:
+        create:
+          type: integer
+          minimum: 0
+        update:
+          type: integer
+          minimum: 0
+        skip:
+          type: integer
+          minimum: 0
+        errors:
+          type: integer
+          minimum: 0
+          description: Строки с ошибками
+        warnings:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+
+    ImportPreview:
+      allOf:
+        - $ref: '#/components/schemas/Import'
+        - type: object
+          required: [summary, file_problems, rows]
+          properties:
+            summary:
+              $ref: '#/components/schemas/ImportSummary'
+            file_problems:
+              type: array
+              description: Проблемы всего файла (строка 1), например нераспознанные колонки
+              items:
+                $ref: '#/components/schemas/ImportProblem'
+            rows:
+              type: array
+              items:
+                $ref: '#/components/schemas/ImportRow'
+
+    ImportCommitRequest:
+      type: object
+      required: [excluded_rows]
+      properties:
+        excluded_rows:
+          type: array
+          description: Строки Excel, которые не загружать
+          items:
+            type: integer
+            minimum: 2
+          maxItems: 5000
       additionalProperties: false
 
     QuestionList:

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -174,36 +175,42 @@ func (s *Questions) Create(ctx context.Context, p *auth.Principal, in QuestionIn
 		return repo.Question{}, apierr.FieldErrors(errs)
 	}
 	var out repo.Question
-	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
-		t, err := repo.GetTopic(ctx, tx, in.TopicID)
-		if err == nil && t.OwnerClientID != nil && canSeeOwner(p, t.OwnerClientID) {
-			if err := lockActiveClient(ctx, tx, *t.OwnerClientID); err != nil {
-				return err
-			}
-		}
-		if t, err = targetTopic(ctx, tx, p, in.TopicID); err != nil {
-			return err
-		}
-		if err := checkVersions(ctx, tx, in.QuestionContent, nil); err != nil {
-			return err
-		}
-		if err := checkImages(ctx, tx, p, in.ImageIDs, t.OwnerClientID); err != nil {
-			return err
-		}
-		id, err := repo.CreateQuestion(ctx, tx, t.ID, t.OwnerClientID, in.QuestionContent, in.IsActive, p.UserID)
-		if err != nil {
-			return err
-		}
-		if err := repo.ReplaceOptions(ctx, tx, id, in.Options); err != nil {
-			return err
-		}
-		if err := repo.ReplaceQuestionImages(ctx, tx, id, t.OwnerClientID, in.ImageIDs); err != nil {
-			return err
-		}
-		out, err = repo.GetQuestion(ctx, tx, id)
+	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) (err error) {
+		out, err = createQuestionTx(ctx, tx, p, in)
 		return err
 	})
 	return out, err
+}
+
+// createQuestionTx заводит вопрос внутри транзакции вызывающего: им же пользуется импорт,
+// который сохраняет все строки одной транзакцией (FR-IMP-6).
+func createQuestionTx(ctx context.Context, tx pgx.Tx, p *auth.Principal, in QuestionInput) (repo.Question, error) {
+	t, err := repo.GetTopic(ctx, tx, in.TopicID)
+	if err == nil && t.OwnerClientID != nil && canSeeOwner(p, t.OwnerClientID) {
+		if err := lockActiveClient(ctx, tx, *t.OwnerClientID); err != nil {
+			return repo.Question{}, err
+		}
+	}
+	if t, err = targetTopic(ctx, tx, p, in.TopicID); err != nil {
+		return repo.Question{}, err
+	}
+	if err := checkVersions(ctx, tx, in.QuestionContent, nil); err != nil {
+		return repo.Question{}, err
+	}
+	if err := checkImages(ctx, tx, p, in.ImageIDs, t.OwnerClientID); err != nil {
+		return repo.Question{}, err
+	}
+	id, err := repo.CreateQuestion(ctx, tx, t.ID, t.OwnerClientID, in.QuestionContent, in.IsActive, p.UserID)
+	if err != nil {
+		return repo.Question{}, err
+	}
+	if err := repo.ReplaceOptions(ctx, tx, id, in.Options); err != nil {
+		return repo.Question{}, err
+	}
+	if err := repo.ReplaceQuestionImages(ctx, tx, id, t.OwnerClientID, in.ImageIDs); err != nil {
+		return repo.Question{}, err
+	}
+	return repo.GetQuestion(ctx, tx, id)
 }
 
 // Update меняет вопрос. У использованного — только тему того же владельца, «версию по» и
@@ -218,72 +225,77 @@ func (s *Questions) Update(ctx context.Context, p *auth.Principal, id int64, in 
 	}
 	now := s.auth.now()
 	var out repo.Question
-	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) error {
-		// Блокировка раньше чтения: старт попытки с этим вопросом либо уже зафиксирован и виден
-		// ниже, либо начнётся после правки и увидит новые варианты (FR-Q-7).
-		if err := repo.LockQuestion(ctx, tx, id); err != nil {
-			return notFound(err)
-		}
-		cur, err := visibleQuestion(ctx, tx, p, id)
-		if err != nil {
-			return err
-		}
-		used, err := repo.QuestionUsed(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if !cur.IsActive && in.IsActive && cur.OwnerClientID != nil {
-			if err := lockActiveClient(ctx, tx, *cur.OwnerClientID); err != nil {
-				return err
-			}
-		}
-		if in.TopicID != cur.TopicID {
-			t, err := targetTopic(ctx, tx, p, in.TopicID)
-			if err != nil {
-				return err
-			}
-			// Материал клиента не переносится ни в библиотеку, ни к другому клиенту (FR-OWN-3).
-			if ownerKey(t.OwnerClientID) != ownerKey(cur.OwnerClientID) {
-				return apierr.FieldErrors(map[string]string{"topic_id": "foreign_owner"})
-			}
-		}
-		if err := checkVersions(ctx, tx, in.QuestionContent, &cur.QuestionContent); err != nil {
-			return err
-		}
-		updated := false
-		if !used {
-			if updated, err = repo.UpdateUnusedQuestion(ctx, tx, id, in.TopicID, in.QuestionContent, in.IsActive, now); err != nil {
-				return err
-			}
-			if updated {
-				if err := repo.ReplaceOptions(ctx, tx, id, in.Options); err != nil {
-					return err
-				}
-				if err := replaceImages(ctx, tx, p, cur, in.ImageIDs); err != nil {
-					return err
-				}
-			}
-		}
-		if !updated { // использован
-			if !keepsContent(cur.QuestionContent, in.QuestionContent) {
-				return apierr.ErrQuestionUsed
-			}
-			if err := addLanguages(ctx, tx, cur, in.QuestionContent); err != nil {
-				return err
-			}
-			if err := repo.UpdateUsedQuestion(ctx, tx, id, in.TopicID, in.VersionToID, in.IsActive, now); err != nil {
-				return notFound(err)
-			}
-		}
-		if cur.IsActive != in.IsActive {
-			if err := auditQuestion(ctx, tx, p, id, in.IsActive); err != nil {
-				return err
-			}
-		}
-		out, err = repo.GetQuestion(ctx, tx, id)
+	err := db.InTx(ctx, s.auth.pool, func(tx pgx.Tx) (err error) {
+		out, err = updateQuestionTx(ctx, tx, p, id, in, now)
 		return err
 	})
 	return out, err
+}
+
+// updateQuestionTx меняет вопрос внутри транзакции вызывающего (см. createQuestionTx).
+func updateQuestionTx(ctx context.Context, tx pgx.Tx, p *auth.Principal, id int64, in QuestionInput, now time.Time) (repo.Question, error) {
+	// Блокировка раньше чтения: старт попытки с этим вопросом либо уже зафиксирован и виден
+	// ниже, либо начнётся после правки и увидит новые варианты (FR-Q-7).
+	if err := repo.LockQuestion(ctx, tx, id); err != nil {
+		return repo.Question{}, notFound(err)
+	}
+	cur, err := visibleQuestion(ctx, tx, p, id)
+	if err != nil {
+		return repo.Question{}, err
+	}
+	used, err := repo.QuestionUsed(ctx, tx, id)
+	if err != nil {
+		return repo.Question{}, err
+	}
+	if !cur.IsActive && in.IsActive && cur.OwnerClientID != nil {
+		if err := lockActiveClient(ctx, tx, *cur.OwnerClientID); err != nil {
+			return repo.Question{}, err
+		}
+	}
+	if in.TopicID != cur.TopicID {
+		t, err := targetTopic(ctx, tx, p, in.TopicID)
+		if err != nil {
+			return repo.Question{}, err
+		}
+		// Материал клиента не переносится ни в библиотеку, ни к другому клиенту (FR-OWN-3).
+		if ownerKey(t.OwnerClientID) != ownerKey(cur.OwnerClientID) {
+			return repo.Question{}, apierr.FieldErrors(map[string]string{"topic_id": "foreign_owner"})
+		}
+	}
+	if err := checkVersions(ctx, tx, in.QuestionContent, &cur.QuestionContent); err != nil {
+		return repo.Question{}, err
+	}
+	updated := false
+	if !used {
+		if updated, err = repo.UpdateUnusedQuestion(ctx, tx, id, in.TopicID, in.QuestionContent, in.IsActive, now); err != nil {
+			return repo.Question{}, err
+		}
+		if updated {
+			if err := repo.ReplaceOptions(ctx, tx, id, in.Options); err != nil {
+				return repo.Question{}, err
+			}
+			if err := replaceImages(ctx, tx, p, cur, in.ImageIDs); err != nil {
+				return repo.Question{}, err
+			}
+		}
+	}
+	if !updated { // использован
+		if !keepsContent(cur.QuestionContent, in.QuestionContent) {
+			return repo.Question{}, apierr.ErrQuestionUsed
+		}
+		if err := addLanguages(ctx, tx, cur, in.QuestionContent); err != nil {
+			return repo.Question{}, err
+		}
+		if err := repo.UpdateUsedQuestion(ctx, tx, id, in.TopicID, in.VersionToID, in.IsActive, now); err != nil {
+			return repo.Question{}, notFound(err)
+		}
+	}
+	if cur.IsActive != in.IsActive {
+		if err := auditQuestion(ctx, tx, p, id, in.IsActive); err != nil {
+			return repo.Question{}, err
+		}
+	}
+	return repo.GetQuestion(ctx, tx, id)
 }
 
 // auditQuestion пишет в журнал включение или отключение выдачи вопроса (FR-Q-10).
