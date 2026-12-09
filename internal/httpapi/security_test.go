@@ -67,7 +67,7 @@ func TestClientIP(t *testing.T) {
 
 func TestRateLimiter(t *testing.T) {
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	l := newRateLimiter(2, time.Minute, func() time.Time { return now })
+	l := newRateLimiter[netip.Addr](2, time.Minute, func() time.Time { return now })
 	a, b := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")
 	if ok, _ := l.allow(a); !ok {
 		t.Fatal("1-й")

@@ -13,6 +13,7 @@ import (
 	"github.com/AlmasNurbayev/fs_test/api"
 	"github.com/AlmasNurbayev/fs_test/internal/apierr"
 	"github.com/AlmasNurbayev/fs_test/internal/auth"
+	"github.com/AlmasNurbayev/fs_test/internal/eventlog"
 	"github.com/AlmasNurbayev/fs_test/internal/logging"
 	"github.com/AlmasNurbayev/fs_test/internal/service"
 )
@@ -27,6 +28,12 @@ type Deps struct {
 	Logger  *slog.Logger
 	DB      Pinger
 	Version string
+	// Readiness — замечания к готовности сверх доступности БД (секции журнала, FR-AC-13);
+	// ошибка — база недоступна. Не задана — замечаний нет.
+	Readiness func(ctx context.Context) ([]eventlog.Problem, error)
+	// AttemptRate — запросов в секунду к одной попытке (FR-AC-10); 0 — по умолчанию. Тесты на
+	// обход интерфейса шлют сотни запросов подряд и поднимают предел.
+	AttemptRate int
 
 	Auth        *service.Auth
 	Users       *service.Users
@@ -39,6 +46,7 @@ type Deps struct {
 	Images      *service.Images
 	Tests       *service.Tests
 	Assignments *service.Assignments
+	Attempts    *service.Attempts
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -53,6 +61,12 @@ const (
 	// По ссылке подбирать нечего (токен случайный), а учебная группа за одним адресом
 	// открывает ссылки разом.
 	linkRateLimit = 300
+
+	// Прохождение: запросов в секунду на одну попытку (FR-AC-10). Человеку хватает с запасом,
+	// а цикл на скриптах упирается в предел. Картинки — отдельным счётчиком: у вопроса их до 10.
+	attemptRateLimit  = 10
+	imageRateLimit    = 30
+	attemptRateWindow = time.Second
 )
 
 // NewRouter собирает маршруты. Всё API — под префиксом /api/v1, описано в api/openapi.yaml.
@@ -60,11 +74,15 @@ func NewRouter(d Deps) http.Handler {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
+	attemptRate, imageRate := attemptRateLimit, imageRateLimit
+	if d.AttemptRate > 0 {
+		attemptRate, imageRate = d.AttemptRate, d.AttemptRate
+	}
 	cookie := newSessionCookie(d.CookieSecure)
 	ah := &authHandlers{
 		svc: d.Auth, cookie: cookie,
-		limiter: newRateLimiter(loginRateLimit, loginRateWindow, d.Now),
-		links:   newRateLimiter(linkRateLimit, loginRateWindow, d.Now),
+		limiter: newRateLimiter[netip.Addr](loginRateLimit, loginRateWindow, d.Now),
+		links:   newRateLimiter[netip.Addr](linkRateLimit, loginRateWindow, d.Now),
 	}
 	uh := &userHandlers{users: d.Users, auth: d.Auth}
 	ch := &clientHandlers{clients: d.Clients}
@@ -76,11 +94,13 @@ func NewRouter(d Deps) http.Handler {
 	ih := &imageHandlers{svc: d.Images}
 	xh := &testHandlers{svc: d.Tests}
 	nh := &assignmentHandlers{svc: d.Assignments}
+	pt := &attemptHandlers{svc: d.Attempts}
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
 
 	r.Get("/healthz", healthz(d))
+	r.Get("/readyz", readyz(d))
 
 	r.Route("/api/v1", func(api chi.Router) {
 		api.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -109,6 +129,19 @@ func NewRouter(d Deps) http.Handler {
 			own := a.With(RequirePasswordChanged)
 			own.Put("/me/preferences", ah.preferences)
 			own.Get("/me/assignments", nh.mine)
+			// Прохождение (разд. 4.9): своё проверяет сервис в каждом запросе.
+			own.Post("/me/assignments/{assignmentId}/attempts", pt.start)
+			// Частота — на пару «пользователь + попытка» (FR-AC-10).
+			paced := own.With(AttemptRateLimit(newRateLimiter[attemptKey](attemptRate, attemptRateWindow, d.Now)))
+			paced.Get("/me/attempts/{attemptId}", pt.state)
+			paced.Post("/me/attempts/{attemptId}/questions/{position}/issue", pt.issue)
+			paced.Put("/me/attempts/{attemptId}/questions/{position}/answer", pt.answer)
+			paced.Post("/me/attempts/{attemptId}/questions/{position}/skip", pt.skip)
+			paced.Put("/me/attempts/{attemptId}/questions/{position}/flag", pt.flag)
+			paced.Post("/me/attempts/{attemptId}/finish", pt.finish)
+			paced.Get("/me/attempts/{attemptId}/result", pt.result)
+			own.With(AttemptRateLimit(newRateLimiter[attemptKey](imageRate, attemptRateWindow, d.Now))).
+				Get("/me/attempts/{attemptId}/questions/{position}/images/{n}", pt.image)
 
 			a = a.With(RequireFullSession, RequirePasswordChanged)
 			a.Get("/auth/sessions", ah.sessions)
@@ -222,6 +255,34 @@ func healthz(d Deps) http.HandlerFunc {
 			return
 		}
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": d.Version})
+	}
+}
+
+// readyz сообщает о готовности: недоступная БД — 503; нехватка секций журнала событий не
+// останавливает работу (события принимает защитная секция), поэтому 200 со статусом
+// degraded и списком замечаний (FR-AC-13). Для мониторинга, не для healthcheck контейнера.
+func readyz(d Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := d.DB.Ping(ctx); err != nil {
+			WriteError(w, r, apierr.ErrUnavailable.WithCause(err))
+			return
+		}
+		problems := []eventlog.Problem{}
+		if d.Readiness != nil {
+			ps, err := d.Readiness(ctx)
+			if err != nil {
+				WriteError(w, r, apierr.ErrUnavailable.WithCause(err))
+				return
+			}
+			problems = append(problems, ps...)
+		}
+		status := "ok"
+		if len(problems) > 0 {
+			status = "degraded"
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{"status": status, "version": d.Version, "problems": problems})
 	}
 }
 

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"net/netip"
 
 	"github.com/AlmasNurbayev/fs_test/internal/apierr"
 	"github.com/AlmasNurbayev/fs_test/internal/service"
@@ -10,8 +11,8 @@ import (
 type authHandlers struct {
 	svc     *service.Auth
 	cookie  sessionCookie
-	limiter *rateLimiter
-	links   *rateLimiter // вход по ссылке: за одним адресом может быть целая учебная группа
+	limiter *rateLimiter[netip.Addr]
+	links   *rateLimiter[netip.Addr] // вход по ссылке: за одним адресом может быть целая учебная группа
 }
 
 // login — POST /auth/login (FR-AU-1, FR-AU-2, FR-AU-4).

@@ -40,7 +40,7 @@ func TestRoutesMatchSpec(t *testing.T) {
 	r := NewRouter(Deps{Logger: discardLogger()}).(chi.Routes)
 	err := chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		if !strings.HasPrefix(route, "/api/v1/") {
-			return nil // /healthz — служебный, вне API
+			return nil // /healthz и /readyz — служебные, вне API
 		}
 		inRouter = append(inRouter, method+" "+strings.TrimSuffix(route, "/"))
 		return nil

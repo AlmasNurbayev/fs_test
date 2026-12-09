@@ -7,10 +7,12 @@ import { useMe } from '@shared/session'
 import { ErrorBox } from './components/ui'
 import { saveLang, useI18n } from './i18n'
 import { AssignmentPage } from './pages/AssignmentPage'
+import { AttemptPage } from './pages/AttemptPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { HomePage } from './pages/HomePage'
 import { LinkPage } from './pages/LinkPage'
 import { LoginPage } from './pages/LoginPage'
+import { ResultPage } from './pages/ResultPage'
 
 export function App() {
   const { t, tryT, setLang } = useI18n()
@@ -43,6 +45,8 @@ export function App() {
   return (
     <Switch>
       <Route path="/assignments/:id">{(params) => <AssignmentPage me={user} id={Number(params.id)} />}</Route>
+      <Route path="/attempts/:id/result">{(params) => <ResultPage me={user} id={Number(params.id)} />}</Route>
+      <Route path="/attempts/:id">{(params) => <AttemptPage id={Number(params.id)} />}</Route>
       <Route>
         <HomePage me={user} />
       </Route>

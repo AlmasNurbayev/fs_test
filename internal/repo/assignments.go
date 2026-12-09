@@ -49,6 +49,9 @@ type Assignment struct {
 	LinkToken *string
 	// Есть другое действующее назначение этого тестирования тому же сотруднику (решение 92).
 	AssignedAgain bool
+	// Вопросов на каком-то языке тестирования уже не хватает, начать нельзя (FR-T-4).
+	// Заполняет сервис при показе списка.
+	QuestionsShort bool
 }
 
 // AttemptsLeft — сколько попыток ещё можно начать.
@@ -303,12 +306,15 @@ func RevokeAssignments(ctx context.Context, q db.DBTX, ids []int64, userID int64
 	return err
 }
 
-// ExtendAssignments переносит срок и пересчитывает окончание идущих попыток (FR-AS-7).
+// ExtendAssignments переносит срок (FR-AS-7); дедлайны идущих попыток — RecalcDeadlines.
 func ExtendAssignments(ctx context.Context, q db.DBTX, ids []int64, endsAt time.Time, timeZone string) error {
-	if _, err := q.Exec(ctx, `UPDATE assignments SET ends_at = $2, time_zone = $3 WHERE id = ANY($1)`,
-		ids, endsAt, timeZone); err != nil {
-		return err
-	}
+	_, err := q.Exec(ctx, `UPDATE assignments SET ends_at = $2, time_zone = $3 WHERE id = ANY($1)`,
+		ids, endsAt, timeZone)
+	return err
+}
+
+// RecalcDeadlines пересчитывает окончание идущих попыток после продления (FR-AS-7).
+func RecalcDeadlines(ctx context.Context, q db.DBTX, ids []int64) error {
 	// LEAST пропускает NULL: без лимита времени попытка заканчивается в срок назначения.
 	_, err := q.Exec(ctx, `UPDATE attempts t SET deadline_at = LEAST(t.started_at + x.time_limit_sec * interval '1 second', a.ends_at)
 		FROM assignments a JOIN tests x ON x.id = a.test_id

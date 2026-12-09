@@ -28,6 +28,20 @@ type Settings struct {
 	images   ImageLimits
 	reserve  float64
 	timeZone string
+	grace    time.Duration
+}
+
+// defaultDeadlineGrace — допуск на сетевую задержку после дедлайна попытки (FR-AC-3).
+const defaultDeadlineGrace = 2 * time.Second
+
+// DeadlineGrace — допуск после дедлайна из настроек.
+func (s *Settings) DeadlineGrace(ctx context.Context) (time.Duration, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refresh(ctx); err != nil {
+		return defaultDeadlineGrace, err
+	}
+	return s.grace, nil
 }
 
 // defaultReserveRatio — запас вопросов, ниже которого предупреждают о повторах (FR-T-4).
@@ -113,6 +127,8 @@ func (s *Settings) refresh(ctx context.Context) error {
 	if err := json.Unmarshal(raw["test_pool_reserve_ratio"], &ratio); err == nil && ratio >= 1 {
 		s.reserve = ratio
 	}
+	s.grace = defaultDeadlineGrace
+	intSetting(raw, "deadline_grace_seconds", func(v int) { s.grace = time.Duration(v) * time.Second })
 	s.timeZone = defaultTimeZone
 	var zone string
 	if err := json.Unmarshal(raw["default_time_zone"], &zone); err == nil {

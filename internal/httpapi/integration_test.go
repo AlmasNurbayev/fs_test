@@ -34,14 +34,25 @@ import (
 )
 
 type env struct {
-	t      *testing.T
-	srv    *httptest.Server
-	pool   *pgxpool.Pool
-	users  *service.Users
-	router routers.Router
+	t     *testing.T
+	srv   *httptest.Server
+	pool  *pgxpool.Pool
+	users *service.Users
+	// attempts — чтобы вызвать фоновое завершение попыток, не дожидаясь таймера.
+	attempts *service.Attempts
+	router   routers.Router
 }
 
+// newEnv — окружение для большинства тестов: предел частоты запросов к попытке (FR-AC-10)
+// поднят, иначе тесты на обход интерфейса, шлющие запросы подряд, упирались бы в него.
+// Сам предел проверяют TestAttemptRateLimitHTTP и TestAttemptLatency на значениях по умолчанию.
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	return newEnvRate(t, 100_000)
+}
+
+// newEnvRate — то же с заданным пределом запросов в секунду к попытке; 0 — по умолчанию.
+func newEnvRate(t *testing.T, rate int) *env {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -58,7 +69,7 @@ func newEnv(t *testing.T) *env {
 	authSvc := service.NewAuth(pool, settings, time.Now)
 	users := service.NewUsers(authSvc)
 
-	e := &env{t: t, pool: pool, users: users}
+	e := &env{t: t, pool: pool, users: users, attempts: service.NewAttempts(authSvc, repo.PGBlobs{})}
 	// Адрес сервера нужен роутеру для проверки Origin, поэтому обработчик ставится после запуска.
 	e.srv = httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(e.srv.Close)
@@ -67,7 +78,8 @@ func newEnv(t *testing.T) *env {
 		Logger: discardLogger(), DB: pool, Version: "test",
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
 		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: service.NewImages(authSvc, repo.PGBlobs{}), Tests: service.NewTests(authSvc),
-		Assignments: service.NewAssignments(authSvc, pub), PublicURL: pub, CookieSecure: false,
+		Assignments: service.NewAssignments(authSvc, pub), Attempts: e.attempts, PublicURL: pub, CookieSecure: false,
+		AttemptRate: rate,
 	})
 
 	doc := loadSpec(t)

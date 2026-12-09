@@ -46,7 +46,38 @@ func (s *Assignments) List(ctx context.Context, p *auth.Principal, f repo.Assign
 		return nil, 0, err
 	}
 	f.All, f.IDs = p.ClientScope()
-	return repo.ListAssignments(ctx, s.auth.pool, s.auth.now(), f)
+	now := s.auth.now()
+	list, total, err := repo.ListAssignments(ctx, s.auth.pool, now, f)
+	if err != nil {
+		return nil, 0, err
+	}
+	return list, total, markShort(ctx, s.auth.pool, list, now)
+}
+
+// markShort отмечает назначения, по которым ещё можно начать попытку, но вопросов уже не
+// хватает: их отключили после назначения (FR-T-4).
+func markShort(ctx context.Context, q db.DBTX, list []repo.Assignment, now time.Time) error {
+	short := map[int64]bool{}
+	for i, a := range list {
+		if a.RevokedAt != nil || a.InProgress || a.AttemptsLeft() == 0 || !a.EndsAt.After(now) {
+			continue
+		}
+		is, known := short[a.TestID]
+		if !known {
+			t, err := repo.GetTest(ctx, q, a.TestID)
+			if err != nil {
+				return err
+			}
+			found, err := testShortages(ctx, q, t)
+			if err != nil {
+				return err
+			}
+			is = len(found) > 0
+			short[a.TestID] = is
+		}
+		list[i].QuestionsShort = is
+	}
+	return nil
 }
 
 // AssignmentForm — что нужно форме назначения.
@@ -90,7 +121,7 @@ type MyItem struct {
 // Mine — свои назначения (FR-AT-1). Права не нужны: выбирается только своё по учётной
 // записи, а сессии по ссылке — только её назначение (FR-AS-4).
 func (s *Assignments) Mine(ctx context.Context, p *auth.Principal) ([]MyItem, error) {
-	list, err := repo.MyAssignments(ctx, s.auth.pool, p.UserID, p.LinkAssignmentID, myLimit)
+	list, err := repo.MyAssignments(ctx, s.auth.pool, p.UserID, p.LinkAssignmentID, p.LinkID, myLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -290,6 +321,10 @@ func (s *Assignments) change(ctx context.Context, p *auth.Principal, action stri
 
 // Revoke отзывает назначения и их ссылки (FR-AS-6); повтор ничего не меняет.
 func (s *Assignments) Revoke(ctx context.Context, p *auth.Principal, ids []int64) ([]repo.Assignment, error) {
+	tm, err := s.auth.timing(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return s.change(ctx, p, actionRevoke, ids, time.Time{}, func(tx pgx.Tx, list []repo.Assignment, now time.Time) error {
 		var live []int64
 		for _, a := range list {
@@ -298,6 +333,10 @@ func (s *Assignments) Revoke(ctx context.Context, p *auth.Principal, ids []int64
 			}
 		}
 		if err := repo.RevokeAssignments(ctx, tx, live, p.UserID, now); err != nil {
+			return err
+		}
+		// Идущая попытка завершается (FR-AS-6). Порядок блокировок: назначение, попытка, ссылка.
+		if err := s.closeAttempts(ctx, tx, live, FinishAdmin, false, tm, actor{session: &p.SessionID}); err != nil {
 			return err
 		}
 		if err := repo.RevokeAccessLinks(ctx, tx, live, revocation(p, now)); err != nil {
@@ -310,6 +349,28 @@ func (s *Assignments) Revoke(ctx context.Context, p *auth.Principal, ids []int64
 		}
 		return nil
 	})
+}
+
+// closeAttempts завершает идущие попытки назначений; onlyOverdue — только те, чьё время вышло.
+func (s *Assignments) closeAttempts(ctx context.Context, tx pgx.Tx, ids []int64, reason string, onlyOverdue bool, tm timing, who actor) error {
+	active, err := repo.ActiveAttempts(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range active {
+		a, err := repo.LockAttempt(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		now := s.auth.now()
+		if a.Status != AttemptInProgress || (onlyOverdue && !overdue(now, a.DeadlineAt, tm.grace)) {
+			continue
+		}
+		if err := closeAttempt(ctx, tx, a, reason, now, tm, who); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Extend переносит срок на более поздний (FR-AS-7).
@@ -325,8 +386,22 @@ func (s *Assignments) Extend(ctx context.Context, p *auth.Principal, ids []int64
 	if code != "" {
 		return nil, apierr.FieldErrors(map[string]string{"ends_at": code})
 	}
-	return s.change(ctx, p, actionExtend, ids, ends, func(tx pgx.Tx, list []repo.Assignment, _ time.Time) error {
+	tm, err := s.auth.timing(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.change(ctx, p, actionExtend, ids, ends, func(tx pgx.Tx, list []repo.Assignment, now time.Time) error {
 		if err := repo.ExtendAssignments(ctx, tx, ids, ends, timeZone); err != nil {
+			return err
+		}
+		// Попытка, время которой уже вышло, продлением не открывается заново (FR-AC-6).
+		if err := s.closeAttempts(ctx, tx, ids, FinishTimeout, true, tm, actor{}); err != nil {
+			return err
+		}
+		if err := repo.RecalcDeadlines(ctx, tx, ids); err != nil {
+			return err
+		}
+		if err := repo.ShiftLinkSessions(ctx, tx, ids, linkResultWindow, tm.sessionMax, now); err != nil {
 			return err
 		}
 		for _, a := range list {

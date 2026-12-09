@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Интеграционные тесты Go на PostgreSQL 19 (NFR-M-1): поднимает временную базу с ролями
 # и настройками как в docker-compose, применяет миграции под суперпользователем и запускает
-# go test -tags integration под ролью приложения ts_app. Нужны Docker и Go.
+# go test -tags integration под ролью приложения ts_app (тесты журнала событий — под суперпользователем). Нужны Docker и Go.
 # Использование: scripts/test-integration.sh [аргументы go test]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,4 +29,4 @@ for _ in $(seq 60); do
 done
 
 DATABASE_URL="$MIGRATE_URL" LOG_LEVEL=warn go run ./cmd/migrate up
-TEST_DATABASE_URL="$APP_URL" go test -tags integration -count=1 "${@:-./...}"
+TEST_DATABASE_URL="$APP_URL" TEST_ADMIN_DATABASE_URL="$MIGRATE_URL" go test -tags integration -count=1 "${@:-./...}"

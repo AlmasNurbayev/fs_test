@@ -197,12 +197,19 @@ func (s *Auth) LoginByLink(ctx context.Context, in LinkInput) (LoginResult, erro
 		if err := linkError(link, now); err != nil {
 			return err
 		}
+		// До старта сессия живёт не дольше срока назначения, во время попытки — до её
+		// дедлайна и ещё немного, чтобы увидеть результат (FR-AU-2, решение 96). Cookie
+		// живёт дольше: срок сервера сдвигается со стартом и продлением.
 		res.ExpiresAt = now.Add(policy.SessionMax)
-		if link.EndsAt.Before(res.ExpiresAt) {
-			res.ExpiresAt = link.EndsAt
+		until := link.EndsAt
+		if link.Deadline != nil {
+			until = link.Deadline.Add(linkResultWindow)
+		}
+		if res.ExpiresAt.Before(until) {
+			until = res.ExpiresAt
 		}
 		sid, err := repo.CreateSession(ctx, tx, repo.NewSession{
-			UserID: link.UserID, TokenHash: tokenHash, Now: now, ExpiresAt: res.ExpiresAt,
+			UserID: link.UserID, TokenHash: tokenHash, Now: now, ExpiresAt: until,
 			IP: &ip, UserAgent: truncate(in.UserAgent, 512), LinkID: &link.LinkID,
 		})
 		if err != nil {

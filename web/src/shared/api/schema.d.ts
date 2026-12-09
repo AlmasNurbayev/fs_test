@@ -200,6 +200,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/assignments/{assignmentId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Начать попытку (FR-AT-4, FR-AC-7)
+         * @description Отбирает и фиксирует вопросы на выбранном языке. Если попытка уже идёт, возвращает её
+         *     (200) и язык не меняет. Начатая под паролем у назначения «по ссылке» расходует ссылку.
+         */
+        post: operations["startAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Состояние попытки (FR-AC-1, FR-AC-3)
+         * @description Только номера позиций, их статусы и время — без содержимого вопросов.
+         */
+        get: operations["getAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/attempts/{attemptId}/questions/{position}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Выдать вопрос (FR-AC-1, FR-AC-4) */
+        post: operations["issueQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/attempts/{attemptId}/questions/{position}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Сохранить ответ (FR-AC-2, FR-AC-5)
+         * @description Пустой список снимает ответ. Запрос с `seq` не больше последнего применённого к этому
+         *     вопросу ничего не меняет и возвращает то, что есть.
+         */
+        put: operations["answerQuestion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/attempts/{attemptId}/questions/{position}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Пропустить вопрос (FR-AC-2, FR-AC-5) */
+        post: operations["skipQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/attempts/{attemptId}/questions/{position}/flag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Отметка «вернуться позже» (FR-AT-3) */
+        put: operations["flagQuestion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/attempts/{attemptId}/questions/{position}/images/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Картинка выданного вопроса идущей попытки (FR-AC-8, FR-IMG-9) */
+        get: operations["getAttemptImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/attempts/{attemptId}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Завершить попытку (FR-AC-6)
+         * @description Повтор ничего не меняет и возвращает то же состояние.
+         */
+        post: operations["finishAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/attempts/{attemptId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Результат в объёме настроек тестирования (FR-T-10, FR-SC-6) */
+        get: operations["getAttemptResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -1556,6 +1723,116 @@ export interface components {
             software_version_id?: number | null;
             rules: components["schemas"]["TestRuleInput"][];
         };
+        /** @description Состояние попытки без содержимого вопросов (FR-AC-1) */
+        Attempt: {
+            id: components["schemas"]["Id"];
+            assignment_id: components["schemas"]["Id"];
+            number: number;
+            /** @enum {string} */
+            status: "in_progress" | "finished";
+            lang: components["schemas"]["Lang"];
+            name: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            deadline_at: string;
+            /**
+             * Format: date-time
+             * @description Часы сервера; таймер клиента показывает deadline_at − server_now (FR-AC-3)
+             */
+            server_now: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @enum {string|null} */
+            finish_reason: "user" | "timeout" | "admin" | null;
+            /** @description Наибольший применённый номер запроса (FR-AC-5) */
+            last_seq: number;
+            questions: {
+                position: number;
+                status: components["schemas"]["AttemptQuestionStatus"];
+                flagged: boolean;
+            }[];
+        };
+        /** @enum {string} */
+        AttemptQuestionStatus: "not_issued" | "issued" | "answered" | "skipped";
+        AttemptQuestionState: {
+            position: number;
+            status: components["schemas"]["AttemptQuestionStatus"];
+            flagged: boolean;
+            selected_keys: string[];
+            /** @description Последний применённый номер запроса к этому вопросу */
+            last_seq: number;
+            /** Format: date-time */
+            deadline_at: string;
+            /** Format: date-time */
+            server_now: string;
+        };
+        /** @description Выданный вопрос — без ID из банка, признаков правильности и пояснения (FR-AC-4) */
+        IssuedQuestion: {
+            position: number;
+            status: components["schemas"]["AttemptQuestionStatus"];
+            flagged: boolean;
+            selected_keys: string[];
+            last_seq: number;
+            /** Format: date-time */
+            deadline_at: string;
+            /** Format: date-time */
+            server_now: string;
+            /** @enum {string} */
+            type: "single" | "multi";
+            text: string;
+            options: {
+                /** @description Действует только в этой попытке */
+                key: string;
+                text: string;
+            }[];
+            images: {
+                n: number;
+                width: number;
+                height: number;
+            }[];
+        };
+        /**
+         * @description Поля после visibility есть только в объёме настройки тестирования (FR-T-10):
+         *     none — ничего, summary — итог, review — ещё и ошибки, review_with_answers — с
+         *     правильными вариантами. Невыданные вопросы не показываются никогда.
+         */
+        AttemptResult: {
+            attempt_id: components["schemas"]["Id"];
+            number: number;
+            name: string;
+            lang: components["schemas"]["Lang"];
+            /** Format: date-time */
+            finished_at: string;
+            /** @enum {string} */
+            finish_reason: "user" | "timeout" | "admin";
+            /** @enum {string} */
+            visibility: "none" | "summary" | "review" | "review_with_answers";
+            score?: number;
+            max_score?: number;
+            percent?: number;
+            passed?: boolean;
+            spent_sec?: number;
+            /** @enum {string} */
+            pass_mode?: "percent" | "points";
+            pass_score?: number;
+            /** @description Выданные вопросы, решённые не на полный балл */
+            mistakes?: {
+                position: number;
+                /** @enum {string} */
+                type: "single" | "multi";
+                text: string;
+                options: {
+                    key: string;
+                    text: string;
+                    selected: boolean;
+                    correct?: boolean;
+                }[];
+                explanation: string | null;
+                /** @description Картинки после попытки не отдаются (FR-AC-8) */
+                has_images: boolean;
+            }[];
+        };
         MyAssignment: {
             id: components["schemas"]["Id"];
             name: string | null;
@@ -1580,10 +1857,17 @@ export interface components {
             attempts_used: number;
             /** @enum {string} */
             state: "upcoming" | "available" | "in_progress" | "finished" | "expired";
+            /**
+             * Format: int64
+             * @description Последняя попытка — продолжить или посмотреть результат; по ссылке только попытка этой ссылки
+             */
+            attempt_id: number | null;
         };
         /** @enum {string} */
         AssignmentStatus: "not_started" | "in_progress" | "passed" | "failed" | "annulled" | "expired" | "revoked";
         Assignment: {
+            /** @description Начать нельзя — вопросов уже не хватает (FR-T-4); отмечается в списке */
+            questions_short: boolean;
             id: components["schemas"]["Id"];
             test_id: components["schemas"]["Id"];
             test_name: string | null;
@@ -2342,6 +2626,9 @@ export interface components {
     parameters: {
         /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
         XRequestedWith: string;
+        AttemptId: components["schemas"]["Id"];
+        /** @description Номер вопроса в попытке */
+        Position: number;
         UserId: components["schemas"]["Id"];
         ClientId: components["schemas"]["Id"];
         ProjectId: components["schemas"]["Id"];
@@ -2631,6 +2918,323 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    startAttempt: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    lang: components["schemas"]["Lang"];
+                };
+            };
+        };
+        responses: {
+            /** @description Идущая попытка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempt"];
+                };
+            };
+            /** @description Попытка начата */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempt"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние попытки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempt"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    issueQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+                /** @description Номер вопроса в попытке */
+                position: components["parameters"]["Position"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Вопрос на языке попытки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedQuestion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    answerQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+                /** @description Номер вопроса в попытке */
+                position: components["parameters"]["Position"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    keys: string[];
+                    seq: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Что с вопросом после запроса */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptQuestionState"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    skipQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+                /** @description Номер вопроса в попытке */
+                position: components["parameters"]["Position"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    seq: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Что с вопросом после запроса */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptQuestionState"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    flagQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+                /** @description Номер вопроса в попытке */
+                position: components["parameters"]["Position"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flagged: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Что с вопросом после запроса */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptQuestionState"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getAttemptImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+                /** @description Номер вопроса в попытке */
+                position: components["parameters"]["Position"];
+                /** @description Номер картинки в вопросе */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Картинка; не кешируется */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    finishAttempt: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние попытки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempt"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getAttemptResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Результат */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     listUsers: {

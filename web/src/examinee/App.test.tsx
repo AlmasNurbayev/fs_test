@@ -21,7 +21,7 @@ const item = (over: Partial<MyAssignment>): MyAssignment => ({
   id: 1, name: 'Отпуска', name_kk: 'Демалыстар', description: 'Читайте внимательно', description_kk: 'Мұқият оқыңыз',
   languages: ['ru', 'kk'], question_count: 10, time_limit_sec: 1800, pass_mode: 'percent', pass_score: 70,
   starts_at: null, ends_at: '2026-12-20T13:00:00Z', time_zone: 'Asia/Almaty', attempts_total: 1, attempts_used: 0,
-  state: 'available', ...over,
+  state: 'available', attempt_id: null, ...over,
 })
 
 /** Приложение с адресом path; replies — ответы по «МЕТОД путь». */
@@ -60,7 +60,7 @@ describe('интерфейс тестируемого', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Отпуска' })).toBeTruthy()
     expect(window.location.pathname + window.location.hash).toBe('/')
     expect(screen.getByText('Читайте внимательно')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Начать' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Начать' }).hasAttribute('disabled')).toBe(false)
     // Одна сессия, даже в строгом режиме с повторным запуском эффектов.
     expect(requests(api).filter((r) => r === 'POST /api/v1/auth/link')).toHaveLength(1)
     const sent = api.mock.calls.map((c) => c[0] as Request).find((r) => r.url.endsWith('/auth/link'))!
@@ -102,7 +102,7 @@ describe('интерфейс тестируемого', () => {
     await screen.findByRole('heading', { name: 'Новое' })
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['В процессе', 'Доступные', 'Завершённые'])
     // Завершённое и просроченное не открываются.
-    expect(screen.getAllByRole('link', { name: 'Открыть' }).map((a) => a.getAttribute('href'))).toEqual([
+    expect(screen.getAllByRole('link', { name: /Открыть|Продолжить/ }).map((a) => a.getAttribute('href'))).toEqual([
       '/assignments/2',
       '/assignments/1',
     ])

@@ -640,6 +640,7 @@ const ru = {
   'assignments.unselectProblems': 'Снять отметки с этих назначений',
   'assignments.attemptsUsed': 'Попытки: {used} из {total}',
   'assignments.blocked': 'Вход заблокирован',
+  'assignments.questionsShort': 'Начать нельзя: не хватает вопросов',
   'assignments.status.not_started': 'Не начат',
   'assignments.status.in_progress': 'В процессе',
   'assignments.status.passed': 'Пройден',

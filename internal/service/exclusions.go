@@ -143,6 +143,34 @@ func (s *Questions) Impact(ctx context.Context, p *auth.Principal, ids []int64, 
 	return out, nil
 }
 
+// testShortages — чего тестированию не хватает прямо сейчас.
+func testShortages(ctx context.Context, q db.DBTX, t repo.Test) ([]Shortage, error) {
+	if t.Source == SourceList {
+		ids, err := repo.TestQuestionIDs(ctx, q, t.ID)
+		if err != nil {
+			return nil, err
+		}
+		list, err := repo.ListPool(ctx, q, t.ClientID, t.SoftwareVersionID, ids)
+		if err != nil {
+			return nil, err
+		}
+		return listShortages(t.TestFields, listCounts(list, nil)), nil
+	}
+	rules, err := repo.TestRules(ctx, q, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := rulePaths(ctx, q, rules)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := repo.CountPool(ctx, q, t.ClientID, t.SoftwareVersionID, rules)
+	if err != nil {
+		return nil, err
+	}
+	return shortages(t.TestFields, rules, neededByRule(rules, paths), counts), nil
+}
+
 // newlyShort — языки тестирования, на которых вопросов хватает сейчас, но не хватит без ids.
 func newlyShort(ctx context.Context, q db.DBTX, t repo.Test, ids []int64) ([]string, error) {
 	if t.Source == SourceList {

@@ -22,12 +22,16 @@ import (
 
 	"github.com/AlmasNurbayev/fs_test/internal/config"
 	"github.com/AlmasNurbayev/fs_test/internal/db"
+	"github.com/AlmasNurbayev/fs_test/internal/eventlog"
 	"github.com/AlmasNurbayev/fs_test/internal/httpapi"
 	"github.com/AlmasNurbayev/fs_test/internal/logging"
 	"github.com/AlmasNurbayev/fs_test/internal/repo"
 	"github.com/AlmasNurbayev/fs_test/internal/service"
 	"github.com/AlmasNurbayev/fs_test/migrations"
 )
+
+// finishInterval — как часто ищутся попытки, время которых вышло.
+const finishInterval = 10 * time.Second
 
 // version задаётся при сборке: -ldflags "-X main.version=..."
 var version = "dev"
@@ -81,11 +85,30 @@ func run() error {
 	if err := bootstrapAdmin(ctx, log, users, cfg.InitialAdmin); err != nil {
 		return err
 	}
+	// Секции журнала событий: нет нужной — /readyz сообщает, а в логе предупреждение при старте.
+	readiness := func(ctx context.Context) ([]eventlog.Problem, error) {
+		parts, err := eventlog.List(ctx, pool)
+		if err != nil {
+			return nil, err
+		}
+		return eventlog.Check(time.Now(), parts), nil
+	}
+	if problems, err := readiness(ctx); err != nil {
+		return err
+	} else {
+		for _, p := range problems {
+			log.Warn(p.Message, "code", p.Code)
+		}
+	}
+	attempts := service.NewAttempts(authSvc, repo.PGBlobs{})
+	// Попытки с вышедшим временем закрываются и при закрытой вкладке (FR-AT-6).
+	go attempts.Run(ctx, log, finishInterval)
 	handler := httpapi.NewRouter(httpapi.Deps{
-		Logger: log, DB: pool, Version: version,
+		Logger: log, DB: pool, Version: version, Readiness: readiness,
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
 		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: service.NewImages(authSvc, repo.PGBlobs{}), Tests: service.NewTests(authSvc),
 		Assignments: service.NewAssignments(authSvc, cfg.PublicURL),
+		Attempts:    attempts,
 		PublicURL:   cfg.PublicURL, CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 	})
 

@@ -14,6 +14,8 @@ type Principal struct {
 	// LinkAssignmentID — назначение, по ссылке которого открыта сессия; 0 — вход по паролю.
 	// Такой сессии доступно только это назначение (FR-AS-4).
 	LinkAssignmentID int64
+	// LinkID — сама эта ссылка: сессии по ней доступна только её попытка.
+	LinkID int64
 	// MustChangePassword — до смены пароля доступны только профиль, смена пароля и выход (FR-AU-8).
 	MustChangePassword bool
 	Roles              []Role

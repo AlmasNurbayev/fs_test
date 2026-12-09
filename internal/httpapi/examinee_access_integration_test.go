@@ -162,6 +162,14 @@ func TestExamineeAccess(t *testing.T) {
 	allowed := map[string]bool{
 		"POST /auth/login": true, "POST /auth/link": true, "POST /auth/logout": true,
 		"GET /me": true, "PUT /me/preferences": true, "GET /me/assignments": true,
+		// Прохождение своего назначения; чужое не отдаёт сам сервис (TestAttemptPassing).
+		"POST /me/assignments/{assignmentId}/attempts": true, "GET /me/attempts/{attemptId}": true,
+		"POST /me/attempts/{attemptId}/questions/{position}/issue":     true,
+		"PUT /me/attempts/{attemptId}/questions/{position}/answer":     true,
+		"POST /me/attempts/{attemptId}/questions/{position}/skip":      true,
+		"PUT /me/attempts/{attemptId}/questions/{position}/flag":       true,
+		"GET /me/attempts/{attemptId}/questions/{position}/images/{n}": true,
+		"POST /me/attempts/{attemptId}/finish":                         true, "GET /me/attempts/{attemptId}/result": true,
 	}
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	checked := 0
@@ -233,7 +241,7 @@ func TestExamineeAccess(t *testing.T) {
 	expect(t, r, http.StatusNotFound, "link_invalid")
 	exec(`UPDATE examinees SET is_active = true WHERE id = $1`, b.id)
 
-	// Использованная ссылка не открывается (попытки появятся в части 4.2).
+	// Использованная ссылка не открывается.
 	exec(`INSERT INTO attempts (assignment_id, access_link_id, number, lang, status, started_at, deadline_at, finished_at,
 		finish_reason, score, max_score, percent, passed)
 		SELECT $1, id, 1, 'ru', 'finished', now(), now() + interval '1 hour', now(), 'user', 1, 1, 100, true

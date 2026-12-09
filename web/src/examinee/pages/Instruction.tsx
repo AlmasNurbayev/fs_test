@@ -1,9 +1,12 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
+import { Link, useLocation } from 'wouter'
 
-import type { Lang, Me, MyAssignment } from '@shared/api'
+import { api, unwrap, type Lang, type Me, type MyAssignment } from '@shared/api'
 import { formatInZone } from '@shared/format'
+import { errorText } from '@shared/i18n/errors'
 
-import { Button, Card } from '../components/ui'
+import { Button, Card, ErrorBox } from '../components/ui'
 import { useI18n } from '../i18n'
 import { attemptsLeft, localized } from '../myAssignments'
 
@@ -56,20 +59,48 @@ export function Instruction({ me, item: a }: { me: Me; item: MyAssignment }) {
           <p className="ui-muted ui-small">{t('instruction.languageOnce')}</p>
         </fieldset>
       )}
-      <State state={a.state} />
+      <State item={a} lang={testLang} />
     </Card>
   )
 }
 
-/** Что можно сделать сейчас. Старт попытки появится в частях 4.2 и 4.3. */
-function State({ state }: { state: MyAssignment['state'] }) {
-  const { t } = useI18n()
-  if (state === 'expired') return <p>{t('assignment.expired')}</p>
-  if (state === 'finished') return <p>{t('assignment.done')}</p>
+/** Что можно сделать сейчас: начать, продолжить идущую попытку или посмотреть результат. */
+function State({ item: a, lang }: { item: MyAssignment; lang: Lang }) {
+  const { t, tryT } = useI18n()
+  const qc = useQueryClient()
+  const [, navigate] = useLocation()
+  // Идущая попытка возвращается тем же запросом, язык у неё уже выбран (FR-AC-7).
+  const start = useMutation({
+    mutationFn: () => unwrap(api.POST('/me/assignments/{assignmentId}/attempts', { params: { path: { assignmentId: a.id } }, body: { lang } })),
+    onSuccess: (attempt) => {
+      void qc.invalidateQueries({ queryKey: ['my', 'assignments'] })
+      navigate(`/attempts/${attempt.id}`)
+    },
+  })
+  const previous = a.attempt_id != null && (
+    <p>
+      <Link href={`/attempts/${a.attempt_id}/result`} className="ui-link">
+        {t(a.state === 'available' ? 'instruction.prevResult' : 'instruction.result')}
+      </Link>
+    </p>
+  )
+  if (a.state === 'expired') return <p>{t('assignment.expired')}</p>
+  if (a.state === 'finished') {
+    return (
+      <>
+        <p>{t('assignment.done')}</p>
+        {previous}
+      </>
+    )
+  }
   return (
     <>
-      <Button disabled>{t('instruction.start')}</Button>
-      <p className="ui-muted ui-small">{t(state === 'upcoming' ? 'instruction.notOpen' : 'instruction.soon')}</p>
+      {start.isError && <ErrorBox>{errorText(start.error, tryT)}</ErrorBox>}
+      <Button onClick={() => start.mutate()} loading={start.isPending} disabled={a.state === 'upcoming'}>
+        {t(a.state === 'in_progress' ? 'instruction.continue' : 'instruction.start')}
+      </Button>
+      {a.state === 'upcoming' && <p className="ui-muted ui-small">{t('instruction.notOpen')}</p>}
+      {previous}
     </>
   )
 }

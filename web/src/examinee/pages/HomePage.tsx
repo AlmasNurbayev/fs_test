@@ -80,7 +80,12 @@ function Item({ item: a }: { item: MyAssignment }) {
         </div>
         {!over && (
           <Link href={`/assignments/${a.id}`} className="ui-button ui-button--secondary">
-            {t('home.open')}
+            {t(a.state === 'in_progress' ? 'instruction.continue' : 'home.open')}
+          </Link>
+        )}
+        {over && a.attempt_id != null && (
+          <Link href={`/attempts/${a.attempt_id}/result`} className="ui-button ui-button--secondary">
+            {t('instruction.result')}
           </Link>
         )}
       </div>

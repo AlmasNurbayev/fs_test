@@ -268,6 +268,7 @@ function AssignmentsList({ filter, apply }: { filter: AssignmentsFilter; apply: 
                   <div className="ui-muted fs-nowrap">
                     {t('assignments.attemptsUsed', { used: a.used_attempts, total: a.max_attempts + a.extra_attempts })}
                   </div>
+                  {a.questions_short && <div className="fs-warning">{t('assignments.questionsShort')}</div>}
                 </Cell>
                 <Cell>
                   {a.access_method === 'password' ? (

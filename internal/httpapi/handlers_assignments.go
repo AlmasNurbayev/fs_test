@@ -50,6 +50,8 @@ type assignmentDTO struct {
 	Status        string     `json:"status"`
 	Link          *linkDTO   `json:"link"` // действующая одноразовая ссылка
 	CreatedAt     time.Time  `json:"created_at"`
+	// QuestionsShort — начать нельзя: не хватает вопросов (FR-T-4); считается в списке.
+	QuestionsShort bool `json:"questions_short"`
 }
 
 func (h *assignmentHandlers) dto(a repo.Assignment) assignmentDTO {
@@ -59,7 +61,7 @@ func (h *assignmentHandlers) dto(a repo.Assignment) assignmentDTO {
 		FullName: a.FullName, Login: a.Login, AccessActive: a.AccessActive, Position: a.Position, Department: a.Department,
 		EndsAt: a.EndsAt.UTC(), TimeZone: a.TimeZone, AccessMethod: a.AccessMethod, MaxAttempts: a.MaxAttempts,
 		ExtraAttempts: a.ExtraAttempts, UsedAttempts: a.UsedAttempts, TrainingGroup: a.TrainingGroup, Comment: a.Comment,
-		Status: a.Status, CreatedAt: a.CreatedAt.UTC(),
+		Status: a.Status, CreatedAt: a.CreatedAt.UTC(), QuestionsShort: a.QuestionsShort,
 	}
 	if a.StartsAt != nil {
 		at := a.StartsAt.UTC()
@@ -146,6 +148,7 @@ type myAssignmentDTO struct {
 	AttemptsTotal int        `json:"attempts_total"`
 	AttemptsUsed  int        `json:"attempts_used"`
 	State         string     `json:"state"`
+	AttemptID     *int64     `json:"attempt_id"` // последняя попытка: продолжить или посмотреть результат
 }
 
 func toMyAssignment(x service.MyItem) myAssignmentDTO {
@@ -165,7 +168,7 @@ func toMyAssignment(x service.MyItem) myAssignmentDTO {
 		ID: x.ID, Name: x.Name, NameKK: x.NameKK, Description: x.Description, DescriptionKK: x.DescriptionKK,
 		Languages: langs, QuestionCount: x.QuestionCount, TimeLimitSec: x.TimeLimitSec,
 		PassMode: x.PassMode, PassScore: x.PassScore, StartsAt: starts, EndsAt: x.EndsAt.UTC(), TimeZone: x.TimeZone,
-		AttemptsTotal: x.AttemptsTotal, AttemptsUsed: x.AttemptsUsed, State: x.State,
+		AttemptsTotal: x.AttemptsTotal, AttemptsUsed: x.AttemptsUsed, State: x.State, AttemptID: x.AttemptID,
 	}
 }
 

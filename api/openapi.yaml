@@ -22,7 +22,10 @@ tags:
   - name: auth
     description: Вход, выход и свои сессии (FR-AU-1, FR-AU-2, FR-AU-4, FR-AU-7)
   - name: me
-    description: Профиль текущего пользователя
+    description: |
+      Профиль текущего пользователя и прохождение тестирования. Запросы к одной попытке (кроме старта)
+      ограничены 10 в секунду на пользователя, картинки — 30 в секунду (FR-AC-10): сверх лимита
+      ответ 429 с `Retry-After`, ничего не записывается.
   - name: users
     description: Пользователи и роли (FR-AU-5, FR-ROLE-1, FR-ROLE-2), сессии пользователей (FR-AU-7)
   - name: examinees
@@ -306,6 +309,343 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
+
+  /me/assignments/{assignmentId}/attempts:
+    post:
+      tags: [me]
+      operationId: startAttempt
+      summary: Начать попытку (FR-AT-4, FR-AC-7)
+      description: |
+        Отбирает и фиксирует вопросы на выбранном языке. Если попытка уже идёт, возвращает её
+        (200) и язык не меняет. Начатая под паролем у назначения «по ссылке» расходует ссылку.
+      parameters:
+        - $ref: '#/components/parameters/AssignmentId'
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lang]
+              properties:
+                lang:
+                  $ref: '#/components/schemas/Lang'
+              additionalProperties: false
+      responses:
+        '201':
+          description: Попытка начата
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attempt'
+        '200':
+          description: Идущая попытка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attempt'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /me/attempts/{attemptId}:
+    get:
+      tags: [me]
+      operationId: getAttempt
+      summary: Состояние попытки (FR-AC-1, FR-AC-3)
+      description: |
+        Только номера позиций, их статусы и время — без содержимого вопросов.
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+      responses:
+        '200':
+          description: Состояние попытки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attempt'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me/attempts/{attemptId}/questions/{position}/issue:
+    post:
+      tags: [me]
+      operationId: issueQuestion
+      summary: Выдать вопрос (FR-AC-1, FR-AC-4)
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - $ref: '#/components/parameters/Position'
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Вопрос на языке попытки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedQuestion'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me/attempts/{attemptId}/questions/{position}/answer:
+    put:
+      tags: [me]
+      operationId: answerQuestion
+      summary: Сохранить ответ (FR-AC-2, FR-AC-5)
+      description: |
+        Пустой список снимает ответ. Запрос с `seq` не больше последнего применённого к этому
+        вопросу ничего не меняет и возвращает то, что есть.
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - $ref: '#/components/parameters/Position'
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keys, seq]
+              properties:
+                keys:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                seq:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+              additionalProperties: false
+      responses:
+        '200':
+          description: Что с вопросом после запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptQuestionState'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me/attempts/{attemptId}/questions/{position}/skip:
+    post:
+      tags: [me]
+      operationId: skipQuestion
+      summary: Пропустить вопрос (FR-AC-2, FR-AC-5)
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - $ref: '#/components/parameters/Position'
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seq]
+              properties:
+                seq:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+              additionalProperties: false
+      responses:
+        '200':
+          description: Что с вопросом после запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptQuestionState'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me/attempts/{attemptId}/questions/{position}/flag:
+    put:
+      tags: [me]
+      operationId: flagQuestion
+      summary: Отметка «вернуться позже» (FR-AT-3)
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - $ref: '#/components/parameters/Position'
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flagged]
+              properties:
+                flagged:
+                  type: boolean
+              additionalProperties: false
+      responses:
+        '200':
+          description: Что с вопросом после запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptQuestionState'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me/attempts/{attemptId}/questions/{position}/images/{n}:
+    get:
+      tags: [me]
+      operationId: getAttemptImage
+      summary: Картинка выданного вопроса идущей попытки (FR-AC-8, FR-IMG-9)
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - $ref: '#/components/parameters/Position'
+        - name: n
+          in: path
+          required: true
+          description: Номер картинки в вопросе
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Картинка; не кешируется
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me/attempts/{attemptId}/finish:
+    post:
+      tags: [me]
+      operationId: finishAttempt
+      summary: Завершить попытку (FR-AC-6)
+      description: |
+        Повтор ничего не меняет и возвращает то же состояние.
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Состояние попытки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attempt'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me/attempts/{attemptId}/result:
+    get:
+      tags: [me]
+      operationId: getAttemptResult
+      summary: Результат в объёме настроек тестирования (FR-T-10, FR-SC-6)
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+      responses:
+        '200':
+          description: Результат
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /users:
     get:
@@ -2748,6 +3088,20 @@ components:
       schema:
         type: string
         minLength: 1
+    AttemptId:
+      name: attemptId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    Position:
+      name: position
+      in: path
+      required: true
+      description: Номер вопроса в попытке
+      schema:
+        type: integer
+        minimum: 1
     UserId:
       name: userId
       in: path
@@ -3291,9 +3645,225 @@ components:
             $ref: '#/components/schemas/TestRuleInput'
       additionalProperties: false
 
+    Attempt:
+      type: object
+      description: Состояние попытки без содержимого вопросов (FR-AC-1)
+      required: [id, assignment_id, number, status, lang, name, started_at, deadline_at, server_now, finished_at, finish_reason, last_seq, questions]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        assignment_id:
+          $ref: '#/components/schemas/Id'
+        number:
+          type: integer
+        status:
+          type: string
+          enum: [in_progress, finished]
+        lang:
+          $ref: '#/components/schemas/Lang'
+        name:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        deadline_at:
+          type: string
+          format: date-time
+        server_now:
+          type: string
+          format: date-time
+          description: Часы сервера; таймер клиента показывает deadline_at − server_now (FR-AC-3)
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        finish_reason:
+          type: string
+          nullable: true
+          enum: [user, timeout, admin, null]
+        last_seq:
+          type: integer
+          description: Наибольший применённый номер запроса (FR-AC-5)
+        questions:
+          type: array
+          items:
+            type: object
+            required: [position, status, flagged]
+            properties:
+              position:
+                type: integer
+              status:
+                $ref: '#/components/schemas/AttemptQuestionStatus'
+              flagged:
+                type: boolean
+            additionalProperties: false
+      additionalProperties: false
+
+    AttemptQuestionStatus:
+      type: string
+      enum: [not_issued, issued, answered, skipped]
+
+    AttemptQuestionState:
+      type: object
+      required: [position, status, flagged, selected_keys, last_seq, deadline_at, server_now]
+      properties:
+        position:
+          type: integer
+        status:
+          $ref: '#/components/schemas/AttemptQuestionStatus'
+        flagged:
+          type: boolean
+        selected_keys:
+          type: array
+          items:
+            type: string
+        last_seq:
+          type: integer
+          description: Последний применённый номер запроса к этому вопросу
+        deadline_at:
+          type: string
+          format: date-time
+        server_now:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    IssuedQuestion:
+      type: object
+      description: Выданный вопрос — без ID из банка, признаков правильности и пояснения (FR-AC-4)
+      required: [position, status, flagged, selected_keys, last_seq, deadline_at, server_now, type, text, options, images]
+      properties:
+        position:
+          type: integer
+        status:
+          $ref: '#/components/schemas/AttemptQuestionStatus'
+        flagged:
+          type: boolean
+        selected_keys:
+          type: array
+          items:
+            type: string
+        last_seq:
+          type: integer
+        deadline_at:
+          type: string
+          format: date-time
+        server_now:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum: [single, multi]
+        text:
+          type: string
+        options:
+          type: array
+          items:
+            type: object
+            required: [key, text]
+            properties:
+              key:
+                type: string
+                description: Действует только в этой попытке
+              text:
+                type: string
+            additionalProperties: false
+        images:
+          type: array
+          items:
+            type: object
+            required: [n, width, height]
+            properties:
+              n:
+                type: integer
+              width:
+                type: integer
+              height:
+                type: integer
+            additionalProperties: false
+      additionalProperties: false
+
+    AttemptResult:
+      type: object
+      description: |
+        Поля после visibility есть только в объёме настройки тестирования (FR-T-10):
+        none — ничего, summary — итог, review — ещё и ошибки, review_with_answers — с
+        правильными вариантами. Невыданные вопросы не показываются никогда.
+      required: [attempt_id, number, name, lang, finished_at, finish_reason, visibility]
+      properties:
+        attempt_id:
+          $ref: '#/components/schemas/Id'
+        number:
+          type: integer
+        name:
+          type: string
+        lang:
+          $ref: '#/components/schemas/Lang'
+        finished_at:
+          type: string
+          format: date-time
+        finish_reason:
+          type: string
+          enum: [user, timeout, admin]
+        visibility:
+          type: string
+          enum: [none, summary, review, review_with_answers]
+        score:
+          type: number
+        max_score:
+          type: number
+        percent:
+          type: number
+        passed:
+          type: boolean
+        spent_sec:
+          type: integer
+        pass_mode:
+          type: string
+          enum: [percent, points]
+        pass_score:
+          type: number
+        mistakes:
+          type: array
+          description: Выданные вопросы, решённые не на полный балл
+          items:
+            type: object
+            required: [position, type, text, options, explanation, has_images]
+            properties:
+              position:
+                type: integer
+              type:
+                type: string
+                enum: [single, multi]
+              text:
+                type: string
+              options:
+                type: array
+                items:
+                  type: object
+                  required: [key, text, selected]
+                  properties:
+                    key:
+                      type: string
+                    text:
+                      type: string
+                    selected:
+                      type: boolean
+                    correct:
+                      type: boolean
+                  additionalProperties: false
+              explanation:
+                type: string
+                nullable: true
+              has_images:
+                type: boolean
+                description: Картинки после попытки не отдаются (FR-AC-8)
+            additionalProperties: false
+      additionalProperties: false
+
     MyAssignment:
       type: object
-      required: [id, name, name_kk, description, description_kk, languages, question_count, time_limit_sec, pass_mode, pass_score, starts_at, ends_at, time_zone, attempts_total, attempts_used, state]
+      required: [id, name, name_kk, description, description_kk, languages, question_count, time_limit_sec, pass_mode, pass_score, starts_at, ends_at, time_zone, attempts_total, attempts_used, state, attempt_id]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -3342,6 +3912,11 @@ components:
         state:
           type: string
           enum: [upcoming, available, in_progress, finished, expired]
+        attempt_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: Последняя попытка — продолжить или посмотреть результат; по ссылке только попытка этой ссылки
       additionalProperties: false
 
     AssignmentStatus:
@@ -3350,8 +3925,11 @@ components:
 
     Assignment:
       type: object
-      required: [id, test_id, test_name, test_name_kk, project_id, project_name, client_id, client_name, examinee_id, full_name, login, access_active, position, department, starts_at, ends_at, time_zone, access_method, max_attempts, extra_attempts, used_attempts, training_group, comment, status, link, created_at]
+      required: [id, test_id, test_name, test_name_kk, project_id, project_name, client_id, client_name, examinee_id, full_name, login, access_active, position, department, starts_at, ends_at, time_zone, access_method, max_attempts, extra_attempts, used_attempts, training_group, comment, status, link, created_at, questions_short]
       properties:
+        questions_short:
+          type: boolean
+          description: Начать нельзя — вопросов уже не хватает (FR-T-4); отмечается в списке
         id:
           $ref: '#/components/schemas/Id'
         test_id:

@@ -66,6 +66,13 @@ tasks:
     cmds:
       - DATABASE_URL="{{.MIGRATE_DB}}" go run ./cmd/migrate {{.CLI_ARGS}}
 
+  eventlog:
+    desc: "обслуживание журнала событий попыток: task eventlog -- --dry-run (секции на следующие годы, удаление старых; FR-AC-13)"
+    deps: [env-file]
+    dotenv: ["{{.ENV_FILE}}"]
+    cmds:
+      - DATABASE_URL="{{.MIGRATE_DB}}" go run ./cmd/eventlog {{.CLI_ARGS}}
+
   dev:
     desc: "всё для разработки: PostgreSQL в Docker, миграции и API на хосте, Vite — тестируемый http://localhost:5173/, админка http://localhost:5173/admin/"
     deps: [dev-api, web-dev]
