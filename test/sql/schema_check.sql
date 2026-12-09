@@ -52,12 +52,12 @@ SELECT pg_temp.expect_error($$UPDATE questions SET text_kk = '   ' WHERE id = 2$
 -- казахское название темы (решение 80)
 UPDATE topics SET name_kk = 'Демалыс есебі' WHERE id = 1;
 SELECT pg_temp.expect_error($$UPDATE topics SET name_kk = ' ' WHERE id = 1$$, '23514', 'topics_name_kk_ck');
--- языки равноправны (решение 79, миграция 000006): казахское пояснение не зависит от перевода,
+-- языки равноправны (решение 79, миграция 000003): казахское пояснение не зависит от перевода,
 -- вопрос без русского текста разрешён и находится поиском, без обоих текстов — нет
 UPDATE questions SET explanation_kk = 'түсініктеме' WHERE id = 2;
 SELECT pg_temp.expect_error($$UPDATE questions SET explanation_kk = ' ' WHERE id = 2$$, '23514', 'questions_explanation_kk_ck');
 SELECT pg_temp.expect_error($$UPDATE questions SET text = NULL WHERE id = 2$$, '23514', 'questions_text_any_ck');
-UPDATE questions SET explanation_kk = NULL WHERE id = 2;  -- иначе откат 000006 не пройдёт
+UPDATE questions SET explanation_kk = NULL WHERE id = 2;  -- иначе откат 000003 не пройдёт
 BEGIN;
 UPDATE questions SET text = NULL WHERE id = 1;
 DO $$ BEGIN
@@ -98,7 +98,7 @@ INSERT INTO test_rules (test_id, client_id, topic_id, owner_key, question_count)
 INSERT INTO tests (project_id, client_id, name, pass_score, status) VALUES (1, 1, 'Тест А', 70, 'published') RETURNING id AS ta \gset
 INSERT INTO test_rules (test_id, client_id, topic_id, owner_key, question_count) VALUES (:ta, 1, 1, 0, 1), (:ta, 1, 3, 1, 1);
 
--- название на любом из языков и хотя бы один язык прохождения (миграция 000007, FR-T-1, FR-T-16)
+-- название на любом из языков и хотя бы один язык прохождения (миграция 000003, FR-T-1, FR-T-16)
 SELECT pg_temp.expect_error($$INSERT INTO tests (project_id, client_id, pass_score) VALUES (1, 1, 70)$$, '23514', 'tests_name_any_ck');
 SELECT pg_temp.expect_error($$INSERT INTO tests (project_id, client_id, name, pass_score, lang_ru) VALUES (1, 1, 'без языков', 70, false)$$, '23514', 'tests_lang_any_ck');
 INSERT INTO tests (project_id, client_id, name_kk, pass_score, lang_ru, lang_kk) VALUES (1, 1, 'Тек қазақша', 70, false, true);
@@ -110,7 +110,7 @@ BEGIN
     END IF;
 END $$;
 
--- набор конкретных вопросов (миграция 000009, FR-T-9): число только у набора, чужой материал
+-- набор конкретных вопросов (миграция 000003, FR-T-9): число только у набора, чужой материал
 -- не добавить, вопрос из набора не удалить
 SELECT pg_temp.expect_error($$INSERT INTO tests (project_id, client_id, name, pass_score, question_source) VALUES (1, 1, 'набор без числа', 70, 'list')$$, '23514', 'tests_question_source_ck');
 SELECT pg_temp.expect_error($$INSERT INTO tests (project_id, client_id, name, pass_score, list_count) VALUES (1, 1, 'число без набора', 70, 1)$$, '23514', 'tests_question_source_ck');
@@ -132,7 +132,7 @@ INSERT INTO assignments (test_id, examinee_id, client_id, ends_at, time_zone, ac
     VALUES (:ta, 1, 1, now() + interval '7 days', 'Europe/Moscow', 'link', 1, 'Группа 2: расчётчики')
     RETURNING id AS a1 \gset
 
--- у отозванной ссылки токена не остаётся (миграция 000010, решение 94)
+-- у отозванной ссылки токена не остаётся (миграция 000003, решение 94)
 SELECT pg_temp.expect_error(format($f$INSERT INTO access_links (assignment_id, token_hash, token, revoked_at) VALUES (%s, sha256('revoked'), 'revoked', now())$f$, :a1), '23514', 'access_links_revoked_token_ck');
 
 -- ссылка и попытка
@@ -175,7 +175,7 @@ BEGIN
     END IF;
 END $$;
 
--- копия «на основе» ссылается на другой вопрос того же владельца (миграция 000004, решение 74)
+-- копия «на основе» ссылается на другой вопрос того же владельца (миграция 000003, решение 74)
 SELECT pg_temp.expect_error($$UPDATE questions SET source_question_id = 1 WHERE id = 3$$, '23503', 'questions_source_owner_fk');
 SELECT pg_temp.expect_error($$UPDATE questions SET source_question_id = 2 WHERE id = 2$$, '23514', 'questions_source_ck');
 UPDATE questions SET source_question_id = 1 WHERE id = 2;
@@ -200,7 +200,7 @@ INSERT INTO attempts (assignment_id, number, deadline_at, lang) VALUES (:a1, 2, 
 SELECT count(*) = 1 AS fts_works FROM questions WHERE search @@ plainto_tsquery('russian', 'отпускные документ');
 SELECT count(*) = 1 AS fts_kk_works FROM questions WHERE search @@ plainto_tsquery('simple', 'демалысты');
 
--- лимиты картинок по умолчанию (FR-IMG-3, миграция 000005)
+-- лимиты картинок по умолчанию (FR-IMG-3, миграция 000003)
 DO $$
 BEGIN
     IF (SELECT count(*) FROM settings
