@@ -69,7 +69,7 @@ export default function TestPage({ id }: { id: number }) {
         locked={x.first_assigned_at !== null}
         extraTabs={[
           ...(can(me, 'assignments.manage')
-            ? [{ id: 'assignments' as const, title: t('test.tabAssignments'), content: <TestAssignments testId={x.id} /> }]
+            ? [{ id: 'assignments' as const, title: t('test.tabAssignments'), content: <TestAssignments testId={x.id} canAssign={x.status === 'published' && x.project_active && !dirty} /> }]
             : []),
           ...(can(me, 'reports.project')
             ? [{ id: 'results' as const, title: t('test.tabResults'), content: <TestResults testId={x.id} projectId={x.project_id} /> }]

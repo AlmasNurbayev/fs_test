@@ -21,7 +21,7 @@ const item = (over: Partial<MyAssignment>): MyAssignment => ({
   id: 1, name: 'Отпуска', name_kk: 'Демалыстар', description: 'Читайте внимательно', description_kk: 'Мұқият оқыңыз',
   languages: ['ru', 'kk'], question_count: 10, time_limit_sec: 1800, pass_mode: 'percent', pass_score: 70,
   starts_at: null, ends_at: '2026-12-20T13:00:00Z', time_zone: 'Asia/Almaty', attempts_total: 1, attempts_used: 0,
-  state: 'available', attempt_id: null, ...over,
+  state: 'available', attempt_id: null, result: null, ...over,
 })
 
 /** Приложение с адресом path; replies — ответы по «МЕТОД путь». */
@@ -141,5 +141,43 @@ describe('свои результаты (FR-RP-4, FR-T-10, FR-AN-5)', () => {
   it('ссылка со списка тестирований', async () => {
     open('/', { 'GET /me': { status: 200, body: me }, 'GET /me/assignments': { status: 200, body: { items: [] } } })
     expect((await screen.findByRole('link', { name: 'Мои результаты' })).getAttribute('href')).toBe('/results')
+  })
+})
+
+describe('итог на карточке (решение 120)', () => {
+  const finished = (result: MyAssignment['result']) =>
+    item({ state: 'finished', attempts_used: 1, attempt_id: 7, result })
+
+  it('по ссылке: итог сразу на карточке, ссылки на страницу результата без разбора нет', async () => {
+    open('/', {
+      'GET /me': { status: 200, body: { ...me, via_link: true } },
+      'GET /me/assignments': {
+        status: 200,
+        body: { items: [finished({ annulled: false, review: false, score: 3, max_score: 6, percent: 50, passed: true })] },
+      },
+    })
+    expect(await screen.findByText('Результат: 3 из 6 баллов, 50 % — пройдено')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Разбор ошибок' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Мои результаты' })).toBeNull()
+  })
+
+  it('в списке: разбор — ссылкой, аннулированный — без баллов, «ничего» — сообщит организатор', async () => {
+    open('/', {
+      'GET /me': { status: 200, body: me },
+      'GET /me/assignments': {
+        status: 200,
+        body: {
+          items: [
+            { ...finished({ annulled: false, review: true, score: 1, max_score: 4, percent: 25, passed: false }), id: 1 },
+            { ...finished({ annulled: true, review: false, score: null, max_score: null, percent: null, passed: null }), id: 2, attempt_id: 8 },
+            { ...finished({ annulled: false, review: false, score: null, max_score: null, percent: null, passed: null }), id: 3, attempt_id: 9 },
+          ],
+        },
+      },
+    })
+    expect(await screen.findByText('Результат: 1 из 4 баллов, 25 % — не пройдено')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Разбор ошибок' }).getAttribute('href')).toBe('/attempts/7/result')
+    expect(screen.getByText('Результат аннулирован')).toBeTruthy()
+    expect(screen.getByText('Результат вам сообщит организатор.')).toBeTruthy()
   })
 })

@@ -34,9 +34,10 @@ const (
 	ResultReviewAnswers = "review_with_answers"
 )
 
-// linkResultWindow — сколько после завершения попытки живёт сессия по ссылке, чтобы
-// тестируемый увидел результат (FR-AU-2, решение 96).
-const linkResultWindow = 30 * time.Minute
+// linkResultWindow — сколько после завершения попытки (и после её дедлайна) живёт сессия по
+// ссылке, чтобы тестируемый посмотрел результат (FR-AU-2, решения 96, 119). Бездействие эту
+// сессию не гасит, абсолютный срок сессии (session_max_hours) — да.
+const linkResultWindow = 24 * time.Hour
 
 // attemptDeadline — min(старт + лимит времени, срок назначения) (FR-AS-2).
 func attemptDeadline(start time.Time, limitSec *int, ends time.Time) time.Time {

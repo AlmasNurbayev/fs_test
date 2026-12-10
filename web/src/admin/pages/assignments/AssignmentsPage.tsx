@@ -51,12 +51,15 @@ function filterQuery(f: AssignmentsFilter) {
   }
 }
 
-/** Назначения одного тестирования — вкладка карточки тестирования; отбор не пишется в адрес. */
-export function TestAssignments({ testId }: { testId: number }) {
+/**
+ * Назначения одного тестирования — вкладка карточки тестирования; отбор не пишется в адрес.
+ * canAssign — можно добавить назначение (опубликовано, проект действует, правки сохранены).
+ */
+export function TestAssignments({ testId, canAssign }: { testId: number; canAssign: boolean }) {
   const [filter, setFilter] = useState<AssignmentsFilter>({ test: testId, client: 'all', status: undefined, group: '', q: '' })
   const apply = (change: Partial<AssignmentsFilter>) => setFilter((f) => ({ ...f, ...change, test: testId }))
   // key: при смене фильтра — первая страница и без отметок.
-  return <AssignmentsList key={assignmentsHref(filter)} filter={filter} apply={apply} embedded />
+  return <AssignmentsList key={assignmentsHref(filter)} filter={filter} apply={apply} embedded canAssign={canAssign} />
 }
 
 /** Обёртка списка: на своей странице — карточка, во вкладке — без неё. */
@@ -70,16 +73,20 @@ function Frame({ embedded, title, extra, children }: { embedded?: boolean; title
   }
   return (
     <>
-      <p className="ui-muted">{title}</p>
+      <div className="fs-row-actions fs-embedded-head">
+        <span className="ui-muted">{title}</span>
+        {extra}
+      </div>
       {children}
     </>
   )
 }
 
-function AssignmentsList({ filter, apply, embedded }: {
+function AssignmentsList({ filter, apply, embedded, canAssign = true }: {
   filter: AssignmentsFilter
   apply: (change: Partial<AssignmentsFilter>) => void
   embedded?: boolean
+  canAssign?: boolean
 }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
@@ -162,9 +169,11 @@ function AssignmentsList({ filter, apply, embedded }: {
       embedded={embedded}
       title={t('assignments.title', { total: list.data?.total ?? 0 })}
       extra={
-        <Button variant="primary" onPress={() => navigate(filter.test ? `/assignments/new?test=${filter.test}` : '/assignments/new')}>
-          {t('assignments.create')}
-        </Button>
+        canAssign && (
+          <Button variant="primary" onPress={() => navigate(filter.test ? `/assignments/new?test=${filter.test}` : '/assignments/new')}>
+            {t('assignments.create')}
+          </Button>
+        )
       }
     >
       {filter.test !== undefined && !embedded && (

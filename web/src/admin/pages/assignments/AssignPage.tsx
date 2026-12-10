@@ -17,6 +17,7 @@ import { Button, Loading } from '../../ui/Button'
 import { Alert, Card, Result } from '../../ui/Card'
 import { CopyButton } from '../../ui/CopyButton'
 import { NativeSelectInput, Select } from '../../ui/inputs'
+import { Modal } from '../../ui/overlays'
 import { NotFoundPage } from '../NotFoundPage'
 import { assignmentsHref, downloadCsv, linksCsv, linksText, timeZones, withLinks } from './assignmentUtils'
 import { ExamineeChooser } from './ExamineeChooser'
@@ -111,7 +112,7 @@ function Assign({ test: x }: { test: Test }) {
       ) : !form.data ? (
         <Loading label={t('common.loading')} />
       ) : (
-        <AssignForm testId={x.id} data={form.data} onDone={setDone} />
+        <AssignForm testId={x.id} data={form.data} onDone={setDone} lockName={x.first_assigned_at === null ? (x.name ?? x.name_kk ?? '') : undefined} />
       )}
     </Card>
   )
@@ -124,12 +125,23 @@ type FormData = {
   examinees: Parameters<typeof ExamineeChooser>[0]['examinees']
 }
 
-function AssignForm({ testId, data, onDone }: { testId: number; data: FormData; onDone: (r: AssignmentCreated) => void }) {
+/**
+ * Форма назначения. lockName — тестирование ещё не назначалось: перед записью первого
+ * назначения спрашиваем, ведь после него тестирование не меняется (FR-T-14).
+ */
+function AssignForm({ testId, data, onDone, lockName }: {
+  testId: number
+  data: FormData
+  onDone: (r: AssignmentCreated) => void
+  lockName?: string
+}) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
   const groupsId = useId()
   const [selected, setSelected] = useState<number[]>([])
   const [nobody, setNobody] = useState(false)
+  // Значения формы, ждущие подтверждения блокировки тестирования.
+  const [pending, setPending] = useState<AssignmentForm | null>(null)
   const { control, handleSubmit, setError } = useForm<AssignmentForm>({
     resolver: zodResolver(assignmentSchema),
     defaultValues: {
@@ -176,9 +188,33 @@ function AssignForm({ testId, data, onDone }: { testId: number; data: FormData; 
       noValidate
       onSubmit={handleSubmit((v) => {
         setNobody(selected.length === 0)
-        if (selected.length > 0) save.mutate(v)
+        if (selected.length === 0) return
+        if (lockName !== undefined) setPending(v)
+        else save.mutate(v)
       })}
     >
+      <Modal
+        isOpen={pending !== null}
+        onClose={() => setPending(null)}
+        title={t('assign.lockTitle')}
+        footer={
+          <>
+            <Button onPress={() => setPending(null)}>{t('common.no')}</Button>
+            <Button
+              variant="primary"
+              onPress={() => {
+                if (pending) save.mutate(pending)
+                setPending(null)
+              }}
+            >
+              {t('common.yes')}
+            </Button>
+          </>
+        }
+      >
+        <p>{t('assign.lockText', { name: lockName ?? '' })}</p>
+        <p>{t('assign.lockQuestion')}</p>
+      </Modal>
       <h3 className="fs-subtitle">{t('assign.people')}</h3>
       <ExamineeChooser examinees={data.examinees} selected={selected} onChange={setSelected} />
       {nobody && selected.length === 0 && <p className="ui-field__error">{t('assign.choose')}</p>}

@@ -544,8 +544,8 @@ func TestAttemptTimeAndLinks(t *testing.T) {
 		return time.Until(at)
 	}
 	x = id(start(linked, l))
-	if left := expires(); left < 59*time.Minute || left > 61*time.Minute {
-		t.Fatalf("сессия во время попытки: %v", left) // дедлайн + 30 минут
+	if left := expires(); left < 24*time.Hour+29*time.Minute || left > 24*time.Hour+31*time.Minute {
+		t.Fatalf("сессия во время попытки: %v", left) // дедлайн + 24 часа (решение 119)
 	}
 	r = linked.do(http.MethodGet, "/me/assignments", nil)
 	if r.body["items"].([]any)[0].(map[string]any)["attempt_id"] != float64(x) {
@@ -559,8 +559,8 @@ func TestAttemptTimeAndLinks(t *testing.T) {
 		t.Fatalf("продолжение: %s", r.raw)
 	}
 	expect(t, linked.do(http.MethodPost, attemptURL(x, "/finish"), nil), http.StatusOK, "")
-	if left := expires(); left < 29*time.Minute || left > 31*time.Minute {
-		t.Fatalf("сессия после попытки: %v", left)
+	if left := expires(); left < 24*time.Hour-time.Minute || left > 24*time.Hour+time.Minute {
+		t.Fatalf("сессия после попытки: %v", left) // завершение + 24 часа (решение 119)
 	}
 	if w.count(`SELECT count(*) FROM access_links WHERE assignment_id = $1 AND token IS NULL AND revoked_at IS NULL`, l) != 1 {
 		t.Fatal("токен использованной ссылки не стёрт")
@@ -568,6 +568,10 @@ func TestAttemptTimeAndLinks(t *testing.T) {
 	expect(t, w.e.client().do(http.MethodPost, "/auth/link", map[string]string{"token": token}), http.StatusNotFound, "link_invalid")
 	expect(t, linked.do(http.MethodGet, attemptURL(x, "/result"), nil), http.StatusOK, "")
 	expect(t, start(linked, l), http.StatusNotFound, "link_invalid")
+	// Решение 119: после попытки сессия по ссылке не гаснет от бездействия (по умолчанию 8 часов).
+	w.exec(`UPDATE auth_sessions SET last_seen_at = now() - interval '20 hours'
+		WHERE access_link_id IN (SELECT id FROM access_links WHERE assignment_id = $1)`, l)
+	expect(t, linked.do(http.MethodGet, attemptURL(x, "/result"), nil), http.StatusOK, "")
 
 	// Дополнительная попытка: прежняя сессия не начнёт её и не увидит новую.
 	expect(t, w.adm.do(http.MethodPost, "/assignments/extra-attempt", map[string]any{"assignment_ids": []int64{l}}), http.StatusOK, "")

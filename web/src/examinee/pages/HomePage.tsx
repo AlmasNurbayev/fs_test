@@ -5,6 +5,7 @@ import { formatInZone } from '@shared/format'
 import { errorText } from '@shared/i18n/errors'
 
 import { Shell } from '../components/Shell'
+import { ResultLine } from '../components/ResultLine'
 import { Card, ErrorBox } from '../components/ui'
 import { useI18n } from '../i18n'
 import { attemptsLeft, localized, useMyAssignments } from '../myAssignments'
@@ -85,15 +86,12 @@ function Item({ item: a }: { item: MyAssignment }) {
               ? t(a.state === 'expired' ? 'assignment.expired' : 'assignment.done')
               : `${t('assignment.attemptsLeft')}: ${t('assignment.attemptsOf', { left: attemptsLeft(a), total: a.attempts_total })}`}
           </p>
+          {/* Итог последней попытки сразу в списке (решение 120). */}
+          <ResultLine item={a} />
         </div>
         {!over && (
           <Link href={`/assignments/${a.id}`} className="ui-button ui-button--secondary">
             {t(a.state === 'in_progress' ? 'instruction.continue' : 'home.open')}
-          </Link>
-        )}
-        {over && a.attempt_id != null && (
-          <Link href={`/attempts/${a.attempt_id}/result`} className="ui-button ui-button--secondary">
-            {t('instruction.result')}
           </Link>
         )}
       </div>

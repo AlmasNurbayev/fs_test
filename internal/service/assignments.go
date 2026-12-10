@@ -115,7 +115,34 @@ const myLimit = 200
 // MyItem — назначение тестируемого с его состоянием.
 type MyItem struct {
 	repo.MyAssignment
-	State string
+	State  string
+	Result *MyResultBrief // итог последней попытки, если она завершена
+}
+
+// MyResultBrief — итог последней завершённой попытки на карточке тестируемого (решение 120):
+// баллы — только если их показывает настройка тестирования (FR-T-10), у аннулированной —
+// только пометка (FR-AN-5); Review — есть разбор ошибок.
+type MyResultBrief struct {
+	Annulled bool
+	Review   bool
+	Score    *int64
+	MaxScore *int64
+	Percent  *int64
+	Passed   *bool
+}
+
+// myResult — итог последней попытки в объёме FR-T-10; nil — попытки нет или она не завершена.
+func myResult(a repo.MyAssignment) *MyResultBrief {
+	if a.LastStatus == nil || *a.LastStatus != AttemptFinished {
+		return nil
+	}
+	r := &MyResultBrief{Annulled: a.LastAnnulled}
+	if a.LastAnnulled || a.Visibility == ResultNone {
+		return r
+	}
+	r.Review = a.Visibility == ResultReview || a.Visibility == ResultReviewAnswers
+	r.Score, r.MaxScore, r.Percent, r.Passed = a.LastScore, a.LastMaxScore, a.LastPercent, a.LastPassed
+	return r
 }
 
 // Mine — свои назначения (FR-AT-1). Права не нужны: выбирается только своё по учётной
@@ -128,7 +155,7 @@ func (s *Assignments) Mine(ctx context.Context, p *auth.Principal) ([]MyItem, er
 	now := s.auth.now()
 	out := make([]MyItem, 0, len(list))
 	for _, a := range list {
-		out = append(out, MyItem{a, myState(a, now)})
+		out = append(out, MyItem{a, myState(a, now), myResult(a)})
 	}
 	return out, nil
 }

@@ -135,6 +135,15 @@ func TestSessionValid(t *testing.T) {
 			t.Errorf("%s: сессия принята", name)
 		}
 	}
+	// Решение 119: сессия по ссылке после попытки не гаснет от бездействия, но срок соблюдает.
+	result := ok
+	result.ResultOnly, result.LastSeenAt = true, now.Add(-2*p.SessionIdle)
+	if !p.SessionValid(result, now) {
+		t.Error("сессия для результата погасла от бездействия")
+	}
+	if result.ExpiresAt = now; p.SessionValid(result, now) {
+		t.Error("сессия для результата пережила свой срок")
+	}
 	if NeedsTouch(now.Add(-30*time.Second), now) || !NeedsTouch(now.Add(-time.Minute), now) {
 		t.Error("NeedsTouch")
 	}

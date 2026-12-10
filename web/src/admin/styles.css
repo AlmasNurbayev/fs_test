@@ -764,3 +764,11 @@ form .fs-inline-fields > .ui-select {
 .fs-option-stats__correct::marker {
   content: '✓ ';
 }
+
+/* Шапка списка во вкладке: заголовок слева, действие справа. */
+.fs-embedded-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--fs-space-sm);
+}

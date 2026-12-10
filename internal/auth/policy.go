@@ -37,14 +37,18 @@ type SessionState struct {
 	ExpiresAt  time.Time
 	Revoked    bool
 	UserActive bool
+	// ResultOnly — сессия по ссылке, попытка которой завершена: нужна только чтобы смотреть
+	// результат и живёт до своего срока без учёта бездействия (решение 119).
+	ResultOnly bool
 }
 
 // SessionValid — сессия действует, если не отозвана, не истёк абсолютный срок и срок
-// без активности, а пользователь не заблокирован (FR-AU-2, FR-AU-7).
+// без активности (кроме сессии только для результата), а пользователь не заблокирован
+// (FR-AU-2, FR-AU-7, решение 119).
 func (p Policy) SessionValid(s SessionState, now time.Time) bool {
 	return !s.Revoked && s.UserActive &&
 		now.Before(s.ExpiresAt) &&
-		now.Before(s.LastSeenAt.Add(p.SessionIdle))
+		(s.ResultOnly || now.Before(s.LastSeenAt.Add(p.SessionIdle)))
 }
 
 // NeedsTouch — пора ли обновить last_seen_at.

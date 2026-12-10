@@ -67,6 +67,14 @@ type MyAssignment struct {
 	AttemptsUsed  int
 	InProgress    bool
 	AttemptID     *int64 // последняя попытка; по ссылке — только попытка этой ссылки
+	Visibility    string // что тестируемый видит после попытки (FR-T-10)
+	// Последняя попытка: статус и итог (баллы и процент — в сотых долях).
+	LastStatus   *string
+	LastScore    *int64
+	LastMaxScore *int64
+	LastPercent  *int64
+	LastPassed   *bool
+	LastAnnulled bool
 }
 
 // MyAssignments — назначения сотрудника с учётной записью userID, кроме отозванных;
@@ -80,14 +88,19 @@ func MyAssignments(ctx context.Context, q db.DBTX, userID, only, linkID int64, l
 		       END::int,
 		       x.time_limit_sec, x.pass_mode, x.pass_score::float8, a.starts_at, a.ends_at, a.time_zone,
 		       a.max_attempts + a.extra_attempts, s.used, s.running > 0,
-		       (SELECT t.id FROM attempts t WHERE t.assignment_id = a.id AND ($4 = 0 OR t.access_link_id = $4)
-		        ORDER BY t.number DESC LIMIT 1)
+		       last.id, x.result_visibility, last.status, last.score, last.max_score, last.percent, last.passed,
+		       coalesce(last.annulled, false)
 		FROM assignments a
 		JOIN examinees e ON e.id = a.examinee_id
 		JOIN tests x ON x.id = a.test_id
 		CROSS JOIN LATERAL (
 		    SELECT count(*)::int AS used, count(*) FILTER (WHERE t.status = 'in_progress') AS running
 		    FROM attempts t WHERE t.assignment_id = a.id) s
+		LEFT JOIN LATERAL (
+		    SELECT t.id, t.status, (t.score * 100)::bigint AS score, (t.max_score * 100)::bigint AS max_score,
+		           (t.percent * 100)::bigint AS percent, t.passed, t.annulled_at IS NOT NULL AS annulled
+		    FROM attempts t WHERE t.assignment_id = a.id AND ($4 = 0 OR t.access_link_id = $4)
+		    ORDER BY t.number DESC LIMIT 1) last ON true
 		WHERE e.user_id = $1 AND a.revoked_at IS NULL AND ($2 = 0 OR a.id = $2)
 		ORDER BY a.ends_at DESC, a.id DESC
 		LIMIT $3`, userID, only, limit, linkID)
@@ -98,7 +111,8 @@ func MyAssignments(ctx context.Context, q db.DBTX, userID, only, linkID int64, l
 		var a MyAssignment
 		err := r.Scan(&a.ID, &a.Name, &a.NameKK, &a.Description, &a.DescriptionKK, &a.LangRU, &a.LangKK,
 			&a.QuestionCount, &a.TimeLimitSec, &a.PassMode, &a.PassScore, &a.StartsAt, &a.EndsAt, &a.TimeZone,
-			&a.AttemptsTotal, &a.AttemptsUsed, &a.InProgress, &a.AttemptID)
+			&a.AttemptsTotal, &a.AttemptsUsed, &a.InProgress, &a.AttemptID, &a.Visibility, &a.LastStatus,
+			&a.LastScore, &a.LastMaxScore, &a.LastPercent, &a.LastPassed, &a.LastAnnulled)
 		return a, err
 	})
 }

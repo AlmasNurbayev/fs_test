@@ -2311,6 +2311,19 @@ export interface components {
              * @description Последняя попытка — продолжить или посмотреть результат; по ссылке только попытка этой ссылки
              */
             attempt_id: number | null;
+            /**
+             * @description Итог последней попытки, если она завершена (решение 120). Баллы, процент и итог — только
+             *     если их показывает настройка тестирования (FR-T-10); у аннулированной — `annulled = true`
+             *     без баллов (FR-AN-5). `review` — доступен разбор ошибок.
+             */
+            result: {
+                annulled: boolean;
+                review: boolean;
+                score: number | null;
+                max_score: number | null;
+                percent: number | null;
+                passed: boolean | null;
+            } | null;
         };
         /** @enum {string} */
         AssignmentStatus: "not_started" | "in_progress" | "passed" | "failed" | "annulled" | "expired" | "revoked";

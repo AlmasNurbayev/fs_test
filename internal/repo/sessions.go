@@ -66,12 +66,14 @@ func FindSession(ctx context.Context, q db.DBTX, tokenHash []byte) (SessionPrinc
 		       coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id = u.id), '{}'),
 		       coalesce((SELECT array_agg(c.client_id ORDER BY c.client_id) FROM user_clients c WHERE c.user_id = u.id), '{}'),
 		       coalesce((SELECT l.assignment_id FROM access_links l WHERE l.id = s.access_link_id), 0),
-		       coalesce(s.access_link_id, 0)
+		       coalesce(s.access_link_id, 0),
+		       EXISTS (SELECT 1 FROM attempts t WHERE t.access_link_id = s.access_link_id AND t.status = 'finished')
 		FROM auth_sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1`, tokenHash,
 	).Scan(&sp.Principal.SessionID, &sp.State.LastSeenAt, &sp.State.ExpiresAt, &revoked,
 		&sp.Principal.UserID, &sp.Principal.Login, &sp.Principal.FullName, &sp.Principal.Email,
-		&sp.Principal.PreferredLang, &sp.State.UserActive, &sp.Principal.MustChangePassword, &roles, &sp.Principal.ClientIDs, &sp.Principal.LinkAssignmentID, &sp.Principal.LinkID)
+		&sp.Principal.PreferredLang, &sp.State.UserActive, &sp.Principal.MustChangePassword, &roles, &sp.Principal.ClientIDs, &sp.Principal.LinkAssignmentID, &sp.Principal.LinkID,
+		&sp.State.ResultOnly)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sp, ErrNotFound
 	}

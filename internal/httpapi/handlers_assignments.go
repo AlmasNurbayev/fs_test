@@ -132,23 +132,33 @@ type candidateDTO struct {
 }
 
 type myAssignmentDTO struct {
-	ID            int64      `json:"id"`
-	Name          *string    `json:"name"`
-	NameKK        *string    `json:"name_kk"`
-	Description   *string    `json:"description"`
-	DescriptionKK *string    `json:"description_kk"`
-	Languages     []string   `json:"languages"`
-	QuestionCount int        `json:"question_count"`
-	TimeLimitSec  *int       `json:"time_limit_sec"`
-	PassMode      string     `json:"pass_mode"`
-	PassScore     float64    `json:"pass_score"`
-	StartsAt      *time.Time `json:"starts_at"`
-	EndsAt        time.Time  `json:"ends_at"`
-	TimeZone      string     `json:"time_zone"`
-	AttemptsTotal int        `json:"attempts_total"`
-	AttemptsUsed  int        `json:"attempts_used"`
-	State         string     `json:"state"`
-	AttemptID     *int64     `json:"attempt_id"` // последняя попытка: продолжить или посмотреть результат
+	ID            int64       `json:"id"`
+	Name          *string     `json:"name"`
+	NameKK        *string     `json:"name_kk"`
+	Description   *string     `json:"description"`
+	DescriptionKK *string     `json:"description_kk"`
+	Languages     []string    `json:"languages"`
+	QuestionCount int         `json:"question_count"`
+	TimeLimitSec  *int        `json:"time_limit_sec"`
+	PassMode      string      `json:"pass_mode"`
+	PassScore     float64     `json:"pass_score"`
+	StartsAt      *time.Time  `json:"starts_at"`
+	EndsAt        time.Time   `json:"ends_at"`
+	TimeZone      string      `json:"time_zone"`
+	AttemptsTotal int         `json:"attempts_total"`
+	AttemptsUsed  int         `json:"attempts_used"`
+	State         string      `json:"state"`
+	AttemptID     *int64      `json:"attempt_id"` // последняя попытка: продолжить или посмотреть результат
+	Result        *myBriefDTO `json:"result"`     // итог последней завершённой попытки (решение 120)
+}
+
+type myBriefDTO struct {
+	Annulled bool     `json:"annulled"`
+	Review   bool     `json:"review"`
+	Score    *float64 `json:"score"`
+	MaxScore *float64 `json:"max_score"`
+	Percent  *float64 `json:"percent"`
+	Passed   *bool    `json:"passed"`
 }
 
 func toMyAssignment(x service.MyItem) myAssignmentDTO {
@@ -164,11 +174,17 @@ func toMyAssignment(x service.MyItem) myAssignmentDTO {
 		t := x.StartsAt.UTC()
 		starts = &t
 	}
+	var result *myBriefDTO
+	if r := x.Result; r != nil {
+		result = &myBriefDTO{Annulled: r.Annulled, Review: r.Review, Score: optHundredths(r.Score),
+			MaxScore: optHundredths(r.MaxScore), Percent: optHundredths(r.Percent), Passed: r.Passed}
+	}
 	return myAssignmentDTO{
 		ID: x.ID, Name: x.Name, NameKK: x.NameKK, Description: x.Description, DescriptionKK: x.DescriptionKK,
 		Languages: langs, QuestionCount: x.QuestionCount, TimeLimitSec: x.TimeLimitSec,
 		PassMode: x.PassMode, PassScore: x.PassScore, StartsAt: starts, EndsAt: x.EndsAt.UTC(), TimeZone: x.TimeZone,
 		AttemptsTotal: x.AttemptsTotal, AttemptsUsed: x.AttemptsUsed, State: x.State, AttemptID: x.AttemptID,
+		Result: result,
 	}
 }
 

@@ -579,3 +579,13 @@ h4 {
   color: var(--fs-color-danger);
   font-weight: 600;
 }
+
+/* Итог попытки на карточке (решение 120). */
+.ui-result-line {
+  font-weight: 600;
+  color: var(--fs-color-success);
+}
+
+.ui-result-line--failed {
+  color: var(--fs-color-danger);
+}

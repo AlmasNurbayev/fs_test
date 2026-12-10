@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { Link, useLocation } from 'wouter'
+import { useLocation } from 'wouter'
 
 import { api, unwrap, type Lang, type Me, type MyAssignment } from '@shared/api'
 import { formatInZone } from '@shared/format'
 import { errorText } from '@shared/i18n/errors'
 
+import { ResultLine } from '../components/ResultLine'
 import { Button, Card, ErrorBox } from '../components/ui'
 import { useI18n } from '../i18n'
 import { attemptsLeft, localized } from '../myAssignments'
@@ -77,14 +78,16 @@ function State({ item: a, lang }: { item: MyAssignment; lang: Lang }) {
       navigate(`/attempts/${attempt.id}`)
     },
   })
-  const previous = a.attempt_id != null && (
-    <p>
-      <Link href={`/attempts/${a.attempt_id}/result`} className="ui-link">
-        {t(a.state === 'available' ? 'instruction.prevResult' : 'instruction.result')}
-      </Link>
-    </p>
-  )
-  if (a.state === 'expired') return <p>{t('assignment.expired')}</p>
+  // Итог последней попытки сразу на карточке (решение 120), ссылка — только на разбор.
+  const previous = <ResultLine item={a} />
+  if (a.state === 'expired') {
+    return (
+      <>
+        <p>{t('assignment.expired')}</p>
+        {previous}
+      </>
+    )
+  }
   if (a.state === 'finished') {
     return (
       <>

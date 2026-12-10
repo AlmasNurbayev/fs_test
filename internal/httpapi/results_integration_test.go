@@ -359,6 +359,23 @@ func TestReports(t *testing.T) {
 			t.Errorf("аннулированная: %v", x)
 		}
 	}
+	// Решение 120: итог последней попытки на карточке — в объёме FR-T-10.
+	byAssignment := map[float64]map[string]any{}
+	for _, x := range attemptItems(c0.do(http.MethodGet, "/me/assignments", nil)) {
+		byAssignment[x["id"].(float64)] = x
+	}
+	if res, _ := byAssignment[float64(a0)]["result"].(map[string]any); res == nil || res["annulled"] != true || res["percent"] != nil {
+		t.Errorf("карточка аннулированной попытки: %v", byAssignment[float64(a0)])
+	}
+	if res := byAssignment[float64(b0)]["result"]; res != nil {
+		t.Errorf("у идущей попытки итога нет: %v", res)
+	}
+	if mine := attemptItems(c1.do(http.MethodGet, "/me/assignments", nil)); len(mine) != 1 {
+		t.Errorf("назначения сдавшего: %v", mine)
+	} else if res, _ := mine[0]["result"].(map[string]any); res == nil || res["percent"] != 100.0 || res["passed"] != true ||
+		res["review"] != false || res["annulled"] != false {
+		t.Errorf("карточка сдавшего (summary): %v", mine[0])
+	}
 	r = c1.do(http.MethodGet, "/me/results", nil)
 	if mine := attemptItems(r); len(mine) != 1 || mine[0]["percent"] != 100.0 || mine[0]["passed"] != true {
 		t.Errorf("свой результат (summary): %v", mine)

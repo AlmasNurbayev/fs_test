@@ -4783,7 +4783,7 @@ components:
 
     MyAssignment:
       type: object
-      required: [id, name, name_kk, description, description_kk, languages, question_count, time_limit_sec, pass_mode, pass_score, starts_at, ends_at, time_zone, attempts_total, attempts_used, state, attempt_id]
+      required: [id, name, name_kk, description, description_kk, languages, question_count, time_limit_sec, pass_mode, pass_score, starts_at, ends_at, time_zone, attempts_total, attempts_used, state, attempt_id, result]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -4837,6 +4837,32 @@ components:
           format: int64
           nullable: true
           description: Последняя попытка — продолжить или посмотреть результат; по ссылке только попытка этой ссылки
+        result:
+          type: object
+          nullable: true
+          description: |
+            Итог последней попытки, если она завершена (решение 120). Баллы, процент и итог — только
+            если их показывает настройка тестирования (FR-T-10); у аннулированной — `annulled = true`
+            без баллов (FR-AN-5). `review` — доступен разбор ошибок.
+          required: [annulled, review, score, max_score, percent, passed]
+          properties:
+            annulled:
+              type: boolean
+            review:
+              type: boolean
+            score:
+              type: number
+              nullable: true
+            max_score:
+              type: number
+              nullable: true
+            percent:
+              type: number
+              nullable: true
+            passed:
+              type: boolean
+              nullable: true
+          additionalProperties: false
       additionalProperties: false
 
     AssignmentStatus:
