@@ -788,3 +788,10 @@ form .fs-inline-fields > .ui-select {
   border-radius: var(--fs-radius);
   background: #fff; /* как в PDF: логотип на белом */
 }
+
+/* Кнопки выгрузки отчёта (FR-RE-1) */
+.fs-export {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-sm);
+}

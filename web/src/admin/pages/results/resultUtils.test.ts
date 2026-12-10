@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { attemptsQuery, dayStart, formatDuration, formatScore, hasOtherLang, inLang, parseResultsFilter, resultsHref, verdict, type ReviewQuestion } from './resultUtils'
+import { attemptsQuery, dayStart, exportHref, formatDuration, formatScore, hasOtherLang, inLang, parseResultsFilter, resultsHref, verdict, type ReviewQuestion } from './resultUtils'
 
 describe('фильтр результатов в адресе (FR-R-1)', () => {
   it('разбирает и собирает обратно, отбрасывая мусор', () => {
@@ -47,5 +47,12 @@ describe('язык детализации (FR-LANG-7)', () => {
   it('без перевода — текст на другом языке с пометкой', () => {
     expect(inLang('Вопрос', null, 'kk')).toEqual({ text: 'Вопрос', fallback: true })
     expect(inLang('Вопрос', 'Сұрақ', 'kk')).toEqual({ text: 'Сұрақ', fallback: false })
+  })
+})
+
+describe('адрес выгрузки (FR-RE-1)', () => {
+  it('пишет только заданные параметры и формат', () => {
+    expect(exportHref('/reports/examinees/3', { project_id: 5, from: undefined, to: '' }, 'xlsx')).toBe('/api/v1/reports/examinees/3/export?project_id=5&format=xlsx')
+    expect(exportHref('/attempts/7', {}, 'pdf')).toBe('/api/v1/attempts/7/export?format=pdf')
   })
 })

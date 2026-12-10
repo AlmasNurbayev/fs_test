@@ -125,3 +125,13 @@ export function inLang(ru: string | null, kk: string | null, lang: 'ru' | 'kk'):
   if (want !== null) return { text: want, fallback: false }
   return { text: (lang === 'ru' ? kk : ru) ?? '', fallback: true }
 }
+
+export type ExportQuery = Record<string, string | number | undefined>
+
+/** Адрес выгрузки отчёта `path` (путь в API без /export) с параметрами экрана; пустые не пишутся. */
+export function exportHref(path: string, query: ExportQuery, format: 'pdf' | 'xlsx'): string {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') p.set(k, String(v))
+  p.set('format', format)
+  return `/api/v1${path}/export?${p.toString()}`
+}

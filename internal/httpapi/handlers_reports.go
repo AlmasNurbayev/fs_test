@@ -594,3 +594,53 @@ func (h *reportHandlers) questions(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
+
+// writeReport отдаёт файл выгрузки отчёта.
+func writeReport(w http.ResponseWriter, f service.ReportFile) {
+	writeDownload(w, f.ContentType, f.Name, f.Data)
+}
+
+// personalExport — GET /reports/examinees/{examineeId}/export?format=pdf|xlsx (FR-RE-1).
+func (h *reportHandlers) personalExport(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "examineeId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := reportFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	file, err := h.svc.PersonalExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f, r.URL.Query().Get("format"))
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	writeReport(w, file)
+}
+
+// attemptExport — GET /attempts/{attemptId}/export?format=pdf|xlsx (FR-RP-3, FR-RE-1).
+func (h *reportHandlers) attemptExport(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "attemptId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	file, err := h.svc.AttemptExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, r.URL.Query().Get("format"))
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	writeReport(w, file)
+}
+
+// mineExport — GET /me/results/export: свои результаты в PDF (FR-RP-4).
+func (h *reportHandlers) mineExport(w http.ResponseWriter, r *http.Request) {
+	file, err := h.svc.MyResultsExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r))
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	writeReport(w, file)
+}

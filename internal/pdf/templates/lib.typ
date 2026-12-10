@@ -91,3 +91,26 @@
   v(10pt)
   doc
 }
+
+// Markdown, разобранный в Go (pdf.Markdown): куски строки и блоки.
+#let spans(xs) = {
+  for s in xs {
+    let t = if s.at("c", default: false) { raw(s.t) } else { s.t }
+    if s.at("b", default: false) { t = strong(t) }
+    if s.at("i", default: false) { t = emph(t) }
+    t
+    if s.at("br", default: false) { linebreak() }
+  }
+}
+
+#let md(blocks) = {
+  for b in blocks {
+    if b.kind == "p" { block(spans(b.spans)) }
+    else if b.kind == "quote" {
+      block(inset: (left: 8pt), stroke: (left: 2pt + luma(200)), spans(b.spans))
+    }
+    else if b.kind == "pre" { block(fill: luma(245), inset: 6pt, width: 100%, raw(b.text, block: true)) }
+    else if b.kind == "ul" { list(..b.items.map(spans)) }
+    else if b.kind == "ol" { enum(..b.items.map(spans)) }
+  }
+}

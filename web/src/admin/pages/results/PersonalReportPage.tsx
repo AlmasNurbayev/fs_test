@@ -11,6 +11,7 @@ import { Loading } from '../../ui/Button'
 import { Alert, Card, Result, Tag } from '../../ui/Card'
 import { Select } from '../../ui/inputs'
 import { statusTone } from '../assignments/assignmentUtils'
+import { ExportLinks } from './ExportLinks'
 import { AnnulledMark, VerdictTag } from './marks'
 import { idParam, periodQuery, readParams, writeParams, type ReportParams } from './reportParams'
 import { formatDuration, formatScore } from './resultUtils'
@@ -45,7 +46,7 @@ export default function PersonalReportPage({ id }: { id: number }) {
   const { examinee: x, items } = report.data
   const details = can(me, 'reports.attempt_details')
   return (
-    <Card title={t('report.personalTitle', { name: x.full_name })}>
+    <Card title={t('report.personalTitle', { name: x.full_name })} extra={<ExportLinks path={`/reports/examinees/${id}`} query={query} />}>
       <dl className="fs-details">
         <dt>{t('examinee.login')}</dt>
         <dd>{x.login}</dd>

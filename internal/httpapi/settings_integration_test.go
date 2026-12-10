@@ -92,7 +92,7 @@ func TestOrganizer(t *testing.T) {
 		r.header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("образец: %v %q", r.header, r.raw[:min(len(r.raw), 10)])
 	}
-	if !bytes.Contains(r.raw, []byte("/Subtype /Image")) && !bytes.Contains(r.raw, []byte("/Subtype/Image")) {
+	if !pdfImage.Match(r.raw) {
 		t.Error("логотип не встроен в PDF")
 	}
 
@@ -114,7 +114,7 @@ func TestOrganizer(t *testing.T) {
 	expect(t, adm.do(http.MethodDelete, "/settings/organizer/logo", nil), http.StatusOK, "")
 	r = adm.do(http.MethodGet, "/settings/organizer/sample", nil)
 	expect(t, r, http.StatusOK, "")
-	if bytes.Contains(r.raw, []byte("/Subtype /Image")) {
+	if pdfImage.Match(r.raw) {
 		t.Error("в PDF остался логотип")
 	}
 	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE entity = 'settings.organizer' AND user_id =

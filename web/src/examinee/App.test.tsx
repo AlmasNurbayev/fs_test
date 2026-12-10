@@ -136,6 +136,8 @@ describe('свои результаты (FR-RP-4, FR-T-10, FR-AN-5)', () => {
     const links = screen.getAllByRole('link', { name: 'Посмотреть результат' })
     expect(links).toHaveLength(1)
     expect(links[0]?.getAttribute('href')).toBe('/attempts/3/result')
+    // FR-RP-4: свой отчёт в PDF.
+    expect(screen.getByRole('link', { name: 'Скачать PDF' }).getAttribute('href')).toBe('/api/v1/me/results/export')
   })
 
   it('ссылка со списка тестирований', async () => {

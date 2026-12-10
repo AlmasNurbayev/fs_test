@@ -318,6 +318,28 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
 
+  /me/results/export:
+    get:
+      tags: [me]
+      operationId: exportMyResults
+      summary: Свои результаты в PDF (FR-RP-4)
+      description: |
+        Тестируемому — то же, что `listMyResults`, одним PDF: баллы и итог — только в объёме
+        настройки показа результата (FR-T-10), аннулированные — с пометкой без баллов. Только PDF.
+        Сессия по ссылке выгружает только попытку своей ссылки. Выгрузка пишется в журнал.
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+
   /me/assignments:
     get:
       tags: [me]
@@ -3472,6 +3494,35 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
 
+  /attempts/{attemptId}/export:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    get:
+      tags: [results]
+      operationId: exportAttempt
+      summary: Детализация попытки в PDF или XLSX (FR-RP-3, FR-RE-1)
+      description: |
+        То же, что `getAttempt`, плюс право «Выгрузка» (`reports.export`): шапка попытки, вопросы
+        в порядке выдачи на языке попытки (без перевода — на другом с пометкой), выбранные варианты,
+        баллы; правильные варианты и пояснения — только с правом «Правильные ответы». Markdown
+        вопросов в PDF — с оформлением, в XLSX — текстом. Картинки вопросов в выгрузку не входят,
+        указано их число. Аннулированная попытка — с меткой (дата, кто, причина).
+      parameters:
+        - $ref: '#/components/parameters/ExportFormat'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportFile'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
   /attempts/{attemptId}/events:
     parameters:
       - $ref: '#/components/parameters/AttemptId'
@@ -3547,6 +3598,50 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+
+  /reports/examinees/{examineeId}/export:
+    parameters:
+      - $ref: '#/components/parameters/ExamineeId'
+    get:
+      tags: [results]
+      operationId: exportPersonalReport
+      summary: Персональный отчёт в PDF или XLSX (FR-RP-1, FR-RE-1)
+      description: |
+        То же, что `getPersonalReport`, с теми же фильтрами и правами, плюс право «Выгрузка»
+        (`reports.export`). PDF — A4, шапка с логотипом и параметрами, колонтитул и водяной знак
+        с логином (FR-RE-2, FR-RE-3); аннулированные попытки — серой строкой с красной меткой
+        (дата, кто, причина). XLSX — строка на попытку (назначение без попыток — одной строкой),
+        аннулированные — серой заливкой и колонкой «Аннулирован»; логин и время выгрузки — в
+        колонтитуле и свойствах файла. Выгрузка пишется в журнал с форматом (FR-RA-3).
+      parameters:
+        - $ref: '#/components/parameters/ExportFormat'
+        - name: project_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportFile'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
           $ref: '#/components/responses/Error'
 
   /reports/projects/{projectId}:
@@ -4239,6 +4334,14 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Id'
+    ExportFormat:
+      name: format
+      in: query
+      required: true
+      description: Формат выгрузки
+      schema:
+        type: string
+        enum: [pdf, xlsx]
     ExamineeId:
       name: examineeId
       in: path
@@ -4268,6 +4371,18 @@ components:
         default: 0
 
   responses:
+    ReportFile:
+      description: |
+        Файл выгрузки; имя — в `Content-Disposition` (`filename*` в UTF-8), `Cache-Control: no-store`
+      content:
+        application/pdf:
+          schema:
+            type: string
+            format: binary
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema:
+            type: string
+            format: binary
     Error:
       description: Ошибка
       content:

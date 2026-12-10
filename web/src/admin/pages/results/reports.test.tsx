@@ -67,7 +67,7 @@ describe('персональный отчёт (FR-RP-1, FR-AN-4)', () => {
     }
     mockApi((req) => {
       const path = new URL(req.url).pathname
-      if (path.endsWith('/me')) return { status: 200, body: { id: 1, permissions: ['reports.personal', 'reports.attempt_details'] } }
+      if (path.endsWith('/me')) return { status: 200, body: { id: 1, permissions: ['reports.personal', 'reports.attempt_details', 'reports.export'] } }
       if (path.endsWith('/projects')) return { status: 200, body: { items: [], total: 0 } }
       return {
         status: 200,
@@ -90,6 +90,27 @@ describe('персональный отчёт (FR-RP-1, FR-AN-4)', () => {
     const row = (await screen.findByRole('link', { name: 'попытка № 1' })).closest('tr')
     expect(row?.className).toContain('fs-annulled')
     expect(screen.getAllByText(/аннулирован/i).length).toBeGreaterThan(0)
+    // FR-RE-1: выгрузка с теми же параметрами, что на экране.
+    expect(screen.getByRole('link', { name: 'Скачать PDF' }).getAttribute('href')).toBe('/api/v1/reports/examinees/11/export?format=pdf')
+    expect(screen.getByRole('link', { name: 'Скачать Excel' }).getAttribute('href')).toBe('/api/v1/reports/examinees/11/export?format=xlsx')
+  })
+
+  it('без права «Выгрузка» кнопок нет', async () => {
+    mockApi((req) => {
+      const path = new URL(req.url).pathname
+      if (path.endsWith('/me')) return { status: 200, body: { id: 1, permissions: ['reports.personal'] } }
+      if (path.endsWith('/projects')) return { status: 200, body: { items: [], total: 0 } }
+      return {
+        status: 200,
+        body: {
+          examinee: { id: 11, full_name: 'Иванов Иван', login: 'ivanov', client_id: 2, client_name: 'ТОО Ромашка', position: null, department: null, personnel_no: null },
+          items: [],
+        },
+      }
+    })
+    wrap(<PersonalReportPage id={11} />)
+    expect(await screen.findByText('Персональный отчёт: Иванов Иван')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Скачать PDF' })).toBeNull()
   })
 })
 

@@ -14,10 +14,11 @@ import (
 // попытка для пользователя не существует. Каждый просмотр пишется в журнал (FR-RA-3).
 type Reports struct {
 	auth *Auth
+	docs *Documents
 }
 
-// NewReports создаёт сервис результатов.
-func NewReports(a *Auth) *Reports { return &Reports{auth: a} }
+// NewReports создаёт сервис результатов; docs — выгрузки в PDF и XLSX.
+func NewReports(a *Auth, docs *Documents) *Reports { return &Reports{auth: a, docs: docs} }
 
 // Названия отчётов в журнале просмотров (report_access_log.report_type).
 const (
@@ -28,7 +29,12 @@ const (
 
 // log пишет просмотр на экране в журнал (FR-RA-3).
 func (s *Reports) log(ctx context.Context, p *auth.Principal, m ClientMeta, report string, params map[string]any) error {
-	r := repo.ReportAccess{UserID: p.UserID, Report: report, Params: params, Format: "screen", At: s.auth.now()}
+	return s.logAs(ctx, p, m, report, params, "screen")
+}
+
+// logAs — запись в журнал просмотров и выгрузок с форматом: screen, pdf или xlsx (FR-RA-3).
+func (s *Reports) logAs(ctx context.Context, p *auth.Principal, m ClientMeta, report string, params map[string]any, format string) error {
+	r := repo.ReportAccess{UserID: p.UserID, Report: report, Params: params, Format: format, At: s.auth.now()}
 	if m.IP.IsValid() {
 		r.IP = &m.IP
 	}
@@ -99,6 +105,15 @@ func (s *Reports) visibleAttempt(ctx context.Context, p *auth.Principal, id int6
 // Attempt — детализация попытки: вопросы в порядке выдачи на обоих языках, выбор
 // тестируемого, баллы; язык попытки — в шапке (FR-LANG-7).
 func (s *Reports) Attempt(ctx context.Context, p *auth.Principal, m ClientMeta, id int64) (AttemptReview, error) {
+	out, err := s.attemptData(ctx, p, id)
+	if err != nil {
+		return out, err
+	}
+	return out, s.log(ctx, p, m, ReportAttempt, map[string]any{"attempt_id": id})
+}
+
+// attemptData — детализация попытки с учётом прав, без записи в журнал.
+func (s *Reports) attemptData(ctx context.Context, p *auth.Principal, id int64) (AttemptReview, error) {
 	if !p.Can(auth.PermAttemptDetails) {
 		return AttemptReview{}, apierr.ErrForbidden
 	}
@@ -120,7 +135,7 @@ func (s *Reports) Attempt(ctx context.Context, p *auth.Principal, m ClientMeta, 
 			}
 		}
 	}
-	return out, s.log(ctx, p, m, ReportAttempt, map[string]any{"attempt_id": id})
+	return out, nil
 }
 
 // AttemptEvents — журнал событий попытки (FR-AC-9): администратору и менеджеру по своим
@@ -180,6 +195,16 @@ type PersonalItem struct {
 // PersonalReport — персональный отчёт (FR-RP-1): сотрудник и его назначения с попытками за
 // период по проекту или по всем проектам; аннулированные — с пометкой (FR-AN-4).
 func (s *Reports) PersonalReport(ctx context.Context, p *auth.Principal, m ClientMeta, examineeID int64, f repo.ReportFilter) (repo.Examinee, []PersonalItem, error) {
+	x, items, err := s.personalData(ctx, p, examineeID, &f)
+	if err != nil {
+		return x, nil, err
+	}
+	return x, items, s.log(ctx, p, m, ReportPersonal, reportParams(f))
+}
+
+// personalData — данные персонального отчёта с учётом прав, без записи в журнал; f
+// дополняется сотрудником и областью видимости.
+func (s *Reports) personalData(ctx context.Context, p *auth.Principal, examineeID int64, f *repo.ReportFilter) (repo.Examinee, []PersonalItem, error) {
 	if !p.Can(auth.PermReportPersonal) {
 		return repo.Examinee{}, nil, apierr.ErrForbidden
 	}
@@ -192,7 +217,7 @@ func (s *Reports) PersonalReport(ctx context.Context, p *auth.Principal, m Clien
 	}
 	f.ExamineeID, f.ClientID = examineeID, 0
 	f.All, f.IDs = p.ClientScope()
-	list, err := repo.PersonalAssignments(ctx, s.auth.pool, s.auth.now(), f)
+	list, err := repo.PersonalAssignments(ctx, s.auth.pool, s.auth.now(), *f)
 	if err != nil {
 		return x, nil, err
 	}
@@ -212,7 +237,7 @@ func (s *Reports) PersonalReport(ctx context.Context, p *auth.Principal, m Clien
 	for i, a := range list {
 		out[i] = PersonalItem{Assignment: a, Attempts: byAssignment[a.ID]}
 	}
-	return x, out, s.log(ctx, p, m, ReportPersonal, reportParams(f))
+	return x, out, nil
 }
 
 // visibleProject — проект в области видимости пользователя; чужой — «не найден».
@@ -287,6 +312,15 @@ func (s *Reports) ClientSummary(ctx context.Context, p *auth.Principal, m Client
 // MyResults — свой отчёт тестируемого (FR-RP-4): попытки с итогом в объёме настройки
 // тестирования (FR-T-10); у аннулированной — только статус, без баллов и причины (FR-AN-5).
 func (s *Reports) MyResults(ctx context.Context, p *auth.Principal, m ClientMeta) ([]repo.MyResult, error) {
+	list, err := s.myResultsData(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return list, s.log(ctx, p, m, ReportMine, nil)
+}
+
+// myResultsData — свои попытки в объёме FR-T-10, без записи в журнал.
+func (s *Reports) myResultsData(ctx context.Context, p *auth.Principal) ([]repo.MyResult, error) {
 	list, err := repo.MyResults(ctx, s.auth.pool, p.UserID, p.LinkAssignmentID, p.LinkID)
 	if err != nil {
 		return nil, err
@@ -297,7 +331,7 @@ func (s *Reports) MyResults(ctx context.Context, p *auth.Principal, m ClientMeta
 			r.Score, r.MaxScore, r.Percent, r.Passed = nil, nil, nil, nil
 		}
 	}
-	return list, s.log(ctx, p, m, ReportMine, nil)
+	return list, nil
 }
 
 // Отчёт по тестированию в журнале просмотров (решение 117).

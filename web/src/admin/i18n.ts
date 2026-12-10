@@ -776,6 +776,8 @@ const ru = {
   'examinee.results': 'Результаты тестирований',
   'report.personal': 'Персональный отчёт',
   'report.personalTitle': 'Персональный отчёт: {name}',
+  'export.pdf': 'Скачать PDF',
+  'export.xlsx': 'Скачать Excel',
   'report.projectLink': 'Отчёт по проекту',
   'report.projectTitle': 'Отчёт по проекту «{name}»',
   'report.toProject': 'К проекту',

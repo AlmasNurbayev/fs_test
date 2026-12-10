@@ -57,7 +57,9 @@ type DocPage struct {
 type ExportStamp struct {
 	Login string
 	At    time.Time
-	Text  string // «10.12.2026 14:05 (Asia/Almaty)»
+	Text  string         // «10.12.2026 14:05 (Asia/Almaty)»
+	Loc   *time.Location // пояс времени в документе — по умолчанию из настроек
+	Zone  string
 }
 
 // Stamp — отметка выгрузки для пользователя p.
@@ -68,7 +70,7 @@ func (d *Documents) Stamp(ctx context.Context, p *auth.Principal) ExportStamp {
 	if !ok {
 		loc = time.UTC
 	}
-	return ExportStamp{Login: p.Login, At: now, Text: now.In(loc).Format("02.01.2006 15:04") + " (" + zone + ")"}
+	return ExportStamp{Login: p.Login, At: now, Text: now.In(loc).Format("02.01.2006 15:04") + " (" + zone + ")", Loc: loc, Zone: zone}
 }
 
 // PDF собирает документ по шаблону: body — данные самого отчёта (в data.json — body).

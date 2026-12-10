@@ -13,6 +13,7 @@ import { Button, Loading } from '../../ui/Button'
 import { Alert, Card, Result, Tag } from '../../ui/Card'
 import { Tabs } from '../../ui/Tabs'
 import { ImageList } from '../questions/images'
+import { ExportLinks } from './ExportLinks'
 import { VerdictTag } from './marks'
 import {
   formatDuration,
@@ -49,7 +50,15 @@ export default function AttemptPage({ id }: { id: number }) {
   const a = review.data
   const questions = <Questions attempt={a} />
   return (
-    <Card title={t('results.attemptTitle', { n: a.number, name: a.full_name })} extra={back}>
+    <Card
+      title={t('results.attemptTitle', { n: a.number, name: a.full_name })}
+      extra={
+        <span className="fs-export">
+          <ExportLinks path={`/attempts/${a.id}`} />
+          {back}
+        </span>
+      }
+    >
       <Header attempt={a} />
       {can(me, 'reports.attempt_events') ? (
         <Tabs

@@ -202,6 +202,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/results/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Свои результаты в PDF (FR-RP-4)
+         * @description Тестируемому — то же, что `listMyResults`, одним PDF: баллы и итог — только в объёме
+         *     настройки показа результата (FR-T-10), аннулированные — с пометкой без баллов. Только PDF.
+         *     Сессия по ссылке выгружает только попытку своей ссылки. Выгрузка пишется в журнал.
+         */
+        get: operations["exportMyResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/assignments": {
         parameters: {
             query?: never;
@@ -1783,6 +1805,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attempts/{attemptId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Детализация попытки в PDF или XLSX (FR-RP-3, FR-RE-1)
+         * @description То же, что `getAttempt`, плюс право «Выгрузка» (`reports.export`): шапка попытки, вопросы
+         *     в порядке выдачи на языке попытки (без перевода — на другом с пометкой), выбранные варианты,
+         *     баллы; правильные варианты и пояснения — только с правом «Правильные ответы». Markdown
+         *     вопросов в PDF — с оформлением, в XLSX — текстом. Картинки вопросов в выгрузку не входят,
+         *     указано их число. Аннулированная попытка — с меткой (дата, кто, причина).
+         */
+        get: operations["exportAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attempts/{attemptId}/events": {
         parameters: {
             query?: never;
@@ -1822,6 +1870,33 @@ export interface paths {
          *     аннулированные — с пометкой (FR-AN-4). Просмотр пишется в журнал (FR-RA-3).
          */
         get: operations["getPersonalReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/examinees/{examineeId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Персональный отчёт в PDF или XLSX (FR-RP-1, FR-RE-1)
+         * @description То же, что `getPersonalReport`, с теми же фильтрами и правами, плюс право «Выгрузка»
+         *     (`reports.export`). PDF — A4, шапка с логотипом и параметрами, колонтитул и водяной знак
+         *     с логином (FR-RE-2, FR-RE-3); аннулированные попытки — серой строкой с красной меткой
+         *     (дата, кто, причина). XLSX — строка на попытку (назначение без попыток — одной строкой),
+         *     аннулированные — серой заливкой и колонкой «Аннулирован»; логин и время выгрузки — в
+         *     колонтитуле и свойствах файла. Выгрузка пишется в журнал с форматом (FR-RA-3).
+         */
+        get: operations["exportPersonalReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3606,6 +3681,16 @@ export interface components {
         };
     };
     responses: {
+        /** @description Файл выгрузки; имя — в `Content-Disposition` (`filename*` в UTF-8), `Cache-Control: no-store` */
+        ReportFile: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/pdf": string;
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+            };
+        };
         /** @description Ошибка */
         Error: {
             headers: {
@@ -3644,6 +3729,8 @@ export interface components {
         AssignmentId: components["schemas"]["Id"];
         ImportId: components["schemas"]["Id"];
         ImageId: components["schemas"]["Id"];
+        /** @description Формат выгрузки */
+        ExportFormat: "pdf" | "xlsx";
         ExamineeId: components["schemas"]["Id"];
         SessionId: components["schemas"]["Id"];
         Limit: number;
@@ -3919,6 +4006,28 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["MyResult"][];
                     };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    exportMyResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             401: components["responses"]["Error"];
@@ -6795,6 +6904,28 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    exportAttempt: {
+        parameters: {
+            query: {
+                /** @description Формат выгрузки */
+                format: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReportFile"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     listAttemptEvents: {
         parameters: {
             query?: never;
@@ -6853,6 +6984,31 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    exportPersonalReport: {
+        parameters: {
+            query: {
+                /** @description Формат выгрузки */
+                format: components["parameters"]["ExportFormat"];
+                project_id?: components["schemas"]["Id"];
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReportFile"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getProjectReport: {

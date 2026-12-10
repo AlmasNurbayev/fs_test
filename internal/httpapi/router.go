@@ -136,6 +136,7 @@ func NewRouter(d Deps) http.Handler {
 			own.Put("/me/preferences", ah.preferences)
 			own.Get("/me/assignments", nh.mine)
 			own.Get("/me/results", rh.mine)
+			own.Get("/me/results/export", rh.mineExport)
 			// Прохождение (разд. 4.9): своё проверяет сервис в каждом запросе.
 			own.Post("/me/assignments/{assignmentId}/attempts", pt.start)
 			// Частота — на пару «пользователь + попытка» (FR-AC-10).
@@ -255,8 +256,10 @@ func NewRouter(d Deps) http.Handler {
 			// Результаты (FR-R-1, FR-RP-3, FR-AC-9).
 			a.Get("/attempts", rh.list)
 			a.Get("/attempts/{attemptId}", rh.get)
+			a.Get("/attempts/{attemptId}/export", rh.attemptExport)
 			a.Get("/attempts/{attemptId}/events", rh.events)
 			a.Get("/reports/examinees/{examineeId}", rh.personal)
+			a.Get("/reports/examinees/{examineeId}/export", rh.personalExport)
 			a.Get("/reports/projects/{projectId}", rh.project)
 			a.Get("/reports/projects/{projectId}/rows", rh.projectRows)
 			a.Get("/reports/clients/{clientId}", rh.client)

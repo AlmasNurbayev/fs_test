@@ -62,6 +62,7 @@ export type Permission =
   | 'reports.attempt_details'
   | 'reports.correct_answers'
   | 'reports.attempt_events'
+  | 'reports.export'
 
 export function can(me: Me | null | undefined, perm: Permission): boolean {
   return !!me && me.permissions.includes(perm)

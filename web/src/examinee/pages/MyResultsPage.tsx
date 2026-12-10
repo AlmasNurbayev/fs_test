@@ -32,10 +32,16 @@ export function MyResultsPage() {
       {items.map((r) => (
         <Item key={r.attempt_id} r={r} />
       ))}
-      <p className="ui-actions">
+      <p className="ui-actions ui-actions--wrap">
         <Link href="/" className="ui-button ui-button--secondary">
           {t('home.back')}
         </Link>
+        {/* Свой отчёт в PDF (FR-RP-4): тексты отчётов — на русском (FR-LANG-9). */}
+        {items.length > 0 && (
+          <a href="/api/v1/me/results/export" className="ui-button ui-button--secondary" download>
+            {t('myResults.pdf')}
+          </a>
+        )}
       </p>
     </Shell>
   )
