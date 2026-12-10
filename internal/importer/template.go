@@ -12,7 +12,7 @@ import (
 const instructionSheet = "Инструкция"
 
 // IDWarning — предупреждение о колонке ID в шаблоне (заметка к ячейке и лист «Инструкция»).
-const IDWarning = "Для новых вопросов колонку ID оставьте пустой: номер присвоит система. Заполняйте её только для обновления уже загруженных вопросов (режим «добавить и обновить») и только их настоящими номерами из списка вопросов. Не нумеруйте строки: номер 1, 2, 3… совпадёт с чужими вопросами, и они будут перезаписаны."
+const IDWarning = "Для новых вопросов колонку ID оставьте пустой: номер присвоит система. Заполняйте её только для обновления уже загруженных вопросов (режим «обновить существующие») и только их настоящими номерами из списка вопросов. Не нумеруйте строки: номер 1, 2, 3… совпадёт с чужими вопросами, и они будут перезаписаны."
 
 // templateColumns — колонки листа «Вопросы» в порядке разд. 5.4; ID — последняя.
 func templateColumns() []string {
@@ -63,11 +63,11 @@ func instructionColumns() []instructionRow {
 		{ColCorrect, "да", "Номера правильных вариантов через «;» или «,». Номер должен указывать на заполненный вариант.", "1 или 1;3"},
 		{ColWeight, "нет", "Вес вопроса, по умолчанию 1. Дробная часть — через точку или запятую.", "2"},
 		{ColDifficulty, "нет", "Сложность: 1, 2 или 3.", "2"},
-		{ColImage, "нет", "Имя файла (или несколько через «;») из папки images/ ZIP-архива. Регистр букв не важен. В обычном .xlsx картинки не загружаются.", "otpusk.png"},
+		{ColImage, "нет", "Имя файла (или несколько через «;») из папки images/ ZIP-архива. Регистр букв не важен. В обычном .xlsx картинки не загружаются; исключение — имена из выгрузки (q<ID>_<номер>) в строке обновления: картинка остаётся прежней.", "otpusk.png"},
 		{ColExplanation, "нет", "Показывается в разборе после тестирования.", "Отпуск оформляется документом «Отпуск»."},
 		{ColExplanationK, "нет", "Пояснение на казахском; от русского не зависит.", ""},
 		{ColActive, "нет", "«да» или «нет», по умолчанию «да». Неактивный вопрос в тестирования не выдаётся.", "да"},
-		{ColID, "нет", "ТОЛЬКО ДЛЯ ОБНОВЛЕНИЯ. Номер вопроса в системе (колонка «№» в списке вопросов). Для новых вопросов оставьте пустым. Заполнено — в режиме «добавить и обновить» этот вопрос будет заменён строкой файла, поэтому не нумеруйте строки сами. Вопрос, который уже попадал в попытки, не обновляется.", "18342"},
+		{ColID, "нет", "ТОЛЬКО ДЛЯ ОБНОВЛЕНИЯ. Номер вопроса в системе (колонка «№» в списке вопросов). Для новых вопросов оставьте пустым. Заполнено — в режиме «обновить существующие» содержимое этого вопроса будет заменено строкой файла (тема, владелец, ПО и версии не меняются), поэтому не нумеруйте строки сами. В режиме «добавить новые» строки с ID пропускаются, в режиме «обновить существующие» — строки без ID. Вопрос, который уже попадал в попытки, не обновляется.", "18342"},
 	}
 }
 
@@ -76,10 +76,10 @@ func instructionNotes() []string {
 		"Как загружать",
 		"1. Заполните лист «Вопросы»: одна строка — один вопрос. Строки-примеры удалите или замените своими.",
 		"2. Чтобы добавить картинки, соберите ZIP-архив: файл .xlsx в корне и картинки в папке images/. Без картинок можно загружать один .xlsx.",
-		"3. В форме загрузки выберите правообладателя, тему, ПО и версии, режим и загрузите файл. Перед сохранением откроется предпросмотр с ошибками по строкам и колонкам.",
+		"3. В форме загрузки выберите режим. Для новых вопросов («добавить новые») выберите правообладателя, тему, ПО и версии; для обновления («обновить существующие») ничего выбирать не нужно — вопросы находятся по ID. Перед сохранением откроется предпросмотр с ошибками по строкам и колонкам.",
 		"",
 		"Что задаётся в форме, а не в файле",
-		"Владелец вопросов (клиент или библиотека организатора), тема, ПО и диапазон версий задаются в форме для всего файла. Колонок «Тема», «Клиент», «ПО», «Версия с», «Версия по» и «Авторские права» в файле нет: если вопросам нужны разные версии ПО, загрузите их разными файлами. Вопросы разных тем загружаются разными файлами.",
+		"Владелец вопросов (клиент или библиотека организатора), тема, ПО и диапазон версий новых вопросов задаются в форме для всего файла. Колонок «Тема», «Клиент», «ПО», «Версия с», «Версия по» и «Авторские права» в файле нет: если новым вопросам нужны разные версии ПО или темы, загрузите их разными файлами. При обновлении по ID всё это остаётся как у вопросов.",
 		"",
 		"Языки вопроса",
 		"Вопрос можно заполнить на русском, на казахском или на обоих языках. На каждом заполняемом языке нужны текст вопроса и все варианты ответа. Номера вариантов на двух языках совпадают. Пояснения на двух языках независимы и необязательны. Строка без единого языка — ошибка.",
@@ -95,6 +95,12 @@ func instructionNotes() []string {
 
 // Template собирает шаблон файла импорта.
 func Template() ([]byte, error) {
+	return workbook(templateExamples(), "Шаблон импорта вопросов", nil)
+}
+
+// workbook собирает книгу импорта: лист «Вопросы» со строками rows (значения по названиям
+// колонок) и лист «Инструкция» с заголовком title и абзацами intro перед таблицей колонок.
+func workbook(rows []map[string]string, title string, intro []string) ([]byte, error) {
 	f := excelize.NewFile()
 	defer f.Close()
 	if err := f.SetSheetName("Sheet1", sheetName); err != nil {
@@ -103,10 +109,10 @@ func Template() ([]byte, error) {
 	if _, err := f.NewSheet(instructionSheet); err != nil {
 		return nil, err
 	}
-	if err := fillQuestions(f); err != nil {
+	if err := fillQuestions(f, rows); err != nil {
 		return nil, err
 	}
-	if err := fillInstruction(f); err != nil {
+	if err := fillInstruction(f, title, intro); err != nil {
 		return nil, err
 	}
 	idx, err := f.GetSheetIndex(sheetName)
@@ -121,7 +127,7 @@ func Template() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func fillQuestions(f *excelize.File) error {
+func fillQuestions(f *excelize.File, rows []map[string]string) error {
 	cols := templateColumns()
 	last, err := excelize.CoordinatesToCellName(len(cols), 1)
 	if err != nil {
@@ -194,7 +200,7 @@ func fillQuestions(f *excelize.File) error {
 	if err := f.SetRowHeight(sheetName, 1, 32); err != nil {
 		return err
 	}
-	for r, example := range templateExamples() {
+	for r, example := range rows {
 		for i, name := range cols {
 			if v, ok := example[name]; ok {
 				cell, _ := excelize.CoordinatesToCellName(i+1, r+2)
@@ -236,8 +242,8 @@ func indexOf(list []string, v string) int {
 	return -1
 }
 
-func fillInstruction(f *excelize.File) error {
-	title, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Size: 13}})
+func fillInstruction(f *excelize.File, title string, intro []string) error {
+	titleStyle, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Size: 13}})
 	if err != nil {
 		return err
 	}
@@ -262,10 +268,10 @@ func fillInstruction(f *excelize.File) error {
 	set := func(col string, v string) error {
 		return f.SetCellStr(instructionSheet, fmt.Sprintf("%s%d", col, row), v)
 	}
-	if err := set("A", "Шаблон импорта вопросов"); err != nil {
+	if err := set("A", title); err != nil {
 		return err
 	}
-	if err := f.SetCellStyle(instructionSheet, "A1", "A1", title); err != nil {
+	if err := f.SetCellStyle(instructionSheet, "A1", "A1", titleStyle); err != nil {
 		return err
 	}
 	red, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Color: "C00000"}})
@@ -280,12 +286,32 @@ func fillInstruction(f *excelize.File) error {
 		return err
 	}
 	row = 3
+	for _, line := range intro {
+		cell := fmt.Sprintf("A%d", row)
+		if err := set("A", line); err != nil {
+			return err
+		}
+		if err := f.MergeCell(instructionSheet, cell, fmt.Sprintf("D%d", row)); err != nil {
+			return err
+		}
+		if err := f.SetCellStyle(instructionSheet, cell, cell, wrap); err != nil {
+			return err
+		}
+		if err := f.SetRowHeight(instructionSheet, row, rowHeight(line)); err != nil {
+			return err
+		}
+		row++
+	}
+	if len(intro) > 0 {
+		row++
+	}
+	headRow := row
 	for i, h := range []string{"Колонка", "Обязательна", "Описание", "Пример"} {
-		if err := f.SetCellStr(instructionSheet, fmt.Sprintf("%c%d", 'A'+i, row), h); err != nil {
+		if err := f.SetCellStr(instructionSheet, fmt.Sprintf("%c%d", 'A'+i, headRow), h); err != nil {
 			return err
 		}
 	}
-	if err := f.SetCellStyle(instructionSheet, fmt.Sprintf("A%d", row), fmt.Sprintf("D%d", row), head); err != nil {
+	if err := f.SetCellStyle(instructionSheet, fmt.Sprintf("A%d", headRow), fmt.Sprintf("D%d", headRow), head); err != nil {
 		return err
 	}
 	redWrap, err := f.NewStyle(&excelize.Style{
@@ -321,7 +347,7 @@ func fillInstruction(f *excelize.File) error {
 		}
 		// Заголовки разделов — короткие строки без точки в конце; абзацы объединяются по ширине таблицы.
 		if len([]rune(line)) < 40 && line[len(line)-1] != '.' {
-			if err := f.SetCellStyle(instructionSheet, fmt.Sprintf("A%d", row), fmt.Sprintf("A%d", row), title); err != nil {
+			if err := f.SetCellStyle(instructionSheet, fmt.Sprintf("A%d", row), fmt.Sprintf("A%d", row), titleStyle); err != nil {
 				return err
 			}
 		} else {

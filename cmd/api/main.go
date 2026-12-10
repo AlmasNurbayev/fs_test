@@ -106,7 +106,7 @@ func run() error {
 	go attempts.Run(ctx, log, finishInterval)
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Logger: log, DB: pool, Version: version, Readiness: readiness,
-		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
+		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Reports: service.NewReports(authSvc), Examinees: service.NewExaminees(authSvc),
 		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: images, Imports: service.NewImports(authSvc, images, cfg.TempDir, log), Tests: service.NewTests(authSvc),
 		Assignments: service.NewAssignments(authSvc, cfg.PublicURL),
 		Attempts:    attempts,

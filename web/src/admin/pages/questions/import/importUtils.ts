@@ -5,23 +5,34 @@ export type ImportRow = Schemas['ImportRow']
 export type ImportPreview = Schemas['ImportPreview']
 export type ImportProblem = Schemas['ImportProblem']
 
+/**
+ * Строку не загружают ни при каком выборе: сервер её пропускает или она ничего не меняет в
+ * вопросе (решение 111). Отметить такую строку нельзя.
+ */
+export function rowIdle(r: ImportRow): boolean {
+  return r.action === 'skip' || r.action === 'unchanged'
+}
+
 /** Ошибка (не предупреждение) в строке, которая будет сохранена: такую строку нужно исключить. */
 export function rowHasErrors(r: ImportRow): boolean {
-  return r.action !== 'skip' && r.problems.some((p) => !p.warning)
+  return !rowIdle(r) && r.problems.some((p) => !p.warning)
 }
 
 export interface Counts {
   create: number
   update: number
+  /** Строки с ID, совпадающие с вопросом: загрузка их не трогает. */
+  unchanged: number
   /** Строки, которые не загрузятся: пропущенные сервером, с ошибками и не отмеченные. */
   skip: number
 }
 
-/** Итог «будет создано N, обновлено M, пропущено K» по отмеченным строкам. */
+/** Итог «будет создано N, обновлено M, без изменений U, пропущено K» по отмеченным строкам. */
 export function countRows(rows: ImportRow[], included: ReadonlySet<number>): Counts {
-  const c: Counts = { create: 0, update: 0, skip: 0 }
+  const c: Counts = { create: 0, update: 0, unchanged: 0, skip: 0 }
   for (const r of rows) {
-    if (!included.has(r.line) || r.action === 'skip' || rowHasErrors(r)) c.skip++
+    if (r.action === 'unchanged') c.unchanged++
+    else if (!included.has(r.line) || r.action === 'skip' || rowHasErrors(r)) c.skip++
     else if (r.action === 'update') c.update++
     else c.create++
   }
@@ -33,9 +44,9 @@ export function canCommit(c: Counts): boolean {
   return c.create + c.update > 0
 }
 
-/** Строки, которые можно отметить: без ошибок и не пропущенные сервером (FR-IMP-3). */
+/** Строки, которые можно отметить: без ошибок, не пропущенные сервером и с изменениями (FR-IMP-3). */
 export function cleanLines(rows: ImportRow[]): number[] {
-  return rows.filter((r) => r.action !== 'skip' && !rowHasErrors(r)).map((r) => r.line)
+  return rows.filter((r) => !rowIdle(r) && !rowHasErrors(r)).map((r) => r.line)
 }
 
 /** Номера строк, которые не нужно загружать: сервер принимает список исключённых (FR-IMP-3). */
@@ -56,14 +67,17 @@ export function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} МБ`
 }
 
-export interface ImportFields {
-  mode: 'add' | 'add_update'
-  ownerClientId: number | null
-  topicId: number
-  softwareId: number | null
-  versionFromId: number | null
-  versionToId: number | null
-}
+/** Поля формы: для новых вопросов — владелец, тема, ПО и версии; для обновления — ничего (решение 113). */
+export type ImportFields =
+  | {
+      mode: 'add'
+      ownerClientId: number | null
+      topicId: number
+      softwareId: number | null
+      versionFromId: number | null
+      versionToId: number | null
+    }
+  | { mode: 'update' }
 
 /**
  * Тело загрузки: текстовые поля, а файл последним — сервер пишет его потоком на диск и
@@ -72,6 +86,10 @@ export interface ImportFields {
 export function uploadBody(f: ImportFields, file: File): FormData {
   const form = new FormData()
   form.append('mode', f.mode)
+  if (f.mode === 'update') {
+    form.append('file', file)
+    return form
+  }
   if (f.ownerClientId !== null) form.append('owner_client_id', String(f.ownerClientId))
   form.append('topic_id', String(f.topicId))
   if (f.softwareId !== null) form.append('software_id', String(f.softwareId))

@@ -162,7 +162,11 @@ func newImportWorld(t *testing.T) *importWorld {
 	return w
 }
 
+// form — поля формы загрузки. У «обновить существующие» полей, кроме режима, нет (решение 113).
 func (w *importWorld) form(mode string, change map[string]string) map[string]string {
+	if mode == "update" {
+		return map[string]string{"mode": mode}
+	}
 	f := map[string]string{"mode": mode, "topic_id": itoa(w.topic), "software_id": itoa(w.software), "version_from_id": itoa(w.v31)}
 	for k, v := range change {
 		if v == "" {
@@ -299,7 +303,7 @@ func TestImportOwner(t *testing.T) {
 	expect(t, w.adm.importUpload(f, "q.xlsx", data), http.StatusConflict, "client_archived")
 }
 
-// FR-IMP-5, FR-IMP-4, FR-Q-7: режимы «добавить» и «добавить и обновить», ID чужой темы,
+// FR-IMP-5, FR-IMP-4, FR-Q-7: режимы «добавить новые» и «обновить существующие» (решение 113), ID чужой темы,
 // использованный вопрос.
 func TestImportModes(t *testing.T) {
 	w := newImportWorld(t)
@@ -345,24 +349,35 @@ func TestImportModes(t *testing.T) {
 	}
 	expect(t, w.adm.do(http.MethodDelete, "/imports/"+itoa(int64(r.body["id"].(float64))), nil), http.StatusNoContent, "")
 
-	r = w.adm.importUpload(w.form("add_update", nil), "q.xlsx", data)
+	// «Обновить существующие» (решение 113): строки по ID, без формы; вопрос другой темы и без ПО
+	// обновляется в своей теме, строка без ID пропускается.
+	r = w.adm.importUpload(w.form("update", nil), "q.xlsx", data)
 	expect(t, r, http.StatusCreated, "")
 	sum = r.body["summary"].(map[string]any)
-	if sum["create"] != float64(1) || sum["update"] != float64(1) || sum["errors"] != float64(3) {
-		t.Fatalf("режим add_update: %v", r.body["summary"])
+	if sum["create"] != float64(0) || sum["update"] != float64(2) || sum["skip"] != float64(1) || sum["errors"] != float64(2) {
+		t.Fatalf("режим update: %v", r.body["summary"])
 	}
-	for line, want := range map[int]string{4: "ID:id_other_topic", 5: "ID:id_not_found", 6: "ID:question_used"} {
-		if got := rowProblems(r, line); !slices.Equal(got, []string{want}) {
-			t.Errorf("строка %d: %v, ждали %s", line, got, want)
+	if r.body["topic_id"] != nil || r.body["owner_client_id"] != nil || r.body["mode"] != "update" {
+		t.Errorf("запись импорта: %v", r.body)
+	}
+	for line, want := range map[int][]string{3: {"ID:id_missing"}, 4: nil, 5: {"ID:id_not_found"}, 6: {"ID:question_used"}} {
+		if got := rowProblems(r, line); !slices.Equal(got, want) {
+			t.Errorf("строка %d: %v, ждали %v", line, got, want)
 		}
 	}
 	imp := int64(r.body["id"].(float64))
 	expect(t, commit(w.adm, imp), http.StatusConflict, "import_has_errors")
-	r = commit(w.adm, imp, 4, 5, 6)
+	r = commit(w.adm, imp, 5, 6)
 	expect(t, r, http.StatusOK, "")
-	if r.body["created_count"] != float64(1) || r.body["updated_count"] != float64(1) {
+	if r.body["created_count"] != float64(0) || r.body["updated_count"] != float64(2) {
 		t.Fatalf("итог: %v", r.body)
 	}
+	if q := w.adm.do(http.MethodGet, "/questions/"+itoa(foreign), nil).body; q["text"] != "Чужая тема" || q["topic_id"] != float64(other) || q["software_id"] != nil {
+		t.Errorf("вопрос другой темы: тема и ПО должны остаться прежними: %v", q)
+	}
+	// Параметры формы у обновления не принимаются.
+	bad := w.adm.importUpload(map[string]string{"mode": "update", "topic_id": itoa(w.topic)}, "q.xlsx", data)
+	expect(t, bad, http.StatusUnprocessableEntity, "validation_failed")
 	q := w.adm.do(http.MethodGet, "/questions/"+itoa(oldID), nil)
 	if q.body["text"] != "Новый текст" {
 		t.Errorf("обновление: %v", q.body)

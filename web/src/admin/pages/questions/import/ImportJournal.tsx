@@ -57,8 +57,14 @@ export function ImportJournal() {
                   <div className="ui-muted">{formatSize(i.file_size)}</div>
                 </td>
                 <td>
-                  {i.topic_name}
-                  <div className="ui-muted">{i.owner_name ?? t('topics.library')}</div>
+                  {i.topic_name === null ? (
+                    <span className="ui-muted">{t('import.modeName.update')}</span>
+                  ) : (
+                    <>
+                      {i.topic_name}
+                      <div className="ui-muted">{i.owner_name ?? t('topics.library')}</div>
+                    </>
+                  )}
                 </td>
                 <td>
                   <Tag tone={STATUS_TONE[i.status]}>{t(`import.status.${i.status}`)}</Tag>

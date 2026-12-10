@@ -161,6 +161,19 @@ func (s *Clients) Delete(ctx context.Context, p *auth.Principal, id int64) error
 	})
 }
 
+// Managers — менеджеры, которые видят клиента: привязанные к нему и не ограниченные списком
+// клиентов (решение 114). Привязки меняет администратор в карточке пользователя, поэтому и
+// список — только ему.
+func (s *Clients) Managers(ctx context.Context, p *auth.Principal, id int64) ([]repo.ClientManager, error) {
+	if !p.Can(auth.PermUsersManage) {
+		return nil, apierr.ErrForbidden
+	}
+	if _, err := repo.GetClient(ctx, s.auth.pool, id); err != nil {
+		return nil, notFound(err)
+	}
+	return repo.ListClientManagers(ctx, s.auth.pool, id)
+}
+
 // requiredText — обязательная строка без пробелов по краям, не длиннее max символов.
 func requiredText(errs map[string]string, field, v string, max int) string {
 	v = strings.TrimSpace(v)

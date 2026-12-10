@@ -3,12 +3,14 @@ package httpapi
 import (
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/AlmasNurbayev/fs_test/internal/apierr"
 	"github.com/AlmasNurbayev/fs_test/internal/importer"
+	"github.com/AlmasNurbayev/fs_test/internal/logging"
 	"github.com/AlmasNurbayev/fs_test/internal/repo"
 	"github.com/AlmasNurbayev/fs_test/internal/service"
 )
@@ -23,8 +25,8 @@ type importDTO struct {
 	Mode          string     `json:"mode"`
 	OwnerClientID *int64     `json:"owner_client_id"`
 	OwnerName     *string    `json:"owner_name"`
-	TopicID       int64      `json:"topic_id"`
-	TopicName     string     `json:"topic_name"`
+	TopicID       *int64     `json:"topic_id"`
+	TopicName     *string    `json:"topic_name"`
 	SoftwareID    *int64     `json:"software_id"`
 	SoftwareName  *string    `json:"software_name"`
 	VersionFromID *int64     `json:"version_from_id"`
@@ -65,11 +67,12 @@ type importRowDTO struct {
 }
 
 type importSummaryDTO struct {
-	Create   int `json:"create"`
-	Update   int `json:"update"`
-	Skip     int `json:"skip"`
-	Errors   int `json:"errors"`
-	Warnings int `json:"warnings"`
+	Create    int `json:"create"`
+	Update    int `json:"update"`
+	Unchanged int `json:"unchanged"`
+	Skip      int `json:"skip"`
+	Errors    int `json:"errors"`
+	Warnings  int `json:"warnings"`
 }
 
 type importPreviewDTO struct {
@@ -82,7 +85,7 @@ type importPreviewDTO struct {
 // toPreview — запись импорта с разбором файла; у загруженного или отменённого разбора нет.
 func toPreview(pl service.ImportPreview) importPreviewDTO {
 	d := importPreviewDTO{importDTO: toImport(pl.Import), FileProblems: orEmpty(pl.FileProblems), Rows: []importRowDTO{},
-		Summary: importSummaryDTO{Create: pl.Summary.Create, Update: pl.Summary.Update, Skip: pl.Summary.Skip,
+		Summary: importSummaryDTO{Create: pl.Summary.Create, Update: pl.Summary.Update, Unchanged: pl.Summary.Unchanged, Skip: pl.Summary.Skip,
 			Errors: pl.Summary.Errors, Warnings: pl.Summary.Warnings}}
 	for _, r := range pl.Rows {
 		d.Rows = append(d.Rows, importRowDTO{Line: r.Line, Action: r.Action, QuestionID: r.QuestionID, Text: r.Text, Type: r.Type,
@@ -142,10 +145,10 @@ func (f importFormFields) form() (service.ImportForm, error) {
 	}
 	out := service.ImportForm{Mode: f.mode, OwnerClientID: num("owner_client_id", f.owner),
 		SoftwareID: num("software_id", f.software), VersionFromID: num("version_from_id", f.from), VersionToID: num("version_to_id", f.to)}
+	// Тема обязательна у «добавить новые»; у «обновить существующие» её нет (решение 113) —
+	// это проверяет сервис.
 	if topic := num("topic_id", f.topic); topic != nil {
 		out.TopicID = *topic
-	} else if errs["topic_id"] == "" {
-		errs["topic_id"] = "required"
 	}
 	if len(errs) > 0 {
 		return out, apierr.FieldErrors(errs)
@@ -310,4 +313,27 @@ func (h *importHandlers) template(w http.ResponseWriter, r *http.Request) {
 	header.Set("Content-Disposition", `attachment; filename="import-template.xlsx"`)
 	header.Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
+}
+
+// export — GET /topics/{topicId}/export: вопросы темы файлом для повторного импорта (FR-IMP-9).
+func (h *importHandlers) export(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "topicId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	out, err := h.svc.ExportTopic(r.Context(), PrincipalFrom(r.Context()), id)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	header := w.Header()
+	header.Set("Content-Type", out.ContentType)
+	// mime кодирует кириллицу в filename* (RFC 6266), браузеры сохраняют файл под названием темы.
+	header.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": out.FileName}))
+	header.Set("Cache-Control", "no-store")
+	if err := out.Write(w); err != nil {
+		// Заголовки уже отправлены: файл оборвётся, а причина останется в логе.
+		logging.FromContext(r.Context()).Error("выгрузка вопросов темы", "topic_id", id, "err", err)
+	}
 }

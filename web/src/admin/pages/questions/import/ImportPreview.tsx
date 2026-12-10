@@ -14,7 +14,7 @@ import { SwitchInput } from '../../../ui/inputs'
 import { ConfirmButton } from '../../../ui/overlays'
 import { Pagination } from '../../../ui/Pagination'
 import { toast } from '../../../ui/toast'
-import { canCommit, cleanLines, countRows, excludedLines, rowHasErrors, type ImportPreview, type ImportProblem } from './importUtils'
+import { canCommit, cleanLines, countRows, excludedLines, type ImportPreview, type ImportProblem, rowHasErrors, rowIdle } from './importUtils'
 import { SelectionToolbar } from './SelectionToolbar'
 
 /** Текст проблемы строки: свои тексты импорта, затем общие тексты полей вопроса. */
@@ -100,14 +100,19 @@ export function ImportPreviewView({ preview, onDone }: { preview: ImportPreview;
   return (
     <div className="fs-import-preview">
       <dl className="fs-import-params">
-        <dt>{t('import.owner')}</dt>
-        <dd>{preview.owner_name ?? t('topics.library')}</dd>
-        <dt>{t('import.topic')}</dt>
-        <dd>{preview.topic_name}</dd>
-        <dt>{t('question.software')}</dt>
-        <dd>{preview.software_name ?? t('question.noSoftware')}</dd>
         <dt>{t('import.mode')}</dt>
-        <dd>{t(preview.mode === 'add' ? 'import.modeAdd' : 'import.modeAddUpdate')}</dd>
+        <dd>{t(`import.modeName.${preview.mode}`)}</dd>
+        {/* У обновления по ID нет владельца, темы и ПО: они остаются как у вопросов (решение 113). */}
+        {preview.mode === 'add' && (
+          <>
+            <dt>{t('import.owner')}</dt>
+            <dd>{preview.owner_name ?? t('topics.library')}</dd>
+            <dt>{t('import.topic')}</dt>
+            <dd>{preview.topic_name}</dd>
+            <dt>{t('question.software')}</dt>
+            <dd>{preview.software_name ?? t('question.noSoftware')}</dd>
+          </>
+        )}
         <dt>{t('import.file')}</dt>
         <dd>{preview.file_name}</dd>
       </dl>
@@ -123,7 +128,7 @@ export function ImportPreviewView({ preview, onDone }: { preview: ImportPreview;
         </Alert>
       )}
 
-      {preview.mode === 'add_update' && counts.update > 0 && (
+      {preview.mode !== 'add' && counts.update > 0 && (
         <Alert tone="warning" title={t('import.updateConfirm', { n: counts.update })}>
           {t('import.updateConfirmHint')}
         </Alert>
@@ -131,6 +136,7 @@ export function ImportPreviewView({ preview, onDone }: { preview: ImportPreview;
 
       <p className="fs-import-summary" aria-live="polite">
         {t('import.summary', { create: counts.create, update: counts.update, skip: counts.skip })}
+        {counts.unchanged > 0 && <> {t('import.summaryUnchanged', { n: counts.unchanged })}</>}
         {errorRows > 0 && <Tag tone="error">{t('import.errorsLeft', { n: errorRows })}</Tag>}
       </p>
 
@@ -161,7 +167,7 @@ export function ImportPreviewView({ preview, onDone }: { preview: ImportPreview;
                       className="ui-checkbox"
                       aria-label={t('import.includeRow', { n: r.line })}
                       isSelected={on}
-                      isDisabled={r.action === 'skip' || rowHasErrors(r)}
+                      isDisabled={rowIdle(r) || rowHasErrors(r)}
                       onChange={(v) => toggle(r.line, v)}
                     >
                       <span className="ui-checkbox__box" aria-hidden="true" />
@@ -171,7 +177,7 @@ export function ImportPreviewView({ preview, onDone }: { preview: ImportPreview;
                   <td>
                     {rowHasErrors(r) ? (
                       <Tag tone="error">{t('import.action.error')}</Tag>
-                    ) : !on && r.action !== 'skip' ? (
+                    ) : !on && !rowIdle(r) ? (
                       <Tag>{t('import.action.excluded')}</Tag>
                     ) : (
                       <Tag tone={r.action === 'create' ? 'success' : r.action === 'update' ? 'accent' : undefined}>{t(`import.action.${r.action}`)}</Tag>

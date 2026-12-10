@@ -547,6 +547,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/managers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Менеджеры, которые видят клиента (FR-ROLE-2, решение 114)
+         * @description Только администратору. Менеджеры, привязанные к клиенту, и менеджеры без привязок —
+         *     они видят всех клиентов (`all_clients = true`), в том числе заблокированные
+         *     (`is_active = false`). Сначала привязанные, затем по ФИО. Привязки меняются в
+         *     `PUT /users/{userId}` (`client_ids`).
+         */
+        get: operations["listClientManagers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/examinees": {
         parameters: {
             query?: never;
@@ -1120,23 +1145,33 @@ export interface paths {
          * Загрузить файл импорта и получить предпросмотр (FR-IMP-1, FR-IMP-3, FR-IMP-4)
          * @description `multipart/form-data`: сначала текстовые поля формы, **последним — файл** `file` (он пишется потоком на диск).
          *     Файл — `.xlsx` (до 20 МБ) или `.zip` (до 200 МБ) с книгой в корне и картинками в `images/`; тип
-         *     определяется по содержимому. Вопросы файла становятся материалом владельца темы: `owner_client_id`
+         *     определяется по содержимому.
+         *
+         *     Режим `add` («добавить новые»): вопросы файла становятся материалом владельца темы: `owner_client_id`
          *     не задан — библиотека организатора, иначе клиент (он должен быть активен, `409 client_archived`);
          *     тема должна принадлежать тому же владельцу (`fields.topic_id = foreign_owner`) и не быть в архивной
          *     ветке (`409 topic_archived`). ПО и версии проверяются как у вопроса (FR-Q-11) и задаются только
          *     формой для всего файла: колонок версий в файле нет (старые колонки `Версия с`, `Версия по` дают
-         *     предупреждение `unknown_column` и не используются).
+         *     предупреждение `unknown_column` и не используются). Строки с `ID` пропускаются (`id_skipped`).
+         *
+         *     Режим `update` («обновить существующие», решение 113): параметров формы нет — `owner_client_id`,
+         *     `topic_id`, `software_id` и версии не передаются (иначе `422`, `fields.<поле> = invalid`). Строка
+         *     с `ID` обновляет содержимое этого вопроса; его тема, владелец, ПО и версии не меняются и с файлом
+         *     не сверяются. Вопрос должен быть виден пользователю (`id_not_found`). Строка без `ID` пропускается
+         *     (`id_missing`). Новые картинки из архива сохраняются за владельцем вопроса.
          *
          *     Ничего из вопросов не сохраняется: в ответе — запись импорта в состоянии `preview` и разбор файла:
-         *     по каждой строке действие (`create`, `update`, `skip`), номер строки Excel и проблемы с названием
+         *     по каждой строке действие (`create`, `update`, `unchanged`, `skip`), номер строки Excel и проблемы с названием
          *     колонки. Проблема с `warning = true` не мешает загрузке. Проблемы строки (`problems[].code`):
          *     разбора — `invalid_number`, `invalid_type`, `invalid_active`, `invalid_correct`,
          *     `correct_range`, `correct_repeat`, `option_gap`, `image_missing`, `image_repeat`, `images_count`,
-         *     `images_no_archive`, `id_repeat`; содержимого вопроса (как у формы вопроса) — `any_language`,
+         *     `images_no_archive`, `id_repeat` (в строке обновления имя картинки из выгрузки этого вопроса —
+         *     `q<ID>_<номер>.<расширение>` — без файла в загрузке оставляет прежнюю картинку и этих проблем
+         *     не даёт, решение 112); содержимого вопроса (как у формы вопроса) — `any_language`,
          *     `language_text`, `options_ru`, `options_kk`, `options_count`, `no_correct`, `single_correct`,
-         *     `option_text`, `too_long`, `invalid`; по справочникам и банку — `id_not_found`, `id_other_owner`, `id_other_topic`,
-         *     `id_other_software`, `question_used`, `image_too_large`, `image_not_image`, `image_side_too_large`;
-         *     предупреждения — `unknown_column`, `id_skipped` (режим `add`: строка с `ID` пропускается).
+         *     `option_text`, `too_long`, `invalid`; по банку — `id_not_found`, `question_used`, `image_too_large`,
+         *     `image_not_image`, `image_side_too_large`; предупреждения — `unknown_column`, `id_skipped` (режим
+         *     `add`: строка с `ID` пропускается), `id_missing` (режим `update`: строка без `ID` пропускается).
          *
          *     Файл не годится целиком — `422 import_file_invalid`, `details.code` называет причину: `not_spreadsheet`,
          *     `zip_unsafe_path`, `zip_too_many_entries`, `zip_too_large`, `zip_no_xlsx`, `zip_many_xlsx`,
@@ -1163,6 +1198,34 @@ export interface paths {
          *     (описание колонок, правила языков и лимиты). Лист «Инструкция» при импорте игнорируется.
          */
         get: operations["getImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topicId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Выгрузка вопросов темы для повторного импорта (FR-IMP-9)
+         * @description Вопросы одной темы без подтем в формате импорта: лист «Вопросы» с теми же колонками, что в
+         *     шаблоне, колонка `ID` заполнена, отключённые вопросы — с «Активен» = «нет»; лист «Инструкция»
+         *     объясняет, как загрузить файл обратно. ПО и версии не выгружаются (решение 104). Если у
+         *     вопросов нет картинок — `.xlsx`, иначе `.zip` с книгой в корне и картинками в `images/`.
+         *     Имя файла — по названию темы (`Content-Disposition`, `filename*` в UTF-8). Тема клиента
+         *     выгружается тем, кто видит клиента (FR-OWN-4), иначе `404`; выгрузка пишется в журнал
+         *     действий (`topic.export`).
+         */
+        get: operations["exportTopicQuestions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1562,6 +1625,78 @@ export interface paths {
         };
         /** Сотрудники и значения по умолчанию для назначения (FR-AS-1, FR-AS-2) */
         get: operations["getAssignmentForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Попытки с фильтрами (FR-R-1)
+         * @description Право «Персональный отчёт» (`reports.personal`), только свои клиенты (FR-RA-2, решение 114).
+         *     По умолчанию — сначала последние начатые; аннулированные показываются с пометкой
+         *     (`annulment`), `annulled=false` их скрывает (FR-AN-4). Период — по времени старта,
+         *     `from` включительно, `to` — не включительно. Каждый просмотр пишется в журнал (FR-RA-3).
+         */
+        get: operations["listAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Детализация попытки (FR-RP-3, FR-LANG-7)
+         * @description Право «Детализация попытки» (`reports.attempt_details`); чужой клиент — 404. Вопросы в порядке
+         *     выдачи с текстами на обоих языках (язык попытки — `lang`), варианты в порядке показа с выбором
+         *     тестируемого и баллы. Правильность вариантов (`correct`) и пояснения — только с правом
+         *     «Правильные ответы» (`show_correct = true`), иначе `correct` и пояснения — null. Картинки —
+         *     `GET /images/{imageId}`. Просмотр пишется в журнал (FR-RA-3).
+         */
+        get: operations["getAttemptReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attempts/{attemptId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Журнал событий попытки (FR-AC-9)
+         * @description Право «Журнал событий попытки» (`reports.attempt_events`); чужой клиент — 404. События по
+         *     времени, не больше 5000. Просмотр пишется в журнал (FR-RA-3).
+         */
+        get: operations["listAttemptEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2052,6 +2187,142 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        AttemptRow: {
+            id: components["schemas"]["Id"];
+            assignment_id: components["schemas"]["Id"];
+            number: number;
+            /** @enum {string} */
+            status: "in_progress" | "finished";
+            lang: components["schemas"]["Lang"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            deadline_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @enum {string|null} */
+            finish_reason: "user" | "timeout" | "admin" | null;
+            spent_sec: number | null;
+            score: number | null;
+            max_score: number | null;
+            percent: number | null;
+            passed: boolean | null;
+            /** @description Аннулирование (FR-AN-4); null — результат действителен */
+            annulment: {
+                /** Format: date-time */
+                at: string;
+                by: string | null;
+                reason: string;
+            } | null;
+            examinee_id: components["schemas"]["Id"];
+            full_name: string;
+            login: string;
+            /** @description Должность на момент попытки (FR-CL-8) */
+            position: string | null;
+            department: string | null;
+            client_id: components["schemas"]["Id"];
+            client_name: string;
+            project_id: components["schemas"]["Id"];
+            project_name: string;
+            test_id: components["schemas"]["Id"];
+            test_name: string | null;
+            test_name_kk: string | null;
+            /** @enum {string} */
+            pass_mode: "percent" | "points";
+            pass_score: number;
+            training_group: string | null;
+        };
+        AttemptReview: {
+            id: components["schemas"]["Id"];
+            assignment_id: components["schemas"]["Id"];
+            number: number;
+            /** @enum {string} */
+            status: "in_progress" | "finished";
+            lang: components["schemas"]["Lang"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            deadline_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @enum {string|null} */
+            finish_reason: "user" | "timeout" | "admin" | null;
+            spent_sec: number | null;
+            score: number | null;
+            max_score: number | null;
+            percent: number | null;
+            passed: boolean | null;
+            annulment: {
+                /** Format: date-time */
+                at: string;
+                by: string | null;
+                reason: string;
+            } | null;
+            examinee_id: components["schemas"]["Id"];
+            full_name: string;
+            login: string;
+            position: string | null;
+            department: string | null;
+            client_id: components["schemas"]["Id"];
+            client_name: string;
+            project_id: components["schemas"]["Id"];
+            project_name: string;
+            test_id: components["schemas"]["Id"];
+            test_name: string | null;
+            test_name_kk: string | null;
+            /** @enum {string} */
+            pass_mode: "percent" | "points";
+            pass_score: number;
+            training_group: string | null;
+            /** @description Видны ли правильные ответы и пояснения (право `reports.correct_answers`) */
+            show_correct: boolean;
+            questions: components["schemas"]["ReviewQuestion"][];
+        };
+        ReviewQuestion: {
+            position: number;
+            question_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            status: "not_issued" | "issued" | "answered" | "skipped";
+            flagged: boolean;
+            /** Format: date-time */
+            issued_at: string | null;
+            /** Format: date-time */
+            answered_at: string | null;
+            /** @description Баллы за вопрос; null — попытка не завершена */
+            score: number | null;
+            weight: number;
+            /** @enum {string} */
+            type: "single" | "multi";
+            text: string | null;
+            text_kk: string | null;
+            explanation: string | null;
+            explanation_kk: string | null;
+            image_ids: components["schemas"]["Id"][];
+            options: {
+                key: string;
+                text: string | null;
+                text_kk: string | null;
+                selected: boolean;
+                correct: boolean | null;
+            }[];
+        };
+        AttemptEvent: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            type: "start" | "issue" | "reopen" | "answer" | "skip" | "flag" | "unflag" | "finish" | "timeout" | "admin_finish";
+            position: number | null;
+            payload: {
+                [key: string]: unknown;
+            };
+            seq: number | null;
+            /** Format: date-time */
+            at: string;
+            ip: string | null;
+            user_agent: string | null;
+            /** Format: int64 */
+            session_id: number | null;
+        };
         AssignmentList: {
             items: components["schemas"]["Assignment"][];
             total: number;
@@ -2530,16 +2801,24 @@ export interface components {
             id: components["schemas"]["Id"];
             /** @enum {string} */
             status: "preview" | "committed" | "cancelled" | "failed";
-            /** @enum {string} */
-            mode: "add" | "add_update";
+            /**
+             * @description `add` — добавить новые, `update` — обновить существующие (решение 113); `add_update` — прежний
+             *     режим «добавить и обновить», только у записей, загруженных раньше
+             * @enum {string}
+             */
+            mode: "add" | "update" | "add_update";
             /**
              * Format: int64
-             * @description Правообладатель; null — библиотека организатора
+             * @description Правообладатель; null — библиотека организатора (или режим `update`, у него владельца нет)
              */
             owner_client_id: number | null;
             owner_name: string | null;
-            topic_id: components["schemas"]["Id"];
-            topic_name: string;
+            /**
+             * Format: int64
+             * @description Тема новых вопросов; null — режим `update`
+             */
+            topic_id: number | null;
+            topic_name: string | null;
             /** Format: int64 */
             software_id: number | null;
             software_name: string | null;
@@ -2552,6 +2831,7 @@ export interface components {
             file_size: number;
             created_count: number;
             updated_count: number;
+            /** @description Пропущенные и исключённые строки, в том числе строки без изменений (решение 111) */
             skipped_count: number;
             error_count: number;
             uploaded_by: components["schemas"]["Id"];
@@ -2579,8 +2859,13 @@ export interface components {
         ImportRow: {
             /** @description Номер строки в Excel */
             line: number;
-            /** @enum {string} */
-            action: "create" | "update" | "skip";
+            /**
+             * @description `unchanged` — строка с ID совпадает с вопросом (тексты, тип, вес, сложность, пояснения,
+             *     варианты, картинки по содержимому, активность, ПО и версии из формы): вопрос не
+             *     обновляется, `updated_at` и история не меняются (решение 111).
+             * @enum {string}
+             */
+            action: "create" | "update" | "unchanged" | "skip";
             /**
              * Format: int64
              * @description Обновляемый вопрос
@@ -2596,6 +2881,11 @@ export interface components {
         ImportSummary: {
             create: number;
             update: number;
+            /**
+             * @description Строки с ID, которые ничего не меняют в вопросе (решение 111): загрузка их не трогает.
+             *     У загруженного импорта — 0: в журнале они входят в `skip`.
+             */
+            unchanged: number;
             skip: number;
             /** @description Строки с ошибками */
             errors: number;
@@ -2813,6 +3103,14 @@ export interface components {
             examinee: components["schemas"]["Examinee"];
             /** @description Новые сверху */
             history: components["schemas"]["JobRecord"][];
+        };
+        ClientManager: {
+            id: components["schemas"]["Id"];
+            login: string;
+            full_name: string;
+            is_active: boolean;
+            /** @description Менеджер не ограничен списком клиентов и видит всех */
+            all_clients: boolean;
         };
         User: {
             id: components["schemas"]["Id"];
@@ -3891,6 +4189,34 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listClientManagers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Менеджеры клиента */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ClientManager"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listExaminees: {
@@ -5007,18 +5333,21 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /**
-                     * @description `add` — только новые: строки с `ID` пропускаются; `add_update` — строки с `ID` обновляют
-                     *     существующие вопросы (FR-IMP-5)
+                     * @description `add` — добавить новые: строки с `ID` пропускаются; `update` — обновить существующие
+                     *     по `ID`, строки без `ID` пропускаются (FR-IMP-5, решение 113)
                      * @enum {string}
                      */
-                    mode: "add" | "add_update";
+                    mode: "add" | "update";
                     /**
                      * Format: int64
                      * @description Клиент-правообладатель; не задан — библиотека организатора
                      */
                     owner_client_id?: number;
-                    /** Format: int64 */
-                    topic_id: number;
+                    /**
+                     * Format: int64
+                     * @description Обязательна в режиме `add`, в режиме `update` не передаётся
+                     */
+                    topic_id?: number;
                     /** Format: int64 */
                     software_id?: number;
                     /** Format: int64 */
@@ -5068,6 +5397,33 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    exportTopicQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Файл выгрузки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "application/zip": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getImport: {
@@ -5733,6 +6089,106 @@ export interface operations {
                     "application/json": components["schemas"]["AssignmentForm"];
                 };
             };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAttempts: {
+        parameters: {
+            query?: {
+                client_id?: components["schemas"]["Id"];
+                project_id?: components["schemas"]["Id"];
+                test_id?: components["schemas"]["Id"];
+                assignment_id?: components["schemas"]["Id"];
+                examinee_id?: components["schemas"]["Id"];
+                /** @description Учебная группа целиком */
+                training_group?: string;
+                /** @description ФИО или логин */
+                q?: string;
+                from?: string;
+                to?: string;
+                status?: "in_progress" | "finished";
+                passed?: boolean;
+                /** @description true — только аннулированные, false — без них; не задан — все */
+                annulled?: boolean;
+                /** @description По умолчанию `-started_at` */
+                sort?: "started_at" | "-started_at" | "finished_at" | "-finished_at" | "full_name" | "-full_name" | "percent" | "-percent";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AttemptRow"][];
+                        total: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getAttemptReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptReview"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAttemptEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AttemptEvent"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

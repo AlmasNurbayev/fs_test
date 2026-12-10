@@ -79,7 +79,7 @@ func newEnvRate(t *testing.T, rate int) *env {
 	pub, _ := url.Parse(e.srv.URL)
 	e.srv.Config.Handler = NewRouter(Deps{
 		Logger: discardLogger(), DB: pool, Version: "test",
-		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Examinees: service.NewExaminees(authSvc),
+		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Reports: service.NewReports(authSvc), Examinees: service.NewExaminees(authSvc),
 		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: images, Imports: service.NewImports(authSvc, images, e.importDir, discardLogger()), Tests: service.NewTests(authSvc),
 		Assignments: service.NewAssignments(authSvc, pub), Attempts: e.attempts, PublicURL: pub, CookieSecure: false,
 		AttemptRate: rate,

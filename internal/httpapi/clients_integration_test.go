@@ -205,3 +205,47 @@ func TestClientsScope(t *testing.T) {
 	expect(t, author.do(http.MethodPost, "/clients", map[string]any{"code": "x" + tag, "name": "Х"}),
 		http.StatusForbidden, "forbidden")
 }
+
+// FR-ROLE-2, решение 114: кто из менеджеров видит клиента — привязанные и не ограниченные.
+func TestClientManagers(t *testing.T) {
+	e := newEnv(t)
+	login, password := e.admin()
+	adm := e.client()
+	expect(t, adm.login(login, password), http.StatusOK, "")
+	tag := unique()
+	own := newClient(t, adm, "cm"+tag, "Свой "+tag)
+	other := newClient(t, adm, "co"+tag, "Чужой "+tag)
+	meID := func(c *client) float64 { return c.do(http.MethodGet, "/me", nil).body["id"].(float64) }
+
+	bound := e.staff(adm, []string{"manager"}, []int64{own, other})
+	foreign := e.staff(adm, []string{"manager"}, []int64{other})
+	free := e.staff(adm, []string{"manager"}, nil)
+	boundID, foreignID, freeID := meID(bound), meID(foreign), meID(free)
+
+	r := adm.do(http.MethodGet, "/clients/"+itoa(own)+"/managers", nil)
+	expect(t, r, http.StatusOK, "")
+	found := map[float64]map[string]any{}
+	firstFree := -1
+	for i, it := range r.body["items"].([]any) {
+		m := it.(map[string]any)
+		found[m["id"].(float64)] = m
+		if m["all_clients"] == true && firstFree < 0 {
+			firstFree = i
+		} else if m["all_clients"] == false && firstFree >= 0 {
+			t.Errorf("привязанные менеджеры должны идти первыми: %v", r.body["items"])
+		}
+	}
+	if m := found[boundID]; m == nil || m["all_clients"] != false {
+		t.Errorf("привязанный менеджер: %v", m)
+	}
+	if m := found[freeID]; m == nil || m["all_clients"] != true {
+		t.Errorf("менеджер без привязок: %v", m)
+	}
+	if found[foreignID] != nil {
+		t.Error("менеджер другого клиента не должен быть в списке")
+	}
+
+	// Список — только администратору: привязки меняет он.
+	expect(t, bound.do(http.MethodGet, "/clients/"+itoa(own)+"/managers", nil), http.StatusForbidden, "forbidden")
+	expect(t, adm.do(http.MethodGet, "/clients/999999999/managers", nil), http.StatusNotFound, "not_found")
+}

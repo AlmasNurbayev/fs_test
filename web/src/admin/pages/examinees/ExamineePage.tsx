@@ -4,10 +4,11 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'wouter'
 
-import { api, isApiError, unwrap, type ExamineeCard } from '@shared/api'
+import { api, can, isApiError, unwrap, type ExamineeCard } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
 import { formatDate, formatDateTime } from '@shared/format'
 import { emailOrNull, examineeSchema, jobSchema, textOrNull, type ExamineeForm, type JobForm } from '@shared/schemas'
+import { useMe } from '@shared/session'
 
 import { OneTimePassword } from '../../components/OneTimePassword'
 import { UserSessionsCard } from '../../components/UserSessionsCard'
@@ -24,6 +25,7 @@ const key = (id: number) => ['examinees', 'card', id]
 /** Карточка сотрудника клиента: данные, блокировка, история должностей, пароль (FR-CL-4, FR-CL-8). */
 export default function ExamineePage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
+  const me = useMe().data
   const card = useQuery({
     queryKey: key(id),
     queryFn: () => unwrap(api.GET('/examinees/{examineeId}', { params: { path: { examineeId: id } } })),
@@ -43,6 +45,14 @@ export default function ExamineePage({ id }: { id: number }) {
       >
         <p className="ui-muted">
           {t('examinee.login')}: <b>{x.login}</b> · {t('user.lastLogin', { at: formatDateTime(x.last_login_at) })}
+          {can(me, 'reports.personal') && (
+            <>
+              {' · '}
+              <Link href={`/results?examinee=${x.id}`} className="ui-link">
+                {t('examinee.results')}
+              </Link>
+            </>
+          )}
         </p>
         <EditForm key={x.updated_at} card={card.data} />
       </Card>

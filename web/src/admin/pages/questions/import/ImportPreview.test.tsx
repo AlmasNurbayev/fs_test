@@ -45,7 +45,7 @@ const preview: ImportPreview = {
   uploaded_by_name: 'Админ',
   created_at: '2026-12-09T10:00:00Z',
   committed_at: null,
-  summary: { create: 2, update: 0, skip: 0, errors: 1, warnings: 0 },
+  summary: { create: 2, update: 0, unchanged: 0, skip: 0, errors: 1, warnings: 0 },
   file_problems: [],
   rows: [row(2, 'create'), row(3, 'create', [{ row: 3, column: 'Вопрос', code: 'any_language' }]), row(4, 'create')],
 }

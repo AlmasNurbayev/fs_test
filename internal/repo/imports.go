@@ -17,8 +17,12 @@ const (
 	ImportCancelled = "cancelled" //nolint:misspell // значение CHECK-ограничения в 000001_init
 	ImportFailed    = "failed"
 
-	ImportModeAdd       = "add"
+	ImportModeAdd = "add"
+	// ImportModeAddUpdate — прежний режим «добавить и обновить»: остался только у загруженных
+	// раньше записей журнала, новые импорты его не используют (решение 113).
 	ImportModeAddUpdate = "add_update"
+	// ImportModeUpdate — «обновить существующие»: вопросы по ID, без темы, владельца и ПО.
+	ImportModeUpdate = "update"
 )
 
 // Import — запись журнала импортов: параметры формы, исходный файл и итог.
@@ -28,8 +32,8 @@ type Import struct {
 	Mode          string
 	OwnerClientID *int64
 	OwnerName     *string
-	TopicID       int64
-	TopicName     string
+	TopicID       *int64 // nil — режим «обновить существующие» (решение 113)
+	TopicName     *string
 	SoftwareID    *int64
 	SoftwareName  *string
 	VersionFromID *int64
@@ -53,7 +57,7 @@ const importSelect = `SELECT i.id, i.status, i.mode, i.owner_client_id, cl.name,
        i.version_from_id, i.version_to_id, i.file_name, i.file_path, i.file_size, i.file_sha256,
        i.created_cnt, i.updated_cnt, i.skipped_cnt, i.error_cnt, i.report, i.uploaded_by, u.full_name, i.created_at, i.committed_at
 FROM imports i
-JOIN topics t ON t.id = i.topic_id
+LEFT JOIN topics t ON t.id = i.topic_id
 JOIN users u ON u.id = i.uploaded_by
 LEFT JOIN clients cl ON cl.id = i.owner_client_id
 LEFT JOIN software s ON s.id = i.software_id`

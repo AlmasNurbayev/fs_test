@@ -162,3 +162,30 @@ func (h *clientHandlers) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+type clientManagerDTO struct {
+	ID         int64  `json:"id"`
+	Login      string `json:"login"`
+	FullName   string `json:"full_name"`
+	IsActive   bool   `json:"is_active"`
+	AllClients bool   `json:"all_clients"`
+}
+
+// managers — GET /clients/{clientId}/managers: кто из менеджеров видит клиента (решение 114).
+func (h *clientHandlers) managers(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "clientId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	list, err := h.clients.Managers(r.Context(), PrincipalFrom(r.Context()), id)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	items := make([]clientManagerDTO, len(list))
+	for i, m := range list {
+		items[i] = clientManagerDTO{ID: m.ID, Login: m.Login, FullName: m.FullName, IsActive: m.IsActive, AllClients: m.AllClients}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}

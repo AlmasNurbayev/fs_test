@@ -21,29 +21,37 @@ import { NewTopicModal } from './NewTopicModal'
 const MAX_XLSX = 20 * 1024 * 1024
 const MAX_ZIP = 200 * 1024 * 1024
 
-// Права и режим выбираются осознанно: значения по умолчанию у прав нет (FR-IMP-1).
+// Права выбираются осознанно: значения по умолчанию у них нет (FR-IMP-1). Права, тема, ПО и
+// версии нужны только для новых вопросов: «обновить существующие» находит вопросы по ID и их
+// не меняет (решение 113).
 const schema = z
   .object({
-    rights: z.enum(['yes', 'no'], 'required'),
+    rights: z.enum(['yes', 'no']).optional(),
     client_id: z.string(),
-    topic_id: z.string().min(1, 'required'),
+    topic_id: z.string(),
     software_id: z.string(),
     version_from_id: z.string(),
     version_to_id: z.string(),
-    mode: z.enum(['add', 'add_update']),
+    mode: z.enum(['add', 'update']),
   })
   .check((ctx) => {
     const v = ctx.value
-    if (v.rights === 'yes' && v.client_id === '') ctx.issues.push({ code: 'custom', input: v, path: ['client_id'], message: 'required' })
-    if (v.software_id !== '' && v.version_from_id === '') {
-      ctx.issues.push({ code: 'custom', input: v, path: ['version_from_id'], message: 'required' })
-    }
+    if (v.mode === 'update') return
+    const required = (path: 'rights' | 'client_id' | 'topic_id' | 'version_from_id') =>
+      ctx.issues.push({ code: 'custom', input: v, path: [path], message: 'required' })
+    if (v.rights === undefined) required('rights')
+    if (v.topic_id === '') required('topic_id')
+    if (v.rights === 'yes' && v.client_id === '') required('client_id')
+    if (v.software_id !== '' && v.version_from_id === '') required('version_from_id')
   })
 type Form = z.infer<typeof schema>
 
 const FIELDS = ['topic_id', 'software_id', 'version_from_id', 'version_to_id', 'mode'] as const
 
-/** Шаг 1 импорта: владелец, тема, ПО, версии, режим и файл (раздел 5.3 требований). */
+/**
+ * Шаг 1 импорта: режим, затем для новых вопросов — владелец, тема, ПО и версии, и файл
+ * (раздел 5.3 требований). Для обновления существующих — только файл (решение 113).
+ */
 export function ImportForm({ onUploaded }: { onUploaded: (importId: number) => void }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
@@ -67,14 +75,16 @@ export function ImportForm({ onUploaded }: { onUploaded: (importId: number) => v
     mutationFn: (v: Form) => {
       if (!file) throw new Error('no file')
       const body = uploadBody(
-        {
-          mode: v.mode,
-          ownerClientId,
-          topicId: Number(v.topic_id),
-          softwareId: v.software_id ? Number(v.software_id) : null,
-          versionFromId: v.version_from_id ? Number(v.version_from_id) : null,
-          versionToId: v.version_to_id ? Number(v.version_to_id) : null,
-        },
+        v.mode === 'update'
+          ? { mode: 'update' }
+          : {
+              mode: 'add',
+              ownerClientId,
+              topicId: Number(v.topic_id),
+              softwareId: v.software_id ? Number(v.software_id) : null,
+              versionFromId: v.version_from_id ? Number(v.version_from_id) : null,
+              versionToId: v.version_to_id ? Number(v.version_to_id) : null,
+            },
         file,
       )
       return unwrap(api.POST('/imports', { body: body as never }))
@@ -117,72 +127,78 @@ export function ImportForm({ onUploaded }: { onUploaded: (importId: number) => v
       <form noValidate onSubmit={submit} className="fs-import-form">
         <RadioGroupField
           control={control}
-          name="rights"
-          label={t('import.rights')}
-          hint={t('import.rightsHint')}
-          options={[
-            { value: 'yes', label: t('common.yes') },
-            { value: 'no', label: t('import.rightsNo') },
-          ]}
-          required
-        />
-        {rights === 'yes' && (
-          <div className="ui-field">
-            <ClientPicker
-              label={t('import.client')}
-              value={clientId === '' ? undefined : Number(clientId)}
-              onChange={(v) => {
-                if (v === 'all') return
-                setValue('client_id', String(v), { shouldValidate: formState.isSubmitted })
-                setValue('topic_id', '')
-              }}
-            />
-            {formState.errors.client_id?.message && (
-              <div className="ui-field__error" role="alert">
-                {fieldText(formState.errors.client_id.message, tryT)}
-              </div>
-            )}
-          </div>
-        )}
-
-        {ownerKnown && (
-          <div className="fs-inline-fields fs-import-topic">
-            <SelectField control={control} name="topic_id" label={t('import.topic')} options={tree.options} required />
-            <Button onPress={() => setNewTopic(true)}>{t('import.newTopic')}</Button>
-          </div>
-        )}
-        {ownerKnown && tree.empty && <p className="ui-muted">{t('import.noTopics')}</p>}
-
-        <div className="fs-inline-fields">
-          <SelectField
-            control={control}
-            name="software_id"
-            label={t('question.software')}
-            allLabel={t('question.noSoftware')}
-            options={software}
-            onChange={() => {
-              setValue('version_from_id', '')
-              setValue('version_to_id', '')
-            }}
-          />
-          {softwareId !== '' && (
-            <>
-              <SelectField control={control} name="version_from_id" label={t('question.versionFrom')} options={versions} required />
-              <SelectField control={control} name="version_to_id" label={t('question.versionTo')} allLabel={t('question.versionToAny')} options={versions} />
-            </>
-          )}
-        </div>
-
-        <RadioGroupField
-          control={control}
           name="mode"
           label={t('import.mode')}
           options={[
             { value: 'add', label: t('import.modeAdd') },
-            { value: 'add_update', label: t('import.modeAddUpdate') },
+            { value: 'update', label: t('import.modeUpdate') },
           ]}
         />
-        {mode === 'add_update' && <Alert tone="warning" title={t('import.updateWarning')} />}
+        {mode === 'update' ? (
+          <Alert tone="warning" title={t('import.updateWarning')}>
+            {t('import.updateHint')}
+          </Alert>
+        ) : (
+          <>
+          <RadioGroupField
+            control={control}
+            name="rights"
+            label={t('import.rights')}
+            hint={t('import.rightsHint')}
+            options={[
+              { value: 'yes', label: t('common.yes') },
+              { value: 'no', label: t('import.rightsNo') },
+            ]}
+            required
+          />
+          {rights === 'yes' && (
+            <div className="ui-field">
+              <ClientPicker
+                label={t('import.client')}
+                value={clientId === '' ? undefined : Number(clientId)}
+                onChange={(v) => {
+                  if (v === 'all') return
+                  setValue('client_id', String(v), { shouldValidate: formState.isSubmitted })
+                  setValue('topic_id', '')
+                }}
+              />
+              {formState.errors.client_id?.message && (
+                <div className="ui-field__error" role="alert">
+                  {fieldText(formState.errors.client_id.message, tryT)}
+                </div>
+              )}
+            </div>
+          )}
+
+          {ownerKnown && (
+            <div className="fs-inline-fields fs-import-topic">
+              <SelectField control={control} name="topic_id" label={t('import.topic')} options={tree.options} required />
+              <Button onPress={() => setNewTopic(true)}>{t('import.newTopic')}</Button>
+            </div>
+          )}
+          {ownerKnown && tree.empty && <p className="ui-muted">{t('import.noTopics')}</p>}
+
+          <div className="fs-inline-fields">
+            <SelectField
+              control={control}
+              name="software_id"
+              label={t('question.software')}
+              allLabel={t('question.noSoftware')}
+              options={software}
+              onChange={() => {
+                setValue('version_from_id', '')
+                setValue('version_to_id', '')
+              }}
+            />
+            {softwareId !== '' && (
+              <>
+                <SelectField control={control} name="version_from_id" label={t('question.versionFrom')} options={versions} required />
+                <SelectField control={control} name="version_to_id" label={t('question.versionTo')} allLabel={t('question.versionToAny')} options={versions} />
+              </>
+            )}
+          </div>
+          </>
+        )}
 
         <div className="ui-field">
           <span className="ui-field__label">{t('import.file')}</span>

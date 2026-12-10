@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -29,27 +30,28 @@ const (
 	ImportCreate = "create"
 	ImportUpdate = "update"
 	ImportSkip   = "skip"
+	// ImportUnchanged — строка с ID совпадает с вопросом в базе: загрузка его не трогает.
+	ImportUnchanged = "unchanged"
 )
 
 // Коды проблем строки, которые находит сервис по справочникам и базе (FR-IMP-4); коды разбора
 // и содержимого вопроса — в пакете importer и import_rules.go.
 const (
-	problemIDNotFound      = "id_not_found"
-	problemIDOtherOwner    = "id_other_owner"
-	problemIDOtherTopic    = "id_other_topic"
-	problemIDOtherSoftware = "id_other_software"
-	problemIDSkipped       = "id_skipped"
-	problemQuestionUsed    = "question_used"
-	problemImagePrefix     = "image_"
+	problemIDNotFound   = "id_not_found"
+	problemIDSkipped    = "id_skipped"
+	problemIDMissing    = "id_missing" // «обновить существующие»: строка без ID пропускается
+	problemQuestionUsed = "question_used"
+	problemImagePrefix  = "image_"
 	// previewTTL — сколько живёт предпросмотр, который не загрузили: потом файл удаляется.
 	previewTTL = 24 * time.Hour
 )
 
-// ImportForm — параметры формы загрузки (FR-IMP-1, разд. 5.3).
+// ImportForm — параметры формы загрузки (FR-IMP-1, разд. 5.3). Владелец, тема, ПО и версии —
+// только у режима «добавить новые»; у «обновить существующие» форма пуста (решение 113).
 type ImportForm struct {
 	Mode          string
 	OwnerClientID *int64 // nil — библиотека организатора
-	TopicID       int64
+	TopicID       int64  // 0 — не задана
 	SoftwareID    *int64
 	VersionFromID *int64
 	VersionToID   *int64
@@ -91,6 +93,8 @@ type ImportRow struct {
 
 	input      QuestionInput // для сохранения; ImageIDs заполняются при сохранении
 	imageNames []string
+	owner      *int64                // владелец вопроса строки: за ним сохраняются новые картинки
+	kept       map[string]repo.Image // прежние картинки по выгруженным именам (решение 112)
 }
 
 // HasErrors — есть ли у строки ошибки (предупреждения не в счёт).
@@ -100,7 +104,7 @@ func (r ImportRow) HasErrors() bool {
 
 // ImportSummary — итог предпросмотра: «будет создано N, обновлено M, пропущено K» (FR-IMP-3).
 type ImportSummary struct {
-	Create, Update, Skip, Errors, Warnings int
+	Create, Update, Unchanged, Skip, Errors, Warnings int
 }
 
 // ImportPreview — запись импорта и разбор файла.
@@ -120,11 +124,38 @@ func importFileError(err error) error {
 	return err
 }
 
+// updating — режим обновления по ID. Прежний «добавить и обновить» остался только у старых
+// записей журнала; их предпросмотр разбирается как обновление (решение 113).
+func updating(mode string) bool {
+	return mode == repo.ImportModeUpdate || mode == repo.ImportModeAddUpdate
+}
+
 // checkImportForm проверяет параметры формы: режим, владелец, тема, ПО и версии. Возвращает
-// тему импорта. ПО и версии задаются только формой (решение 104).
+// тему импорта. ПО и версии новых вопросов задаются только формой (решение 104). У режима
+// «обновить существующие» параметров нет: вопросы находятся по ID (решение 113).
 func checkImportForm(ctx context.Context, q db.DBTX, p *auth.Principal, f ImportForm) (repo.Topic, error) {
-	if f.Mode != repo.ImportModeAdd && f.Mode != repo.ImportModeAddUpdate {
+	switch f.Mode {
+	case repo.ImportModeAdd:
+	case repo.ImportModeUpdate:
+		errs := map[string]string{}
+		if f.OwnerClientID != nil {
+			errs["owner_client_id"] = "invalid"
+		}
+		if f.TopicID != 0 {
+			errs["topic_id"] = "invalid"
+		}
+		if f.SoftwareID != nil || f.VersionFromID != nil || f.VersionToID != nil {
+			errs["software_id"] = "invalid"
+		}
+		if len(errs) > 0 {
+			return repo.Topic{}, apierr.FieldErrors(errs)
+		}
+		return repo.Topic{}, nil
+	default:
 		return repo.Topic{}, apierr.FieldErrors(map[string]string{"mode": "invalid"})
+	}
+	if f.TopicID < 1 {
+		return repo.Topic{}, apierr.FieldErrors(map[string]string{"topic_id": "required"})
 	}
 	if f.OwnerClientID != nil {
 		if !p.CanSeeClient(*f.OwnerClientID) {
@@ -159,8 +190,12 @@ func checkImportForm(ctx context.Context, q db.DBTX, p *auth.Principal, f Import
 }
 
 func formOf(i repo.Import) ImportForm {
-	return ImportForm{Mode: i.Mode, OwnerClientID: i.OwnerClientID, TopicID: i.TopicID, SoftwareID: i.SoftwareID,
+	f := ImportForm{Mode: i.Mode, OwnerClientID: i.OwnerClientID, SoftwareID: i.SoftwareID,
 		VersionFromID: i.VersionFromID, VersionToID: i.VersionToID}
+	if i.TopicID != nil {
+		f.TopicID = *i.TopicID
+	}
+	return f
 }
 
 // Upload принимает файл: сохраняет его на диск, разбирает, сверяет со справочниками и
@@ -190,7 +225,11 @@ func (s *Imports) Upload(ctx context.Context, p *auth.Principal, f ImportForm, n
 	}
 	defer closeFile()
 
-	imp := repo.Import{Mode: f.Mode, OwnerClientID: f.OwnerClientID, TopicID: f.TopicID, SoftwareID: f.SoftwareID,
+	var topicID *int64
+	if f.TopicID != 0 {
+		topicID = &f.TopicID
+	}
+	imp := repo.Import{Mode: f.Mode, OwnerClientID: f.OwnerClientID, TopicID: topicID, SoftwareID: f.SoftwareID,
 		VersionFromID: f.VersionFromID, VersionToID: f.VersionToID, FileName: truncateRunes(filepath.Base(name), 255),
 		FilePath: &path, FileSize: size, FileSHA256: sum, UploadedBy: p.UserID}
 	plan, err := s.plan(ctx, s.auth.pool, p, imp, src)
@@ -426,7 +465,6 @@ type planner struct {
 	p      *auth.Principal
 	imp    repo.Import
 	src    *importer.Source
-	topic  repo.Topic
 	limits ImageLimits
 	images map[string]imageInfo
 }
@@ -434,9 +472,10 @@ type planner struct {
 // plan разбирает файл и сверяет каждую строку со справочниками и вопросами банка (FR-IMP-4,
 // FR-IMP-5). Ничего не пишет: им пользуются и предпросмотр, и сохранение (внутри транзакции).
 func (s *Imports) plan(ctx context.Context, q db.DBTX, p *auth.Principal, imp repo.Import, src *importer.Source) (ImportPreview, error) {
-	topic, err := checkImportForm(ctx, q, p, formOf(imp))
-	if err != nil {
-		return ImportPreview{}, err
+	if !updating(imp.Mode) {
+		if _, err := checkImportForm(ctx, q, p, formOf(imp)); err != nil {
+			return ImportPreview{}, err
+		}
 	}
 	limits, err := s.auth.settings.ImageLimits(ctx)
 	if err != nil {
@@ -446,7 +485,7 @@ func (s *Imports) plan(ctx context.Context, q db.DBTX, p *auth.Principal, imp re
 	if err != nil {
 		return ImportPreview{}, importFileError(err)
 	}
-	pl := &planner{s: s, q: q, p: p, imp: imp, src: src, topic: topic, limits: limits, images: map[string]imageInfo{}}
+	pl := &planner{s: s, q: q, p: p, imp: imp, src: src, limits: limits, images: map[string]imageInfo{}}
 
 	var out ImportPreview
 	byLine := map[int][]importer.Problem{}
@@ -466,6 +505,8 @@ func (s *Imports) plan(ctx context.Context, q db.DBTX, p *auth.Principal, imp re
 		switch {
 		case row.Action == ImportSkip:
 			out.Summary.Skip++
+		case row.Action == ImportUnchanged:
+			out.Summary.Unchanged++
 		case row.HasErrors():
 			out.Summary.Errors++
 		case row.Action == ImportUpdate:
@@ -485,30 +526,65 @@ func (s *Imports) plan(ctx context.Context, q db.DBTX, p *auth.Principal, imp re
 // row сверяет одну строку; problems — найденное разбором.
 func (pl *planner) row(ctx context.Context, r importer.Row, problems []importer.Problem) (ImportRow, error) {
 	row := ImportRow{Line: r.Line, Action: ImportCreate, OptionsCount: len(r.Options), Type: r.Type, Text: rowText(r), imageNames: r.Images}
+	update := updating(pl.imp.Mode)
+	// Обновляемый вопрос читается один раз: по нему сверяется строка и находятся прежние картинки.
+	var cur *repo.Question
+	if r.ID != nil && update {
+		q, err := repo.GetQuestion(ctx, pl.q, *r.ID)
+		switch {
+		case err == nil && canSeeOwner(pl.p, q.OwnerClientID):
+			cur = &q
+		case err != nil && !errors.Is(err, repo.ErrNotFound):
+			return row, err
+		}
+	}
+	row.kept = keptImages(r, cur, pl.src)
+	problems = dropKeptImageProblems(problems, row.kept)
 	problems = append(problems, CheckImportRow(r, problems)...)
 	add := func(col, code, value string) {
 		problems = append(problems, importer.Problem{Row: r.Line, Column: col, Code: code, Value: value})
 	}
+	warn := func(code string) {
+		problems = append(problems, importer.Problem{Row: r.Line, Column: importer.ColID, Code: code, Warning: true})
+	}
 
 	content := importContent(r)
-	content.SoftwareID = pl.imp.SoftwareID
-	content.VersionFromID, content.VersionToID = pl.imp.VersionFromID, pl.imp.VersionToID
-
-	// «Добавить новые»: строка с ID — уже существующий вопрос, она пропускается (FR-IMP-5).
-	if r.ID != nil && pl.imp.Mode == repo.ImportModeAdd {
+	var topicID int64
+	switch {
+	case !update: // «добавить новые»: владелец, тема, ПО и версии — из формы (решение 104)
+		if pl.imp.TopicID != nil {
+			topicID = *pl.imp.TopicID
+		}
+		row.owner = pl.imp.OwnerClientID
+		content.SoftwareID = pl.imp.SoftwareID
+		content.VersionFromID, content.VersionToID = pl.imp.VersionFromID, pl.imp.VersionToID
+		if r.ID != nil { // уже существующий вопрос (FR-IMP-5)
+			row.Action = ImportSkip
+			warn(problemIDSkipped)
+		}
+	case r.ID == nil: // «обновить существующие»: новых вопросов этот режим не создаёт
 		row.Action = ImportSkip
-		problems = append(problems, importer.Problem{Row: r.Line, Column: importer.ColID, Code: problemIDSkipped, Warning: true})
+		warn(problemIDMissing)
+	case cur != nil: // тема, владелец, ПО и версии остаются как у вопроса (решение 113)
+		topicID = cur.TopicID
+		row.owner = cur.OwnerClientID
+		content.SoftwareID = cur.SoftwareID
+		content.VersionFromID, content.VersionToID = cur.VersionFromID, cur.VersionToID
 	}
-	shas := pl.rowImages(r, add)
-	if r.ID != nil && pl.imp.Mode == repo.ImportModeAddUpdate {
+	shas := pl.rowImages(r, row.kept, add)
+	if update && r.ID != nil {
 		row.Action = ImportUpdate
 		row.QuestionID = r.ID
-		if err := pl.checkExisting(ctx, r, content, shas, add); err != nil {
+		unchanged, err := pl.checkExisting(ctx, r, cur, content, shas, add)
+		if err != nil {
 			return row, err
+		}
+		if unchanged && !slices.ContainsFunc(problems, func(p importer.Problem) bool { return !p.Warning }) {
+			row.Action = ImportUnchanged
 		}
 	}
 	row.Problems = problems
-	row.input = QuestionInput{TopicID: pl.imp.TopicID, IsActive: r.Active, QuestionContent: content}
+	row.input = QuestionInput{TopicID: topicID, IsActive: r.Active, QuestionContent: content}
 	return row, nil
 }
 
@@ -524,9 +600,13 @@ func rowText(r importer.Row) string {
 
 // rowImages проверяет картинки строки по содержимому и настройкам (FR-IMG-3, FR-IMG-4) и
 // возвращает их хеши по порядку.
-func (pl *planner) rowImages(r importer.Row, add func(col, code, value string)) [][]byte {
+func (pl *planner) rowImages(r importer.Row, kept map[string]repo.Image, add func(col, code, value string)) [][]byte {
 	var shas [][]byte
 	for _, name := range r.Images {
+		if img, ok := kept[strings.ToLower(name)]; ok {
+			shas = append(shas, img.SHA256)
+			continue
+		}
 		if !pl.src.HasImage(name) {
 			continue // «картинка не найдена» уже сообщил разбор
 		}
@@ -557,46 +637,36 @@ func (pl *planner) image(name string) imageInfo {
 	return info
 }
 
-// checkExisting сверяет строку с обновляемым вопросом: он есть, того же владельца, темы и ПО
-// и, если уже попадал в попытки, меняется только в разрешённом (FR-IMP-4, FR-IMP-5, FR-Q-7).
-func (pl *planner) checkExisting(ctx context.Context, r importer.Row, c repo.QuestionContent, shas [][]byte, add func(col, code, value string)) error {
-	cur, err := repo.GetQuestion(ctx, pl.q, *r.ID)
-	if errors.Is(err, repo.ErrNotFound) || (err == nil && !canSeeOwner(pl.p, cur.OwnerClientID)) {
+// checkExisting сверяет строку с обновляемым вопросом: он есть и виден пользователю, а если
+// уже попадал в попытки, меняется только в разрешённом (FR-IMP-4, FR-IMP-5, FR-Q-7). Тему,
+// владельца и ПО не сверяет: строка их не меняет (решение 113).
+// unchanged — строка ничего не меняет в вопросе: загрузка его не тронет (решение 111).
+func (pl *planner) checkExisting(ctx context.Context, r importer.Row, cur *repo.Question, c repo.QuestionContent, shas [][]byte, add func(col, code, value string)) (unchanged bool, err error) {
+	if cur == nil { // нет или не виден пользователю
 		add(importer.ColID, problemIDNotFound, "")
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	switch {
-	case ownerKey(cur.OwnerClientID) != ownerKey(pl.imp.OwnerClientID):
-		add(importer.ColID, problemIDOtherOwner, "")
-		return nil
-	case cur.TopicID != pl.imp.TopicID:
-		add(importer.ColID, problemIDOtherTopic, "")
-		return nil
-	case !samePtr(cur.SoftwareID, pl.imp.SoftwareID):
-		add(importer.ColID, problemIDOtherSoftware, "")
-		return nil
+		return false, nil
 	}
 	used, err := repo.QuestionUsed(ctx, pl.q, cur.ID)
-	if err != nil || !used {
-		return err
+	if err != nil {
+		return false, err
 	}
-	// Использованный вопрос неизменяем: допустимы тема, «версия по», активность и недостающий
-	// язык. Картинки сравниваются по содержимому — до сохранения их ID ещё нет.
-	same := len(shas) == len(cur.Images)
-	for i := 0; same && i < len(shas); i++ {
-		same = string(shas[i]) == string(cur.Images[i].SHA256)
+	// Картинки сравниваются по содержимому — до сохранения их ID ещё нет. Сравнение — отдельно
+	// от остального содержимого, а в нём картинки считаются прежними.
+	sameImages := len(shas) == len(cur.Images)
+	for i := 0; sameImages && i < len(shas); i++ {
+		sameImages = string(shas[i]) == string(cur.Images[i].SHA256)
 	}
 	c.ImageIDs = slices.Clone(cur.ImageIDs)
-	if !same {
-		c.ImageIDs = append(c.ImageIDs, -1)
+	if errs := normalizeQuestion(&c); len(errs) > 0 {
+		return false, nil // ошибки содержимого уже показала проверка строки
 	}
-	if errs := normalizeQuestion(&c); len(errs) == 0 && !keepsContent(cur.QuestionContent, c) {
+	// Использованный вопрос неизменяем: допустимы тема, «версия по», активность и недостающий
+	// язык.
+	if used && (!sameImages || !keepsContent(cur.QuestionContent, c)) {
 		add(importer.ColID, problemQuestionUsed, "")
+		return false, nil
 	}
-	return nil
+	return sameImages && r.Active == cur.IsActive && len(changedFields(*cur, cur.TopicID, c)) == 0, nil
 }
 
 // ---------- сохранение
@@ -607,6 +677,8 @@ type ImportResult struct {
 	Created int
 	Updated int
 	Skipped int
+	// Unchanged — строки без изменений; они же входят в Skipped (решение 111).
+	Unchanged int
 	// history — записи истории вопросов, их пишет Commit одним запросом (FR-AUD-1).
 	history []repo.AuditEntry
 }
@@ -674,6 +746,11 @@ func (s *Imports) apply(ctx context.Context, tx pgx.Tx, p *auth.Principal, imp r
 	errRows := 0
 	for _, r := range plan.Rows {
 		switch {
+		case r.Action == ImportUnchanged:
+			// В журнале строки без изменений входят в пропущенные (отдельной колонки нет); экран
+			// присылает их в excluded, поэтому они проверяются первыми.
+			res.Skipped++
+			res.Unchanged++
 		case excluded[r.Line]:
 			res.Skipped++
 			if r.HasErrors() {
@@ -690,14 +767,19 @@ func (s *Imports) apply(ctx context.Context, tx pgx.Tx, p *auth.Principal, imp r
 	}
 	ids := map[string]int64{} // имя картинки → ID, чтобы не сохранять одну картинку дважды
 	for _, r := range plan.Rows {
-		if excluded[r.Line] || r.Action == ImportSkip {
+		if excluded[r.Line] || r.Action == ImportSkip || r.Action == ImportUnchanged {
 			continue
 		}
 		in := r.input
 		for _, name := range r.imageNames {
-			id, err := s.storeArchiveImage(ctx, tx, p, imp, src, name, ids)
-			if err != nil {
-				return res, err
+			var id int64
+			if img, ok := r.kept[strings.ToLower(name)]; ok {
+				id = img.ID // картинка из выгрузки, файла в загрузке нет — остаётся прежней
+			} else {
+				var err error
+				if id, err = s.storeArchiveImage(ctx, tx, p, r.owner, src, name, ids); err != nil {
+					return res, err
+				}
 			}
 			// Два имени одного файла — одна картинка: повтор в вопросе не допускается (FR-IMG-1).
 			if !slices.Contains(in.ImageIDs, id) {
@@ -720,7 +802,7 @@ func (s *Imports) apply(ctx context.Context, tx pgx.Tx, p *auth.Principal, imp r
 		return res, err
 	}
 	if err := repo.WriteAudit(ctx, tx, repo.AuditEntry{UserID: p.UserID, Action: "import.commit", Entity: "import", EntityID: imp.ID,
-		Diff: map[string]any{"created": res.Created, "updated": res.Updated, "skipped": res.Skipped}}); err != nil {
+		Diff: map[string]any{"created": res.Created, "updated": res.Updated, "skipped": res.Skipped, "unchanged": res.Unchanged}}); err != nil {
 		return res, err
 	}
 	var err2 error
@@ -764,9 +846,11 @@ func (s *Imports) applyRow(ctx context.Context, tx pgx.Tx, p *auth.Principal, im
 	return nil
 }
 
-// storeArchiveImage сохраняет картинку из архива за владельцем вопросов (FR-OWN-5).
-func (s *Imports) storeArchiveImage(ctx context.Context, tx pgx.Tx, p *auth.Principal, imp repo.Import, src *importer.Source, name string, ids map[string]int64) (int64, error) {
-	key := strings.ToLower(name)
+// storeArchiveImage сохраняет картинку из архива за владельцем вопроса (FR-OWN-5). В режиме
+// «обновить существующие» у вопросов файла могут быть разные владельцы: одна и та же картинка
+// сохраняется за каждым из них.
+func (s *Imports) storeArchiveImage(ctx context.Context, tx pgx.Tx, p *auth.Principal, owner *int64, src *importer.Source, name string, ids map[string]int64) (int64, error) {
+	key := fmt.Sprintf("%d/%s", ownerKey(owner), strings.ToLower(name))
 	if id, ok := ids[key]; ok {
 		return id, nil
 	}
@@ -782,7 +866,7 @@ func (s *Imports) storeArchiveImage(ctx context.Context, tx pgx.Tx, p *auth.Prin
 	if code != "" {
 		return 0, apierr.ErrImportRowFailed.WithDetails(map[string]any{"image": name, "code": code})
 	}
-	img.OwnerClientID = imp.OwnerClientID
+	img.OwnerClientID = owner
 	img, _, err = storeImage(ctx, tx, s.images.blobs, img, data, p.UserID)
 	if err != nil {
 		return 0, err

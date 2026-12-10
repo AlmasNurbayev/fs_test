@@ -117,7 +117,7 @@ func TestQuestionHistoryFromImport(t *testing.T) {
 
 	// Обновление: с изменением — запись с номером импорта, без изменений — записи нет.
 	row := func(text string) []any { return importRow(text, 1, map[string]any{"ID": id}) }
-	r := w.adm.importUpload(w.form("add_update", nil), "q.xlsx", xlsxFile(t, row("Другой текст")))
+	r := w.adm.importUpload(w.form("update", nil), "q.xlsx", xlsxFile(t, row("Другой текст")))
 	expect(t, r, http.StatusCreated, "")
 	imp2 := int64(r.body["id"].(float64))
 	expect(t, commit(w.adm, imp2), http.StatusOK, "")
@@ -125,9 +125,12 @@ func TestQuestionHistoryFromImport(t *testing.T) {
 	if len(h) != 2 || h[0]["action"] != "question.update" || h[0]["import_id"] != float64(imp2) || !slices.Contains(changedOf(h[0]), "text") {
 		t.Fatalf("обновление импортом: %v", h)
 	}
-	r = w.adm.importUpload(w.form("add_update", nil), "q.xlsx", xlsxFile(t, row("Другой текст")))
+	r = w.adm.importUpload(w.form("update", nil), "q.xlsx", xlsxFile(t, row("Другой текст")))
 	expect(t, r, http.StatusCreated, "")
-	expect(t, commit(w.adm, int64(r.body["id"].(float64))), http.StatusOK, "")
+	if a := rowAction(r, 2); a != "unchanged" {
+		t.Errorf("строка без изменений: %s", a)
+	}
+	expect(t, commit(w.adm, int64(r.body["id"].(float64))), http.StatusUnprocessableEntity, "import_empty")
 	if n := len(historyOf(t, w.adm, id)); n != 2 {
 		t.Errorf("повторная загрузка без изменений добавила записи: %d", n)
 	}

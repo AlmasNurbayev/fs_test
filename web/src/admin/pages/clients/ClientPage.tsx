@@ -19,13 +19,14 @@ import { ConfirmButton, Modal } from '../../ui/overlays'
 import { Tabs } from '../../ui/Tabs'
 import { toast } from '../../ui/toast'
 import { ClientFields } from './ClientFields'
+import { ClientManagers } from './ClientManagers'
 import { ClientProjects } from './ClientProjects'
 import { ClientQuestions } from './ClientQuestions'
 import { CLIENT_FIELDS, clientBody, clientToForm } from './clientForm'
 
 /**
  * Карточка клиента на вкладках: основные данные (правка, архивация и удаление — FR-CL-1,
- * FR-CL-3; методист только смотрит), проекты (FR-PT-1) и вопросы с отключением для клиента
+ * FR-CL-3; методист только смотрит), менеджеры клиента — администратору (решение 114), проекты (FR-PT-1) и вопросы с отключением для клиента
  * (FR-Q-10). `?tab=projects|questions` открывает нужную.
  */
 export default function ClientPage({ id }: { id: number }) {
@@ -61,6 +62,7 @@ export default function ClientPage({ id }: { id: number }) {
         )}
       </p>
       {manage ? <EditClientForm key={c.updated_at} client={c} /> : <ClientDetails client={c} />}
+      {can(me, 'users.manage') && <ClientManagers clientId={c.id} />}
       {manage && <ClientActions client={c} />}
     </>
   )

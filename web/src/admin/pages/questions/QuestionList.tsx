@@ -62,11 +62,13 @@ export function QuestionList({ topic }: { topic?: { id: number; canCreate: boole
   const createIn = topic ? (topic.canCreate ? topic.id : undefined) : filters.topic
   // «Включая подтемы» — рядом с кнопкой, а не среди фильтров: те должны умещаться в одну строку.
   const withTopic = !!topic || filters.topic !== undefined
+  // Выгрузка для повторного импорта — одной темы без подтем (FR-IMP-9).
+  const exportTopic = topic?.id ?? filters.topic
 
   return (
     <>
       <Filters filters={filters} change={change} fixedTopic={!!topic} />
-      {(createIn !== undefined || withTopic) && (
+      {(createIn !== undefined || withTopic || !topic) && (
         <div className="fs-filters fs-list-actions">
           {createIn !== undefined && (
             <Button variant="primary" onPress={() => navigate(`/questions/new?topic=${createIn}`)}>
@@ -75,6 +77,22 @@ export function QuestionList({ topic }: { topic?: { id: number; canCreate: boole
           )}
           {withTopic && (
             <SwitchInput label={t('question.subtopics')} value={filters.subtopics} onChange={(subtopics) => change({ subtopics })} />
+          )}
+          {exportTopic !== undefined ? (
+            <a
+              className="ui-button ui-button--md fs-list-actions__end"
+              href={`/api/v1/topics/${exportTopic}/export`}
+              download
+              title={t('question.exportHint')}
+            >
+              {t('question.export')}
+            </a>
+          ) : (
+            // Выгружается одна тема: пока она не выбрана, кнопка видна, но объясняет, что выбрать.
+            <span className="fs-list-actions__end fs-export-pick">
+              <span className="ui-muted">{t('question.exportPickTopic')}</span>
+              <Button isDisabled>{t('question.export')}</Button>
+            </span>
           )}
         </div>
       )}

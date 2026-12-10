@@ -22,12 +22,19 @@ describe('отмеченные строки', () => {
   })
 
   it('считает создаваемые, обновляемые и пропущенные строки', () => {
-    expect(countRows(rows, new Set(cleanLines(rows)))).toEqual({ create: 2, update: 1, skip: 2 })
-    expect(countRows(rows, new Set([2]))).toEqual({ create: 1, update: 0, skip: 4 })
+    expect(countRows(rows, new Set(cleanLines(rows)))).toEqual({ create: 2, update: 1, unchanged: 0, skip: 2 })
+    expect(countRows(rows, new Set([2]))).toEqual({ create: 1, update: 0, unchanged: 0, skip: 4 })
+  })
+
+  it('строку без изменений не отметить и не загрузить, она считается отдельно (решение 111)', () => {
+    const withSame = [...rows, row(7, 'unchanged', [warn])]
+    expect(cleanLines(withSame)).toEqual([2, 3, 6])
+    expect(countRows(withSame, new Set([...cleanLines(withSame), 7]))).toEqual({ create: 2, update: 1, unchanged: 1, skip: 2 })
+    expect(canCommit(countRows([row(2, 'unchanged')], new Set([2])))).toBe(false)
   })
 
   it('строка с ошибкой не загружается, даже если её номер попал в набор', () => {
-    expect(countRows(rows, new Set([2, 5]))).toEqual({ create: 1, update: 0, skip: 4 })
+    expect(countRows(rows, new Set([2, 5]))).toEqual({ create: 1, update: 0, unchanged: 0, skip: 4 })
   })
 
   it('если ничего не отмечено, загружать нечего', () => {
@@ -57,5 +64,11 @@ describe('uploadBody', () => {
     )
     expect([...form.keys()]).toEqual(['mode', 'topic_id', 'software_id', 'version_from_id', 'file'])
     expect(form.get('topic_id')).toBe('7')
+  })
+
+  it('для обновления по ID отправляет только режим и файл (решение 113)', () => {
+    const form = uploadBody({ mode: 'update' }, new File(['x'], 'q.zip'))
+    expect([...form.keys()]).toEqual(['mode', 'file'])
+    expect(form.get('mode')).toBe('update')
   })
 })

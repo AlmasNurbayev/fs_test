@@ -55,6 +55,10 @@ export type Permission =
   | 'tests.manage'
   | 'assignments.manage'
   | 'questions.manage'
+  | 'reports.personal'
+  | 'reports.attempt_details'
+  | 'reports.correct_answers'
+  | 'reports.attempt_events'
 
 export function can(me: Me | null | undefined, perm: Permission): boolean {
   return !!me && me.permissions.includes(perm)

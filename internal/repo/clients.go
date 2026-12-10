@@ -215,3 +215,30 @@ func AddUserClient(ctx context.Context, q db.DBTX, userID, clientID int64) error
 		`INSERT INTO user_clients (user_id, client_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, userID, clientID)
 	return err
 }
+
+// ClientManager — менеджер, который видит клиента (решение 114): привязан к нему или не
+// ограничен списком клиентов (AllClients).
+type ClientManager struct {
+	ID         int64
+	Login      string
+	FullName   string
+	IsActive   bool
+	AllClients bool
+}
+
+// ListClientManagers — менеджеры клиента: сначала привязанные, затем видящие всех клиентов.
+func ListClientManagers(ctx context.Context, q db.DBTX, clientID int64) ([]ClientManager, error) {
+	rows, _ := q.Query(ctx, `
+SELECT u.id, u.login, u.full_name, u.is_active,
+       NOT EXISTS (SELECT 1 FROM user_clients c WHERE c.user_id = u.id) AS all_clients
+FROM users u
+JOIN user_roles r ON r.user_id = u.id AND r.role = 'manager'
+WHERE EXISTS (SELECT 1 FROM user_clients c WHERE c.user_id = u.id AND c.client_id = $1)
+   OR NOT EXISTS (SELECT 1 FROM user_clients c WHERE c.user_id = u.id)
+ORDER BY all_clients, u.full_name, u.id`, clientID)
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ClientManager, error) {
+		var m ClientManager
+		err := row.Scan(&m.ID, &m.Login, &m.FullName, &m.IsActive, &m.AllClients)
+		return m, err
+	})
+}

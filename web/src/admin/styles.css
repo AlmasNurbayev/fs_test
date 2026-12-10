@@ -425,6 +425,17 @@ form .fs-inline-fields > .ui-select {
   align-items: center;
 }
 
+/* Выгрузка темы — справа, отдельно от создания вопроса. */
+.fs-list-actions__end {
+  margin-left: auto;
+}
+
+.fs-export-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fs-space-sm);
+}
+
 /*
  * Фильтры списка вопросов — в одну строку уже на 1536 px (1080p при масштабе 125 %):
  * поля делят ширину и ужимаются, длинное значение обрезается. На узком экране — перенос.
@@ -638,4 +649,71 @@ form .fs-inline-fields > .ui-select {
   padding: var(--fs-space-xs) var(--fs-space-sm);
   border-radius: var(--fs-radius);
   font-size: 13px;
+}
+
+/* Простой список без маркеров: менеджеры клиента (решение 114). */
+.fs-plain-list {
+  margin: 0 0 var(--fs-space-md);
+  padding: 0;
+  list-style: none;
+}
+
+.fs-plain-list li + li {
+  margin-top: var(--fs-space-xs);
+}
+
+/* Результаты (FR-R-1, FR-RP-3). Аннулированная попытка — серая, баллы зачёркнуты, метка
+   красным текстом, а не только цветом (FR-AN-4). */
+.fs-annulled {
+  color: var(--fs-color-text-secondary);
+  background: var(--fs-color-annulled-bg);
+}
+
+.fs-annulled .fs-score {
+  text-decoration: line-through;
+}
+
+.fs-annulled-mark {
+  display: inline-block;
+  margin-left: var(--fs-space-xs);
+  color: var(--fs-color-danger);
+  font-weight: 600;
+  cursor: help;
+}
+
+.fs-review {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fs-review__item {
+  padding: var(--fs-space-md) 0;
+  border-bottom: 1px solid var(--fs-color-border);
+}
+
+.fs-review__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fs-space-sm);
+  margin-bottom: var(--fs-space-sm);
+}
+
+.fs-review__options {
+  margin: var(--fs-space-sm) 0;
+  padding-left: var(--fs-space-lg);
+}
+
+.fs-review__ok {
+  color: var(--fs-color-success);
+}
+
+.fs-review__wrong {
+  color: var(--fs-color-danger);
+}
+
+.fs-review__explanation {
+  padding: var(--fs-space-sm) var(--fs-space-md);
+  border-left: 3px solid var(--fs-color-border);
 }

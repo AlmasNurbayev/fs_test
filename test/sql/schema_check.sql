@@ -39,6 +39,12 @@ SELECT pg_temp.expect_error($$INSERT INTO topics (name) VALUES ('расчёт О
 
 SELECT pg_temp.expect_error($$INSERT INTO imports (mode, topic_id, file_name, file_size, uploaded_by) VALUES ('add', 3, 'f.xlsx', 1, 1)$$, '23503', 'imports_topic_owner_fk');
 INSERT INTO imports (mode, owner_client_id, topic_id, file_name, file_size, uploaded_by) VALUES ('add', 1, 3, 'f.xlsx', 1, 1);
+-- режим «обновить существующие» (решение 113): без темы, владельца и ПО; у добавления тема обязательна
+INSERT INTO imports (mode, file_name, file_size, uploaded_by) VALUES ('update', 'f.xlsx', 1, 1);
+SELECT pg_temp.expect_error($$INSERT INTO imports (mode, topic_id, file_name, file_size, uploaded_by) VALUES ('update', 1, 'f.xlsx', 1, 1)$$, '23514', 'imports_mode_form_ck');
+SELECT pg_temp.expect_error($$INSERT INTO imports (mode, owner_client_id, file_name, file_size, uploaded_by) VALUES ('update', 1, 'f.xlsx', 1, 1)$$, '23514', 'imports_mode_form_ck');
+SELECT pg_temp.expect_error($$INSERT INTO imports (mode, file_name, file_size, uploaded_by) VALUES ('add', 'f.xlsx', 1, 1)$$, '23514', 'imports_mode_form_ck');
+SELECT pg_temp.expect_error($$INSERT INTO imports (mode, topic_id, file_name, file_size, uploaded_by) VALUES ('replace', 1, 'f.xlsx', 1, 1)$$, '23514', 'imports_mode_check');
 
 -- вопросы
 INSERT INTO questions (topic_id, software_id, version_from_id, type, text)

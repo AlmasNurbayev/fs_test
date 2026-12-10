@@ -267,6 +267,14 @@ function AssignmentsList({ filter, apply }: { filter: AssignmentsFilter; apply: 
                   <Tag tone={statusTone(a.status)}>{t(`assignments.status.${a.status}`)}</Tag>
                   <div className="ui-muted fs-nowrap">
                     {t('assignments.attemptsUsed', { used: a.used_attempts, total: a.max_attempts + a.extra_attempts })}
+                    {a.used_attempts > 0 && can(me, 'reports.personal') && (
+                      <>
+                        {' · '}
+                        <AriaLink href={`/results?assignment=${a.id}`} className="ui-link">
+                          {t('results.ofAssignmentLink')}
+                        </AriaLink>
+                      </>
+                    )}
                   </div>
                   {a.questions_short && <div className="fs-warning">{t('assignments.questionsShort')}</div>}
                 </Cell>

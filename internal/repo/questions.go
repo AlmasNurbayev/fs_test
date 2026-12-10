@@ -465,3 +465,63 @@ FROM questions WHERE id = $1 RETURNING id`, id, by).Scan(&newID)
 	}
 	return newID, nil
 }
+
+// ExportQuestion — вопрос темы для выгрузки (FR-IMP-9): содержимое, варианты и картинки.
+type ExportQuestion struct {
+	ID       int64
+	IsActive bool
+	QuestionContent
+	Images []Image
+}
+
+// ExportQuestions — вопросы темы без подтем по возрастанию ID с вариантами и картинками
+// (три запроса на всю тему, а не по запросу на вопрос).
+func ExportQuestions(ctx context.Context, q db.DBTX, topicID int64) ([]ExportQuestion, error) {
+	rows, err := q.Query(ctx, `SELECT id, is_active, type, text, text_kk, weight, difficulty, explanation, explanation_kk
+FROM questions WHERE topic_id = $1 ORDER BY id`, topicID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ExportQuestion, error) {
+		var e ExportQuestion
+		err := r.Scan(&e.ID, &e.IsActive, &e.Type, &e.Text, &e.TextKK, &e.Weight, &e.Difficulty, &e.Explanation, &e.ExplanationKK)
+		return e, err
+	})
+	if err != nil || len(out) == 0 {
+		return out, err
+	}
+	ids := make([]int64, len(out))
+	at := make(map[int64]int, len(out))
+	for i, e := range out {
+		ids[i], at[e.ID] = e.ID, i
+	}
+	rows, err = q.Query(ctx, `SELECT question_id, text, text_kk, is_correct FROM answer_options
+WHERE question_id = ANY($1) ORDER BY question_id, position`, ids)
+	if err != nil {
+		return nil, err
+	}
+	var qid int64
+	var o Option
+	if _, err := pgx.ForEachRow(rows, []any{&qid, &o.Text, &o.TextKK, &o.IsCorrect}, func() error {
+		e := &out[at[qid]]
+		e.Options = append(e.Options, o)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	rows, err = q.Query(ctx, `SELECT qi.question_id, i.id, i.owner_client_id, i.mime, i.size_bytes, i.width, i.height, i.sha256
+FROM question_images qi JOIN images i ON i.id = qi.image_id
+WHERE qi.question_id = ANY($1) ORDER BY qi.question_id, qi.position`, ids)
+	if err != nil {
+		return nil, err
+	}
+	var img Image
+	if _, err := pgx.ForEachRow(rows, []any{&qid, &img.ID, &img.OwnerClientID, &img.Mime, &img.SizeBytes, &img.Width, &img.Height, &img.SHA256}, func() error {
+		e := &out[at[qid]]
+		e.Images = append(e.Images, img)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

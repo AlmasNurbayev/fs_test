@@ -94,6 +94,20 @@ describe('список вопросов (FR-Q-5)', () => {
     expect(await screen.findByRole('button', { name: /Тем нет/ })).toBeTruthy()
   })
 
+  it('выгружает выбранную тему без подтем (FR-IMP-9)', async () => {
+    setup('/questions?topic=7&subtopics=1')
+    await screen.findByText('Первый вопрос')
+    expect(screen.getByRole('link', { name: 'Выгрузить вопросы темы в Excel' }).getAttribute('href')).toBe('/api/v1/topics/7/export')
+  })
+
+  it('без выбранной темы кнопка выгрузки неактивна и подсказывает, что выбрать', async () => {
+    setup('/questions')
+    await screen.findByText('Первый вопрос')
+    expect(screen.queryByRole('link', { name: 'Выгрузить вопросы темы в Excel' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Выгрузить вопросы темы в Excel' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText('Для выгрузки выберите владельца и тему в фильтрах')).toBeTruthy()
+  })
+
   it('ссылка открывает вопрос, не отмечая его', async () => {
     const { user, history } = setup()
     await user.click(await screen.findByRole('link', { name: 'Первый вопрос' }))

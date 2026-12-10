@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -101,4 +102,17 @@ func querySearch(r *http.Request) (string, error) {
 		return "", apierr.ErrBadRequest.WithDetails(map[string]any{"param": "q"})
 	}
 	return q, nil
+}
+
+// queryTime — необязательная метка времени RFC 3339.
+func queryTime(r *http.Request, name string) (*time.Time, error) {
+	s := r.URL.Query().Get(name)
+	if s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return nil, apierr.ErrBadRequest.WithDetails(map[string]any{"param": name})
+	}
+	return &t, nil
 }

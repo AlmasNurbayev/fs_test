@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/AlmasNurbayev/fs_test/internal/importer"
 	"github.com/AlmasNurbayev/fs_test/internal/repo"
 )
 
@@ -37,5 +38,36 @@ func TestChangedFields(t *testing.T) {
 	imp := int64(3)
 	if e := questionUpdated(1, 7, got, &imp); e == nil || e.Diff["import_id"] != imp {
 		t.Errorf("запись об изменении импортом: %v", e)
+	}
+}
+
+// Решение 112: картинка с именем из выгрузки этого вопроса и без файла в загрузке остаётся
+// прежней; чужое, неизвестное или с другим расширением имя не подходит.
+func TestKeptImages(t *testing.T) {
+	id := int64(42)
+	book, err := importer.ExportBook([]importer.Row{{ID: &id, Text: strp("В"), Type: "single", Weight: 1, Active: true,
+		Options: []importer.Option{{Text: strp("А"), Correct: true}, {Text: strp("Б")}}}}, "Тема")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := importer.Open(book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := &repo.Question{ID: 42, Images: []repo.Image{{ID: 7, Mime: "image/png"}, {ID: 8, Mime: "image/jpeg"}}}
+	row := importer.Row{ID: &id, Images: []string{"Q42_1.PNG", "q42_2.jpg", "q42_3.png", "q43_1.png", "q42_2.png", "схема.png"}}
+	kept := keptImages(row, cur, src)
+	if len(kept) != 2 || kept["q42_1.png"].ID != 7 || kept["q42_2.jpg"].ID != 8 {
+		t.Errorf("прежние картинки: %v", kept)
+	}
+	if keptImages(row, nil, src) != nil {
+		t.Error("без обновляемого вопроса картинки не сохраняются")
+	}
+	problems := []importer.Problem{
+		{Row: 2, Column: importer.ColImage, Code: importer.ProblemImagesNoZip, Value: "Q42_1.PNG"},
+		{Row: 2, Column: importer.ColImage, Code: importer.ProblemImagesNoZip, Value: "q43_1.png"},
+	}
+	if got := dropKeptImageProblems(problems, kept); len(got) != 1 || got[0].Value != "q43_1.png" {
+		t.Errorf("проблемы: %v", got)
 	}
 }

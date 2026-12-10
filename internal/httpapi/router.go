@@ -48,6 +48,7 @@ type Deps struct {
 	Tests       *service.Tests
 	Assignments *service.Assignments
 	Attempts    *service.Attempts
+	Reports     *service.Reports
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -87,6 +88,7 @@ func NewRouter(d Deps) http.Handler {
 	}
 	uh := &userHandlers{users: d.Users, auth: d.Auth}
 	ch := &clientHandlers{clients: d.Clients}
+	rh := &reportHandlers{svc: d.Reports}
 	eh := &examineeHandlers{svc: d.Examinees}
 	ph := &projectHandlers{svc: d.Projects}
 	sh := &softwareHandlers{svc: d.Software}
@@ -172,6 +174,7 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/clients/{clientId}", ch.get)
 			a.Put("/clients/{clientId}", ch.update)
 			a.Delete("/clients/{clientId}", ch.remove)
+			a.Get("/clients/{clientId}/managers", ch.managers)
 			// Сотрудники клиентов (FR-CL-4, FR-CL-7, FR-CL-8).
 			a.Get("/clients/{clientId}/examinees", eh.list)
 			a.Post("/clients/{clientId}/examinees/generate", eh.generate)
@@ -236,6 +239,12 @@ func NewRouter(d Deps) http.Handler {
 			a.Post("/questions/disable-impact", qh.disableImpact)
 			// Импорт вопросов из XLSX и ZIP (FR-IMP-1…8).
 			a.Get("/imports/template", mh.template)
+			a.Get("/topics/{topicId}/export", mh.export)
+
+			// Результаты (FR-R-1, FR-RP-3, FR-AC-9).
+			a.Get("/attempts", rh.list)
+			a.Get("/attempts/{attemptId}", rh.get)
+			a.Get("/attempts/{attemptId}/events", rh.events)
 			a.Post("/imports", mh.upload)
 			a.Get("/imports", mh.list)
 			a.Get("/imports/{importId}", mh.get)
