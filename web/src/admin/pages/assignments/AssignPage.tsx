@@ -10,6 +10,7 @@ import { errorText, fieldText } from '@shared/i18n/errors'
 import { assignmentSchema, type AssignmentForm } from '@shared/schemas'
 
 import { ClientRef, ProjectRef } from '../../components/OwnerLinks'
+import { downloadCsv } from '../../csv'
 import { RadioGroupField, TextAreaField, TextField } from '../../form/fields'
 import { applyServerErrors } from '../../form/serverErrors'
 import { useI18n } from '../../i18n'
@@ -19,7 +20,7 @@ import { CopyButton } from '../../ui/CopyButton'
 import { NativeSelectInput, Select } from '../../ui/inputs'
 import { Modal } from '../../ui/overlays'
 import { NotFoundPage } from '../NotFoundPage'
-import { assignmentsHref, downloadCsv, linksCsv, linksText, timeZones, withLinks } from './assignmentUtils'
+import { assignmentsHref, linksCsv, linksText, timeZones, withLinks } from './assignmentUtils'
 import { ExamineeChooser } from './ExamineeChooser'
 
 const FIELDS = ['ends_at', 'time_zone', 'starts_at', 'access_method', 'max_attempts', 'training_group', 'comment'] as const

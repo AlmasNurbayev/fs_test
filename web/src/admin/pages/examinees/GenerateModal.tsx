@@ -7,6 +7,7 @@ import { api, ApiError, isApiError, unwrap, type ExamineeDuplicates } from '@sha
 import { errorText } from '@shared/i18n/errors'
 import { examineeGenerateSchema, parsePeople, textOrNull, type ExamineeGenerateForm, type PersonLine } from '@shared/schemas'
 
+import { downloadCsv, toCsv } from '../../csv'
 import { TextAreaField, TextField } from '../../form/fields'
 import { applyServerErrors } from '../../form/serverErrors'
 import { useI18n } from '../../i18n'
@@ -149,7 +150,24 @@ export function GenerateModal({ clientId, onClose }: { clientId: number; onClose
               </tbody>
             </table>
           </div>
-          <CopyButton text={asText(created)} />
+          <div className="fs-row-actions">
+            <CopyButton text={asText(created)} />
+            {/* Файл собирается в браузере из уже показанных паролей: на сервер они больше не уходят (FR-CL-7, решение 121). */}
+            <Button
+              size="sm"
+              onPress={() =>
+                downloadCsv(
+                  'passwords.csv',
+                  toCsv(
+                    [t('examinee.fullName'), t('examinee.login'), t('examinee.password')],
+                    created.map((r) => [r.full_name, r.login, r.password]),
+                  ),
+                )
+              }
+            >
+              {t('examinees.passwordsCsv')}
+            </Button>
+          </div>
         </>
       ) : (
         <form id="generate-examinees" noValidate onSubmit={handleSubmit(submit)}>

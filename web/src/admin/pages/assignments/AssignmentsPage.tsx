@@ -8,6 +8,7 @@ import { errorText, fieldText } from '@shared/i18n/errors'
 import { useMe } from '@shared/session'
 
 import { ClientPicker } from '../../components/ClientPicker'
+import { downloadCsv } from '../../csv'
 import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Alert, Card, Tag } from '../../ui/Card'
@@ -19,7 +20,6 @@ import { toast } from '../../ui/toast'
 import {
   ASSIGNMENT_STATUSES,
   assignmentsHref,
-  downloadCsv,
   formatInZone,
   linksCsv,
   parseAssignmentsFilter,

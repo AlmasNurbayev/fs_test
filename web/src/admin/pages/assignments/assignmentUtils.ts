@@ -2,6 +2,8 @@
 import { isApiError, type Assignment, type AssignmentStatus, type Candidate } from '@shared/api'
 import { formatInZone } from '@shared/format'
 
+import { toCsv } from '../../csv'
+
 export const ASSIGNMENT_STATUSES: readonly AssignmentStatus[] = [
   'not_started',
   'in_progress',
@@ -79,13 +81,7 @@ export function linksText(list: Assignment[]): string {
     .join('\n')
 }
 
-// Значение, начинающееся со знака формулы, Excel выполнил бы — перед ним ставится апостроф.
-const cell = (v: string) => {
-  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
-  return `"${safe.replaceAll('"', '""')}"`
-}
-
-/** CSV для Excel: метка UTF-8 и разделитель «;». */
+/** CSV ссылок для Excel (FR-AS-4). */
 export function linksCsv(header: string[], list: Assignment[]): string {
   const rows = withLinks(list).map((a) => [
     a.full_name,
@@ -94,16 +90,7 @@ export function linksCsv(header: string[], list: Assignment[]): string {
     `${formatInZone(a.ends_at, a.time_zone)} (${a.time_zone})`,
     a.link?.url ?? '',
   ])
-  return '﻿' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
-}
-
-export function downloadCsv(name: string, content: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
+  return toCsv(header, rows)
 }
 
 /** Поиск в списке подбора: по ФИО, логину, табельному номеру и должности. */
