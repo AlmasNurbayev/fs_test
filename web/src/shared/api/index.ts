@@ -47,6 +47,7 @@ export const STAFF_ROLES: readonly StaffRole[] = ['admin', 'author', 'manager']
 /** Права из матрицы в коде (internal/auth/roles.go); фронтенд только скрывает недоступное. */
 export type Permission =
   | 'users.manage'
+  | 'settings.manage'
   | 'api.spec'
   | 'sessions.any'
   | 'sessions.examinees'

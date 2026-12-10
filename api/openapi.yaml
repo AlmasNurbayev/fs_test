@@ -48,6 +48,8 @@ tags:
     description: Назначения и одноразовые ссылки (4.8); администратор и менеджер своих клиентов
   - name: results
     description: Результаты для сотрудников — список попыток, детализация и журнал событий (4.10); по матрице 4.10.3 и своим клиентам
+  - name: settings
+    description: Настройки системы — в MVP реквизиты и логотип организатора (FR-RE-7); только администратор (`settings.manage`)
   - name: system
     description: Служебное
 
@@ -2565,6 +2567,161 @@ paths:
         '422':
           $ref: '#/components/responses/Error'
 
+  /settings/organizer:
+    get:
+      tags: [settings]
+      operationId: getOrganizer
+      summary: Реквизиты и логотип организатора (FR-RE-7)
+      description: Только администратор (`settings.manage`), иначе `403`.
+      responses:
+        '200':
+          description: Реквизиты
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organizer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [settings]
+      operationId: updateOrganizer
+      summary: Изменить название и реквизиты организатора (FR-RE-7)
+      description: |
+        Название выводится в шапке каждого PDF, реквизиты — в протоколах и сертификатах. Пустые
+        значения допустимы. Название — одна строка до 300 символов (`fields.name = invalid` или
+        `too_long`), реквизиты — до 2000 символов и 15 строк (`fields.requisites = too_long`).
+        Логотип не меняется. Изменение пишется в журнал действий (`settings.organizer`).
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, requisites]
+              properties:
+                name:
+                  type: string
+                requisites:
+                  type: string
+              additionalProperties: false
+      responses:
+        '200':
+          description: Сохранено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organizer'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /settings/organizer/logo:
+    get:
+      tags: [settings]
+      operationId: getOrganizerLogo
+      summary: Логотип организатора — содержимое
+      description: Для просмотра в настройках; логотипа нет — `404`.
+      responses:
+        '200':
+          description: Картинка
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [settings]
+      operationId: putOrganizerLogo
+      summary: Загрузить логотип организатора (FR-RE-7)
+      description: |
+        PNG или JPEG по содержимому, иначе `422`, `fields.file = logo_format`. Пределы размера и
+        сторон — как у картинок вопросов (`too_large`, `side_too_large`, см. `uploadImage`). Логотип
+        встраивается в шапку каждого PDF; прежний удаляется, если он не прикреплён к вопросу.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+              additionalProperties: false
+      responses:
+        '200':
+          description: Логотип сохранён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organizer'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [settings]
+      operationId: deleteOrganizerLogo
+      summary: Убрать логотип организатора
+      description: PDF выводятся без логотипа (FR-RE-2). Логотипа нет — тоже `200`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      responses:
+        '200':
+          description: Логотип убран
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organizer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /settings/organizer/sample:
+    get:
+      tags: [settings]
+      operationId: getOrganizerSample
+      summary: Образец PDF с логотипом и реквизитами (FR-RE-2, FR-RE-7)
+      description: |
+        Документ с общей шапкой, колонтитулом (логин и время выгрузки), водяным знаком и примером
+        таблицы с аннулированной строкой — проверить оформление после загрузки логотипа.
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
   /images:
     post:
       tags: [questions]
@@ -6664,6 +6821,42 @@ components:
             $ref: '#/components/schemas/Image'
       additionalProperties: false
 
+    Organizer:
+      type: object
+      description: Реквизиты и логотип организатора (FR-RE-7)
+      required: [name, requisites, logo]
+      properties:
+        name:
+          type: string
+          description: Название в шапке PDF
+        requisites:
+          type: string
+          description: Реквизиты для протоколов и сертификатов, строки через перевод строки
+        logo:
+          type: object
+          nullable: true
+          description: Логотип — картинка библиотеки организатора; null — не задан
+          required: [id, owner_client_id, mime, size_bytes, width, height]
+          properties:
+            id:
+              $ref: '#/components/schemas/Id'
+            owner_client_id:
+              type: integer
+              nullable: true
+            mime:
+              type: string
+              enum: [image/png, image/jpeg]
+            size_bytes:
+              type: integer
+              minimum: 1
+            width:
+              type: integer
+              minimum: 1
+            height:
+              type: integer
+              minimum: 1
+          additionalProperties: false
+      additionalProperties: false
     Image:
       type: object
       required: [id, owner_client_id, mime, size_bytes, width, height]

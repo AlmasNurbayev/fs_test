@@ -19,6 +19,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/AlmasNurbayev/fs_test/internal/db"
+	"github.com/AlmasNurbayev/fs_test/internal/pdf"
 	"github.com/AlmasNurbayev/fs_test/internal/repo"
 	"github.com/AlmasNurbayev/fs_test/internal/service"
 )
@@ -72,6 +74,7 @@ func newEnvRate(t *testing.T, rate int) *env {
 	users := service.NewUsers(authSvc)
 
 	images := service.NewImages(authSvc, repo.PGBlobs{})
+	docs := service.NewDocuments(authSvc, repo.PGBlobs{}, testRenderer(t))
 	e := &env{t: t, pool: pool, users: users, attempts: service.NewAttempts(authSvc, repo.PGBlobs{}), importDir: t.TempDir()}
 	// Адрес сервера нужен роутеру для проверки Origin, поэтому обработчик ставится после запуска.
 	e.srv = httptest.NewServer(http.NotFoundHandler())
@@ -82,7 +85,7 @@ func newEnvRate(t *testing.T, rate int) *env {
 		Auth: authSvc, Users: users, Clients: service.NewClients(authSvc), Reports: service.NewReports(authSvc), Examinees: service.NewExaminees(authSvc),
 		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: images, Imports: service.NewImports(authSvc, images, e.importDir, discardLogger()), Tests: service.NewTests(authSvc),
 		Assignments: service.NewAssignments(authSvc, pub), Attempts: e.attempts, PublicURL: pub, CookieSecure: false,
-		AttemptRate: rate,
+		AttemptRate: rate, Organizer: service.NewOrganizer(authSvc, repo.PGBlobs{}, docs),
 	})
 
 	doc := loadSpec(t)
@@ -91,6 +94,29 @@ func newEnvRate(t *testing.T, rate int) *env {
 		t.Fatal(err)
 	}
 	return e
+}
+
+var (
+	rendererOnce sync.Once
+	renderer     *pdf.Renderer
+	rendererErr  error
+)
+
+// testRenderer — один Typst на все тесты пакета: шрифты раскладываются один раз (решение 62).
+func testRenderer(t *testing.T) *pdf.Renderer {
+	t.Helper()
+	rendererOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "fs_test_pdf")
+		if err != nil {
+			rendererErr = err
+			return
+		}
+		renderer, rendererErr = pdf.New(context.Background(), dir, pdf.DefaultParallel, pdf.DefaultTimeout)
+	})
+	if rendererErr != nil {
+		t.Fatalf("Typst нужен для интеграционных тестов (README): %v", rendererErr)
+	}
+	return renderer
 }
 
 // unique — уникальный суффикс: тесты не чистят базу и не мешают друг другу.

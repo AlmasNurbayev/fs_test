@@ -37,6 +37,7 @@ tasks:
 
   test-integration:
     desc: "интеграционные тесты API на PostgreSQL 19 в Docker, со сверкой по api/openapi.yaml"
+    deps: [typst]
     cmds:
       - scripts/test-integration.sh {{.CLI_ARGS}}
 
@@ -44,6 +45,17 @@ tasks:
     desc: "миграции на PostgreSQL 19 в Docker: up, повтор, проверки ограничений, down, up"
     cmds:
       - scripts/check-migrations.sh
+
+  typst:
+    internal: true
+    preconditions:
+      - sh: typst --version | grep -q '^typst 0\.15\.'
+        msg: "нужен Typst 0.15 в PATH (PDF): task typst-install или README, раздел «Запуск и разработка»"
+
+  typst-install:
+    desc: "установить Typst закреплённой версии в /usr/local/bin (через sudo)"
+    cmds:
+      - sudo scripts/install-typst.sh /usr/local/bin
 
   env-file:
     internal: true
@@ -79,7 +91,7 @@ tasks:
 
   dev-api:
     desc: только бэкенд — PostgreSQL в Docker, миграции и API на хосте (go run) с переменными из .env
-    deps: [db-up]
+    deps: [db-up, typst]
     dotenv: ["{{.ENV_FILE}}"]
     cmds:
       - DATABASE_URL="{{.APP_DB}}" HTTP_ADDR="127.0.0.1:${API_PORT:-8080}" go run ./cmd/api

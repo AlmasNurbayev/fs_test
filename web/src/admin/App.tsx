@@ -17,6 +17,7 @@ import { Result } from './ui/Card'
 
 // Разделы грузятся лениво (7.3): у каждого свой чанк.
 const UsersPage = lazy(() => import('./pages/users/UsersPage'))
+const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'))
 const UserPage = lazy(() => import('./pages/users/UserPage'))
 const ClientsPage = lazy(() => import('./pages/clients/ClientsPage'))
 const ClientPage = lazy(() => import('./pages/clients/ClientPage'))
@@ -114,6 +115,7 @@ export function App() {
           {can(user, 'users.manage') && (
             <Route path="/users/:id">{(p) => (/^\d+$/.test(p.id) ? <UserPage id={Number(p.id)} /> : <NotFoundPage />)}</Route>
           )}
+          {can(user, 'settings.manage') && <Route path="/settings" component={SettingsPage} />}
           <Route path="/profile" component={ProfilePage} />
           {can(user, 'api.spec') && <Route path="/api-docs" component={ApiDocsPage} />}
           <Route component={NotFoundPage} />

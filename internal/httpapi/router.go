@@ -49,6 +49,7 @@ type Deps struct {
 	Assignments *service.Assignments
 	Attempts    *service.Attempts
 	Reports     *service.Reports
+	Organizer   *service.Organizer
 
 	PublicURL      *url.URL       // для проверки Origin (CSRF)
 	CookieSecure   bool           // Secure-cookie и префикс __Host-
@@ -99,6 +100,7 @@ func NewRouter(d Deps) http.Handler {
 	xh := &testHandlers{svc: d.Tests}
 	nh := &assignmentHandlers{svc: d.Assignments}
 	pt := &attemptHandlers{svc: d.Attempts}
+	st := &settingsHandlers{organizer: d.Organizer}
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
@@ -167,6 +169,14 @@ func NewRouter(d Deps) http.Handler {
 				adm.Put("/users/{userId}", uh.update)
 				adm.Put("/users/{userId}/password", uh.resetPassword)
 			})
+
+			// Реквизиты и логотип организатора (FR-RE-7); права (settings.manage) проверяет сервис.
+			a.Get("/settings/organizer", st.getOrganizer)
+			a.Put("/settings/organizer", st.updateOrganizer)
+			a.Get("/settings/organizer/logo", st.getLogo)
+			a.Put("/settings/organizer/logo", st.putLogo)
+			a.Delete("/settings/organizer/logo", st.deleteLogo)
+			a.Get("/settings/organizer/sample", st.sample)
 
 			// Клиенты (FR-CL-1…3): права и область видимости проверяет сервис —
 			// читать может и методист, менеджер видит только своих клиентов.

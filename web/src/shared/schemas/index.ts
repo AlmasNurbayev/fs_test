@@ -58,6 +58,13 @@ export type UserUpdateForm = z.infer<typeof userUpdateSchema>
 /** Необязательная строка формы не длиннее max символов. */
 const optionalText = (max: number) => z.string().check(z.trim(), z.maxLength(max, tooLong))
 
+/** Реквизиты организатора (FR-RE-7): ограничения — как в api/openapi.yaml (updateOrganizer). */
+export const organizerSchema = z.object({
+  name: optionalText(300),
+  requisites: optionalText(2000),
+})
+export type OrganizerForm = z.infer<typeof organizerSchema>
+
 /** Клиент (FR-CL-1): ограничения — как в api/openapi.yaml (ClientFields). */
 export const clientSchema = z.object({
   code: z.string().check(z.trim(), z.minLength(1, required), z.maxLength(50, tooLong)),

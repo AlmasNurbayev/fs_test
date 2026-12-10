@@ -85,7 +85,7 @@ VALUES ($1, $2, coalesce($3::bigint, 0), $4)`, questionID, imageID, owner, i+1);
 }
 
 // DeleteOrphanImages удаляет из перечисленных те картинки, что не прикреплены ни к одному
-// вопросу; содержимое удаляется каскадом. Строки сначала блокируются, чтобы второй запрос
+// вопросу и не служат логотипом организатора (FR-RE-7); содержимое удаляется каскадом. Строки сначала блокируются, чтобы второй запрос
 // увидел привязки, которые параллельная транзакция успела добавить.
 func DeleteOrphanImages(ctx context.Context, q db.DBTX, ids []int64) error {
 	if len(ids) == 0 {
@@ -95,7 +95,8 @@ func DeleteOrphanImages(ctx context.Context, q db.DBTX, ids []int64) error {
 		return err
 	}
 	_, err := q.Exec(ctx, `DELETE FROM images i WHERE i.id = ANY($1)
-AND NOT EXISTS (SELECT 1 FROM question_images qi WHERE qi.image_id = i.id)`, ids)
+AND NOT EXISTS (SELECT 1 FROM question_images qi WHERE qi.image_id = i.id)
+AND NOT EXISTS (SELECT 1 FROM settings s WHERE s.key = $2 AND s.value->'logo_image_id' = to_jsonb(i.id))`, ids, OrganizerKey)
 	return err
 }
 

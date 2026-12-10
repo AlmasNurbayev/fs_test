@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Typst (PDF, решение 62)
+        run: sudo scripts/install-typst.sh /usr/local/bin
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
@@ -47,6 +49,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Typst (PDF, решение 62)
+        run: sudo scripts/install-typst.sh /usr/local/bin
       - run: scripts/test-integration.sh
 
   web:

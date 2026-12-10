@@ -26,6 +26,7 @@ import (
 	"github.com/AlmasNurbayev/fs_test/internal/eventlog"
 	"github.com/AlmasNurbayev/fs_test/internal/httpapi"
 	"github.com/AlmasNurbayev/fs_test/internal/logging"
+	"github.com/AlmasNurbayev/fs_test/internal/pdf"
 	"github.com/AlmasNurbayev/fs_test/internal/repo"
 	"github.com/AlmasNurbayev/fs_test/internal/service"
 	"github.com/AlmasNurbayev/fs_test/migrations"
@@ -109,6 +110,13 @@ func run() error {
 	}
 	attempts := service.NewAttempts(authSvc, repo.PGBlobs{})
 	images := service.NewImages(authSvc, repo.PGBlobs{})
+	// PDF — Typst CLI (решение 62): без него выгрузки не работают, поэтому API не стартует.
+	renderer, err := pdf.New(ctx, cfg.TempDir, pdf.DefaultParallel, pdf.DefaultTimeout)
+	if err != nil {
+		return err
+	}
+	log.Info("pdf: typst", "version", renderer.Version())
+	docs := service.NewDocuments(authSvc, repo.PGBlobs{}, renderer)
 	// Попытки с вышедшим временем закрываются и при закрытой вкладке (FR-AT-6). При остановке
 	// цикл дожидается конца текущего прохода, пул закрывается после него.
 	var background sync.WaitGroup
@@ -120,6 +128,7 @@ func run() error {
 		Projects: service.NewProjects(authSvc), Software: service.NewSoftware(authSvc), Topics: service.NewTopics(authSvc), Questions: service.NewQuestions(authSvc), Images: images, Imports: service.NewImports(authSvc, images, cfg.TempDir, log), Tests: service.NewTests(authSvc),
 		Assignments: service.NewAssignments(authSvc, cfg.PublicURL),
 		Attempts:    attempts,
+		Organizer:   service.NewOrganizer(authSvc, repo.PGBlobs{}, docs),
 		PublicURL:   cfg.PublicURL, CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 	})
 

@@ -772,3 +772,19 @@ form .fs-inline-fields > .ui-select {
   justify-content: space-between;
   margin-bottom: var(--fs-space-sm);
 }
+
+/* Настройки: реквизиты и логотип организатора (FR-RE-7). */
+.fs-settings-section {
+  margin-top: var(--fs-space-lg);
+}
+
+.fs-logo-preview {
+  display: block;
+  max-height: 72px;
+  max-width: 320px;
+  margin-bottom: var(--fs-space-sm);
+  padding: var(--fs-space-sm);
+  border: 1px solid var(--fs-color-border);
+  border-radius: var(--fs-radius);
+  background: #fff; /* как в PDF: логотип на белом */
+}

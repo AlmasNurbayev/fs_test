@@ -24,6 +24,7 @@ export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
     can(me, 'reports.personal') && { href: '/results', label: t('nav.results') },
     canReadSoftware(me) && { href: '/software', label: t('nav.software') },
     can(me, 'users.manage') && { href: '/users', label: t('nav.users') },
+    can(me, 'settings.manage') && { href: '/settings', label: t('nav.settings') },
     { href: '/profile', label: t('nav.profile') },
     can(me, 'api.spec') && { href: '/api-docs', label: t('nav.apiDocs') },
   ].filter((i) => !!i)

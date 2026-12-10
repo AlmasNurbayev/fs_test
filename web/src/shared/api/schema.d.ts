@@ -1312,6 +1312,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/organizer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Реквизиты и логотип организатора (FR-RE-7)
+         * @description Только администратор (`settings.manage`), иначе `403`.
+         */
+        get: operations["getOrganizer"];
+        /**
+         * Изменить название и реквизиты организатора (FR-RE-7)
+         * @description Название выводится в шапке каждого PDF, реквизиты — в протоколах и сертификатах. Пустые
+         *     значения допустимы. Название — одна строка до 300 символов (`fields.name = invalid` или
+         *     `too_long`), реквизиты — до 2000 символов и 15 строк (`fields.requisites = too_long`).
+         *     Логотип не меняется. Изменение пишется в журнал действий (`settings.organizer`).
+         */
+        put: operations["updateOrganizer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/organizer/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Логотип организатора — содержимое
+         * @description Для просмотра в настройках; логотипа нет — `404`.
+         */
+        get: operations["getOrganizerLogo"];
+        /**
+         * Загрузить логотип организатора (FR-RE-7)
+         * @description PNG или JPEG по содержимому, иначе `422`, `fields.file = logo_format`. Пределы размера и
+         *     сторон — как у картинок вопросов (`too_large`, `side_too_large`, см. `uploadImage`). Логотип
+         *     встраивается в шапку каждого PDF; прежний удаляется, если он не прикреплён к вопросу.
+         */
+        put: operations["putOrganizerLogo"];
+        post?: never;
+        /**
+         * Убрать логотип организатора
+         * @description PDF выводятся без логотипа (FR-RE-2). Логотипа нет — тоже `200`.
+         */
+        delete: operations["deleteOrganizerLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/organizer/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Образец PDF с логотипом и реквизитами (FR-RE-2, FR-RE-7)
+         * @description Документ с общей шапкой, колонтитулом (логин и время выгрузки), водяным знаком и примером
+         *     таблицы с аннулированной строкой — проверить оформление после загрузки логотипа.
+         */
+        get: operations["getOrganizerSample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/images": {
         parameters: {
             query?: never;
@@ -3132,6 +3210,23 @@ export interface components {
             options: components["schemas"]["AnswerOption"][];
             /** @description Картинки по порядку (FR-IMG-1); содержимое — `GET /images/{id}` */
             images: components["schemas"]["Image"][];
+        };
+        /** @description Реквизиты и логотип организатора (FR-RE-7) */
+        Organizer: {
+            /** @description Название в шапке PDF */
+            name: string;
+            /** @description Реквизиты для протоколов и сертификатов, строки через перевод строки */
+            requisites: string;
+            /** @description Логотип — картинка библиотеки организатора; null — не задан */
+            logo: {
+                id: components["schemas"]["Id"];
+                owner_client_id: number | null;
+                /** @enum {string} */
+                mime: "image/png" | "image/jpeg";
+                size_bytes: number;
+                width: number;
+                height: number;
+            } | null;
         };
         Image: {
             id: components["schemas"]["Id"];
@@ -5888,6 +5983,167 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getOrganizer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Реквизиты */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organizer"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    updateOrganizer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    requisites: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organizer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getOrganizerLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Картинка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putOrganizerLogo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Логотип сохранён */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organizer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteOrganizerLogo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Логотип убран */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organizer"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getOrganizerSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     uploadImage: {

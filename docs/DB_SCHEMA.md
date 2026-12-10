@@ -156,6 +156,7 @@ attempts ──< attempt_events, attempt_annulments;   attempts ──○ certif
 - `images` — метаданные, `image_blobs` — байты оригинала и превью (`variant`). Обычные запросы к `images` не читают байты.
 - Для `image_blobs.data` выставлено `STORAGE EXTERNAL`: PNG, JPEG и WebP уже сжаты, повторное сжатие только тратит CPU.
 - Содержимое читается и пишется через `BlobStore` (решение 41). Пока хранится только `original`; `preview` — вместе с FR-IMG-5.
+- Логотип организатора (FR-RE-7, решение 122) — тоже картинка библиотеки в `images`; ссылка на неё — `logo_image_id` в настройке `settings.organizer_requisites` (`{"name", "requisites", "logo_image_id"}`). Внешнего ключа из `jsonb` нет, поэтому чистка неприкреплённых картинок (`repo.DeleteOrphanImages`) логотип пропускает явно.
 - Тип и размеры определяет сервис по содержимому файла, а не по имени и заявленному типу (FR-IMG-4); `CHECK` на `mime` страхует.
 - Картинка принадлежит владельцу: `images_owner_sha256_uq` не даёт хранить один файл владельца дважды, составные ключи `question_images` — прикрепить чужой (FR-OWN-5).
 
