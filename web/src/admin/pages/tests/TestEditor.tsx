@@ -13,6 +13,7 @@ import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Alert, Tag } from '../../ui/Card'
 import { CheckboxInput } from '../../ui/inputs'
+import { ReadOnly } from '../../ui/readOnly'
 import { Tabs } from '../../ui/Tabs'
 import { useSoftwareOptions, useVersionOptions } from '../questions/questionRefs'
 import { QuestionListEditor } from './QuestionListEditor'
@@ -22,7 +23,7 @@ import { useRuleTopics, type RuleTopic } from './testRefs'
 const LANGS = ['ru', 'kk'] as const
 
 /** Форма тестирования: новое или ещё не назначавшееся (FR-T-1, FR-T-2, FR-T-14, FR-T-16). */
-export function TestEditor({ projectId, clientId, defaults, current, submitLabel, locked, send, onSaved, onDirtyChange, tab, onTabChange }: {
+export function TestEditor({ projectId, clientId, defaults, current, submitLabel, locked, send, onSaved, onDirtyChange, tab, onTabChange, extraTabs = [] }: {
   projectId: number
   clientId: number
   defaults: TestForm
@@ -38,6 +39,8 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
   /** Открытая вкладка — у страницы: после сохранения форма пересоздаётся. */
   tab: TestTab
   onTabChange: (tab: TestTab) => void
+  /** Вкладки карточки вне формы: назначения и результаты. */
+  extraTabs?: { id: TestTab; title: string; content: ReactNode }[]
 }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
@@ -203,41 +206,50 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
   // и ссылки на вопросы остаются рабочими.
   const frozen = (body: ReactNode) =>
     locked ? (
-      <fieldset disabled className="fs-readonly">
-        {body}
-      </fieldset>
+      <ReadOnly value>
+        <fieldset disabled className="fs-readonly">
+          {body}
+        </fieldset>
+      </ReadOnly>
     ) : (
       body
     )
 
+  const submit = handleSubmit(
+    (v) => save.mutate(v),
+    (errors) => onTabChange(errorTab(Object.keys(errors), tab)),
+  )
+  // Форма — на каждой вкладке правки (Enter сохраняет), вкладки карточки — вне её.
+  const form = (body: ReactNode) => (
+    <form noValidate onSubmit={(e) => void submit(e)}>
+      {frozen(body)}
+    </form>
+  )
+  const editing = tab === 'main' || tab === 'questions'
+
   return (
-    <form
-      noValidate
-      onSubmit={handleSubmit(
-        (v) => save.mutate(v),
-        (errors) => onTabChange(errorTab(Object.keys(errors), tab)),
-      )}
-      className="fs-question-form"
-    >
+    <div className="fs-question-form">
       <Tabs
         label={t('test.tabs')}
         selectedId={tab}
         onSelect={(id) => onTabChange(id as TestTab)}
         items={[
-          { id: 'main', title: t('test.tabMain'), content: frozen(main) },
-          { id: 'questions', title: t('test.tabQuestions'), content: frozen(questions) },
+          { id: 'main', title: t('test.tabMain'), content: form(main) },
+          { id: 'questions', title: t('test.tabQuestions'), content: form(questions) },
+          ...extraTabs,
         ]}
       />
 
-      {showAlert && <Alert tone="error" title={errorText(save.error, tryT)} />}
-      {locked ? (
-        <Alert tone="info" title={t('test.assigned')} />
-      ) : (
-        <Button variant="primary" type="submit" loading={save.isPending}>
-          {submitLabel}
-        </Button>
-      )}
-    </form>
+      {editing && showAlert && <Alert tone="error" title={errorText(save.error, tryT)} />}
+      {editing &&
+        (locked ? (
+          <Alert tone="info" title={t('test.assigned')} />
+        ) : (
+          <Button variant="primary" loading={save.isPending} onPress={() => void submit()}>
+            {submitLabel}
+          </Button>
+        ))}
+    </div>
   )
 }
 

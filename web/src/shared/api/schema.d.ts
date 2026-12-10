@@ -179,6 +179,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Свои результаты (FR-RP-4)
+         * @description Свои попытки, новые сверху (не больше 500); сессии по ссылке — только попытка этой ссылки.
+         *     Баллы, процент и итог — только у завершённой и не аннулированной попытки и если настройка
+         *     тестирования их показывает (FR-T-10); у аннулированной — `annulled = true` без баллов и
+         *     причины (FR-AN-5).
+         */
+        get: operations["listMyResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/assignments": {
         parameters: {
             query?: never;
@@ -1705,6 +1728,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/examinees/{examineeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Персональный отчёт (FR-RP-1)
+         * @description Право «Персональный отчёт», сотрудник своего клиента (иначе 404). Назначения сотрудника за
+         *     период по проекту или по всем проектам (новые сверху, не больше 500) со всеми их попытками;
+         *     аннулированные — с пометкой (FR-AN-4). Просмотр пишется в журнал (FR-RA-3).
+         */
+        get: operations["getPersonalReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Сводка по проекту (FR-RJ-1)
+         * @description Право «Отчёт по проекту», проект своего клиента (иначе 404). По тестированиям проекта и итогом:
+         *     назначено, начали, завершили, сдали (по назначениям), аннулировано (попыток); средний и
+         *     медианный процент и распределение по 10 % — по действительным завершённым попыткам (FR-AN-3,
+         *     решение 116). Отозванные назначения без попыток не учитываются. Просмотр пишется в журнал.
+         */
+        get: operations["getProjectReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/projects/{projectId}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Таблица тестируемых проекта (FR-RJ-2)
+         * @description Строка — назначение: сотрудник, тестирование, последний и лучший результат по действительным
+         *     попыткам, число попыток (в том числе аннулированных), статус назначения. Фильтры, сортировка
+         *     и пагинация (NFR-P-5); отозванные назначения без попыток не показываются.
+         */
+        get: operations["listProjectReportRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/tests/{testId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Сводка по тестированию (FR-RJ-7)
+         * @description Право «Отчёт по проекту», тестирование своего клиента (иначе 404). Сводка считается как в отчёте
+         *     по проекту (решение 116), таблица тестируемых — `GET /reports/projects/{id}/rows?test_id=`.
+         *     Просмотр пишется в журнал (FR-RA-3).
+         */
+        get: operations["getTestReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/tests/{testId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Аналитика вопросов тестирования (FR-RJ-5)
+         * @description Право «Аналитика вопросов» (раскрывает правильные ответы), тестирование своего клиента (иначе 404).
+         *     По действительным завершённым попыткам назначений периода, в которых вопрос был выдан (FR-AN-3,
+         *     решение 117): сколько раз выдан, отвечен, решён полностью и частично, доля набранных баллов и
+         *     сколько раз выбран каждый вариант. Сначала самые трудные; не больше 2000 вопросов.
+         */
+        get: operations["getTestQuestionStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Сводка результатов клиента (FR-CL-6)
+         * @description Как сводка по проекту, но по тестированиям всех проектов клиента. Право «Отчёт по проекту».
+         */
+        get: operations["getClientReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assignments": {
         parameters: {
             query?: never;
@@ -2186,6 +2353,175 @@ export interface components {
             } | null;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description Сводка по тестированию; у итога test_id, названия и проект — null */
+        TestStats: {
+            /** Format: int64 */
+            test_id: number | null;
+            test_name: string | null;
+            test_name_kk: string | null;
+            /** Format: int64 */
+            project_id: number | null;
+            project_name: string | null;
+            /** @description Назначений */
+            assigned: number;
+            /** @description Назначений, по которым начата хотя бы одна попытка */
+            started: number;
+            /** @description Назначений с завершённой попыткой */
+            finished: number;
+            /** @description Назначений, сданных действительной попыткой */
+            passed: number;
+            /** @description Аннулированных попыток */
+            annulled: number;
+            /** @description Действительных завершённых попыток — по ним средний, медиана и распределение */
+            attempts: number;
+            mean_percent: number | null;
+            median_percent: number | null;
+            /** @description Число попыток по столбцам 0–9 %, 10–19 %, …, 90–100 % */
+            distribution: number[];
+        };
+        ReportAssignment: {
+            id: components["schemas"]["Id"];
+            test_id: components["schemas"]["Id"];
+            test_name: string | null;
+            test_name_kk: string | null;
+            project_id: components["schemas"]["Id"];
+            project_name: string;
+            examinee_id: components["schemas"]["Id"];
+            full_name: string;
+            login: string;
+            /** @description На момент назначения */
+            position: string | null;
+            department: string | null;
+            training_group: string | null;
+            status: components["schemas"]["AssignmentStatus"];
+            /** @description Попыток, в том числе аннулированных */
+            attempts_used: number;
+            attempts_total: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            time_zone: string;
+        };
+        PersonalReport: {
+            examinee: {
+                id: components["schemas"]["Id"];
+                full_name: string;
+                login: string;
+                client_id: components["schemas"]["Id"];
+                client_name: string;
+                position: string | null;
+                department: string | null;
+                personnel_no: string | null;
+            };
+            items: {
+                id: components["schemas"]["Id"];
+                test_id: components["schemas"]["Id"];
+                test_name: string | null;
+                test_name_kk: string | null;
+                project_id: components["schemas"]["Id"];
+                project_name: string;
+                examinee_id: components["schemas"]["Id"];
+                full_name: string;
+                login: string;
+                /** @description На момент назначения */
+                position: string | null;
+                department: string | null;
+                training_group: string | null;
+                status: components["schemas"]["AssignmentStatus"];
+                /** @description Попыток, в том числе аннулированных */
+                attempts_used: number;
+                attempts_total: number;
+                /** Format: date-time */
+                created_at: string;
+                /** Format: date-time */
+                ends_at: string;
+                time_zone: string;
+                attempts: components["schemas"]["AttemptRow"][];
+            }[];
+        };
+        AttemptBrief: {
+            attempt_id: components["schemas"]["Id"];
+            score: number;
+            max_score: number;
+            percent: number;
+            passed: boolean;
+            /** Format: date-time */
+            finished_at: string;
+        } | null;
+        ReportRow: {
+            id: components["schemas"]["Id"];
+            test_id: components["schemas"]["Id"];
+            test_name: string | null;
+            test_name_kk: string | null;
+            project_id: components["schemas"]["Id"];
+            project_name: string;
+            examinee_id: components["schemas"]["Id"];
+            full_name: string;
+            login: string;
+            /** @description На момент назначения */
+            position: string | null;
+            department: string | null;
+            training_group: string | null;
+            status: components["schemas"]["AssignmentStatus"];
+            /** @description Попыток, в том числе аннулированных */
+            attempts_used: number;
+            attempts_total: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            time_zone: string;
+            last: components["schemas"]["AttemptBrief"];
+            best: components["schemas"]["AttemptBrief"];
+            annulled_attempts: number;
+        };
+        MyResult: {
+            attempt_id: components["schemas"]["Id"];
+            assignment_id: components["schemas"]["Id"];
+            name: string | null;
+            name_kk: string | null;
+            number: number;
+            /** @enum {string} */
+            status: "in_progress" | "finished";
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @enum {string} */
+            visibility: "none" | "summary" | "review" | "review_with_answers";
+            annulled: boolean;
+            score: number | null;
+            max_score: number | null;
+            percent: number | null;
+            passed: boolean | null;
+        };
+        QuestionStat: {
+            question_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "single" | "multi";
+            text: string | null;
+            text_kk: string | null;
+            weight: number;
+            /** @description Сколько раз выдан */
+            issued: number;
+            /** @description Сколько раз дан ответ; остальные — пропущены или остались без ответа */
+            answered: number;
+            /** @description Полный балл */
+            correct: number;
+            /** @description Часть балла (множественный выбор) */
+            partial: number;
+            /** @description Набранные баллы от возможных, % */
+            score_percent: number | null;
+            options: {
+                id: components["schemas"]["Id"];
+                text: string | null;
+                text_kk: string | null;
+                correct: boolean;
+                /** @description Сколько раз выбран */
+                chosen: number;
+            }[];
         };
         AttemptRow: {
             id: components["schemas"]["Id"];
@@ -3455,6 +3791,30 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listMyResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MyResult"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listMyAssignments: {
@@ -6185,6 +6545,245 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["AttemptEvent"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getPersonalReport: {
+        parameters: {
+            query?: {
+                project_id?: components["schemas"]["Id"];
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                examineeId: components["parameters"]["ExamineeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalReport"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getProjectReport: {
+        parameters: {
+            query?: {
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+                training_group?: string;
+                /** @description Подразделение на момент назначения */
+                department?: string;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        project: {
+                            id: components["schemas"]["Id"];
+                            name: string;
+                            client_id: components["schemas"]["Id"];
+                            client_name: string;
+                        };
+                        tests: components["schemas"]["TestStats"][];
+                        total: components["schemas"]["TestStats"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listProjectReportRows: {
+        parameters: {
+            query?: {
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+                training_group?: string;
+                /** @description Подразделение на момент назначения */
+                department?: string;
+                test_id?: components["schemas"]["Id"];
+                status?: components["schemas"]["AssignmentStatus"];
+                /** @description ФИО или логин */
+                q?: string;
+                sort?: "full_name" | "-full_name" | "department" | "-department" | "best" | "-best" | "last" | "-last" | "status" | "-status";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ReportRow"][];
+                        total: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getTestReport: {
+        parameters: {
+            query?: {
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+                training_group?: string;
+                /** @description Подразделение на момент назначения */
+                department?: string;
+            };
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        test: {
+                            id: components["schemas"]["Id"];
+                            name: string | null;
+                            name_kk: string | null;
+                            project_id: components["schemas"]["Id"];
+                            project_name: string;
+                            client_id: components["schemas"]["Id"];
+                            client_name: string;
+                            status: components["schemas"]["TestStatus"];
+                            /** @enum {string} */
+                            pass_mode: "percent" | "points";
+                            pass_score: number;
+                            question_count: number;
+                        };
+                        stats: components["schemas"]["TestStats"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getTestQuestionStats: {
+        parameters: {
+            query?: {
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+                training_group?: string;
+                /** @description Подразделение на момент назначения */
+                department?: string;
+            };
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["QuestionStat"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getClientReport: {
+        parameters: {
+            query?: {
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tests: components["schemas"]["TestStats"][];
+                        total: components["schemas"]["TestStats"];
                     };
                 };
             };

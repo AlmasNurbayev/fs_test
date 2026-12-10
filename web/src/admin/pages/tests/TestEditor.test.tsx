@@ -10,7 +10,7 @@ import { I18nProvider } from '../../i18n'
 import { TestEditor } from './TestEditor'
 import { emptyTest } from './testForm'
 
-function setup(locked: boolean) {
+function setup(locked: boolean, tab: 'main' | 'questions' = 'main') {
   mockApi(() => ({ status: 200, body: { items: [], total: 0 } }))
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -23,7 +23,7 @@ function setup(locked: boolean) {
           locked={locked}
           send={() => Promise.reject(new Error('не должно вызываться'))}
           onSaved={() => undefined}
-          tab="main"
+          tab={tab}
           onTabChange={() => undefined}
         />
       </I18nProvider>
@@ -41,6 +41,15 @@ describe('редактор тестирования', () => {
     expect(screen.getByText('Тестирование уже назначалось: изменить его нельзя.')).toBeTruthy()
     // Вкладки остаются рабочими.
     expect(screen.getByRole('tab', { name: 'Вопросы' }).matches(':disabled')).toBe(false)
+  })
+
+  // React Aria не учитывает <fieldset disabled>: без ReadOnly переключатели и кнопки нажимались.
+  it('у назначавшегося на вкладке вопросов недоступны переключатели, флажки и кнопки (FR-T-14)', () => {
+    setup(true, 'questions')
+    const off = (el: HTMLElement) => (el.closest('[data-rac]') ?? el).hasAttribute('data-disabled')
+    expect(off(screen.getByRole('radio', { name: 'Список конкретных вопросов' }).closest('label') as HTMLElement)).toBe(true)
+    expect(off(screen.getByRole('checkbox', { name: 'Казахский' }).closest('label') as HTMLElement)).toBe(true)
+    expect(screen.getByRole('button', { name: 'Добавить тему' }).hasAttribute('data-disabled')).toBe(true)
   })
 
   it('у ещё не назначавшегося поля доступны', () => {

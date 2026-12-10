@@ -57,7 +57,19 @@ export default function ProjectPage({ id }: { id: number }) {
     </>
   )
   return (
-    <Card title={t('project.title', { name: p.name })} extra={back(`/clients/${p.client_id}?tab=projects`)}>
+    <Card
+      title={t('project.title', { name: p.name })}
+      extra={
+        <span className="fs-row-actions">
+          {can(me, 'reports.project') && (
+            <Link href={`/reports/projects/${p.id}`} className="ui-link">
+              {t('report.projectLink')}
+            </Link>
+          )}
+          {back(`/clients/${p.client_id}?tab=projects`)}
+        </span>
+      }
+    >
       {can(me, 'tests.manage') ? (
         // key: при переходе к другому проекту — снова первая вкладка и чистые формы.
         <Tabs

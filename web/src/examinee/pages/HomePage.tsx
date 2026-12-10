@@ -38,6 +38,14 @@ export function HomePage({ me }: { me: Me }) {
     <Shell>
       <h1>{t('home.title')}</h1>
       <p>{t('home.greeting', { name: me.full_name })}</p>
+      {/* Свои результаты (FR-RP-4); по ссылке тестирование одно — у него своя страница результата. */}
+      {!me.via_link && (
+        <p>
+          <Link href="/results" className="ui-link">
+            {t('home.results')}
+          </Link>
+        </p>
+      )}
       {list.isPending && <p className="ui-muted">{t('common.loading')}</p>}
       {list.isError && <ErrorBox>{errorText(list.error, tryT)}</ErrorBox>}
       {list.isSuccess && items.length === 0 && <p className="ui-muted">{t('home.empty')}</p>}

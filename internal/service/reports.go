@@ -138,3 +138,220 @@ func (s *Reports) AttemptEvents(ctx context.Context, p *auth.Principal, m Client
 	}
 	return events, s.log(ctx, p, m, ReportAttemptEvents, map[string]any{"attempt_id": id})
 }
+
+// Отчёты этапа 6.2 в журнале просмотров.
+const (
+	ReportPersonal    = "personal"
+	ReportProject     = "project"
+	ReportProjectRows = "project_rows"
+	ReportClient      = "client_summary"
+	ReportMine        = "my_results"
+)
+
+// reportParams — заданные параметры отчёта для журнала просмотров.
+func reportParams(f repo.ReportFilter) map[string]any {
+	out := map[string]any{}
+	for name, id := range map[string]int64{"client_id": f.ClientID, "project_id": f.ProjectID, "test_id": f.TestID,
+		"examinee_id": f.ExamineeID} {
+		if id != 0 {
+			out[name] = id
+		}
+	}
+	for name, v := range map[string]string{"training_group": f.TrainingGroup, "department": f.Department,
+		"status": f.Status, "q": f.Query} {
+		if v != "" {
+			out[name] = v
+		}
+	}
+	for name, v := range map[string]*time.Time{"from": f.From, "to": f.To} {
+		if v != nil {
+			out[name] = v.UTC()
+		}
+	}
+	return out
+}
+
+// PersonalItem — назначение в персональном отчёте со всеми его попытками.
+type PersonalItem struct {
+	repo.Assignment
+	Attempts []repo.AttemptRow
+}
+
+// PersonalReport — персональный отчёт (FR-RP-1): сотрудник и его назначения с попытками за
+// период по проекту или по всем проектам; аннулированные — с пометкой (FR-AN-4).
+func (s *Reports) PersonalReport(ctx context.Context, p *auth.Principal, m ClientMeta, examineeID int64, f repo.ReportFilter) (repo.Examinee, []PersonalItem, error) {
+	if !p.Can(auth.PermReportPersonal) {
+		return repo.Examinee{}, nil, apierr.ErrForbidden
+	}
+	x, err := repo.GetExaminee(ctx, s.auth.pool, examineeID)
+	if err != nil {
+		return x, nil, notFound(err)
+	}
+	if !p.CanSeeClient(x.ClientID) {
+		return repo.Examinee{}, nil, apierr.ErrNotFound
+	}
+	f.ExamineeID, f.ClientID = examineeID, 0
+	f.All, f.IDs = p.ClientScope()
+	list, err := repo.PersonalAssignments(ctx, s.auth.pool, s.auth.now(), f)
+	if err != nil {
+		return x, nil, err
+	}
+	ids := make([]int64, len(list))
+	for i, a := range list {
+		ids[i] = a.ID
+	}
+	attempts, err := repo.AttemptRowsOf(ctx, s.auth.pool, ids)
+	if err != nil {
+		return x, nil, err
+	}
+	byAssignment := map[int64][]repo.AttemptRow{}
+	for _, a := range attempts {
+		byAssignment[a.AssignmentID] = append(byAssignment[a.AssignmentID], a)
+	}
+	out := make([]PersonalItem, len(list))
+	for i, a := range list {
+		out[i] = PersonalItem{Assignment: a, Attempts: byAssignment[a.ID]}
+	}
+	return x, out, s.log(ctx, p, m, ReportPersonal, reportParams(f))
+}
+
+// visibleProject — проект в области видимости пользователя; чужой — «не найден».
+func (s *Reports) visibleProject(ctx context.Context, p *auth.Principal, id int64) (repo.Project, error) {
+	pr, err := repo.GetProject(ctx, s.auth.pool, id)
+	if err != nil {
+		return pr, notFound(err)
+	}
+	if !p.CanSeeClient(pr.ClientID) {
+		return repo.Project{}, apierr.ErrNotFound
+	}
+	return pr, nil
+}
+
+// ProjectSummary — сводка по проекту за период в разрезе тестирований (FR-RJ-1).
+func (s *Reports) ProjectSummary(ctx context.Context, p *auth.Principal, m ClientMeta, projectID int64, f repo.ReportFilter) (repo.Project, []TestStats, TestStats, error) {
+	if !p.Can(auth.PermReportProject) {
+		return repo.Project{}, nil, TestStats{}, apierr.ErrForbidden
+	}
+	pr, err := s.visibleProject(ctx, p, projectID)
+	if err != nil {
+		return pr, nil, TestStats{}, err
+	}
+	f.ProjectID, f.ClientID = projectID, 0
+	f.All, f.IDs = p.ClientScope()
+	assignments, scores, err := repo.Stats(ctx, s.auth.pool, f)
+	if err != nil {
+		return pr, nil, TestStats{}, err
+	}
+	tests, total := aggregateStats(assignments, scores)
+	return pr, tests, total, s.log(ctx, p, m, ReportProject, reportParams(f))
+}
+
+// ProjectRows — таблица тестируемых проекта (FR-RJ-2).
+func (s *Reports) ProjectRows(ctx context.Context, p *auth.Principal, m ClientMeta, projectID int64, f repo.ReportFilter) ([]repo.ReportRow, int, error) {
+	if !p.Can(auth.PermReportProject) {
+		return nil, 0, apierr.ErrForbidden
+	}
+	if _, err := s.visibleProject(ctx, p, projectID); err != nil {
+		return nil, 0, err
+	}
+	f.ProjectID, f.ClientID = projectID, 0
+	f.All, f.IDs = p.ClientScope()
+	list, total, err := repo.ReportRows(ctx, s.auth.pool, s.auth.now(), f)
+	if err != nil {
+		return nil, 0, err
+	}
+	return list, total, s.log(ctx, p, m, ReportProjectRows, reportParams(f))
+}
+
+// ClientSummary — сводка результатов клиента по тестированиям всех его проектов (FR-CL-6).
+func (s *Reports) ClientSummary(ctx context.Context, p *auth.Principal, m ClientMeta, clientID int64, f repo.ReportFilter) ([]TestStats, TestStats, error) {
+	if !p.Can(auth.PermReportProject) {
+		return nil, TestStats{}, apierr.ErrForbidden
+	}
+	if !p.CanSeeClient(clientID) {
+		return nil, TestStats{}, apierr.ErrNotFound
+	}
+	if _, err := repo.GetClient(ctx, s.auth.pool, clientID); err != nil {
+		return nil, TestStats{}, notFound(err)
+	}
+	f.ClientID = clientID
+	f.All, f.IDs = p.ClientScope()
+	assignments, scores, err := repo.Stats(ctx, s.auth.pool, f)
+	if err != nil {
+		return nil, TestStats{}, err
+	}
+	tests, total := aggregateStats(assignments, scores)
+	return tests, total, s.log(ctx, p, m, ReportClient, reportParams(f))
+}
+
+// MyResults — свой отчёт тестируемого (FR-RP-4): попытки с итогом в объёме настройки
+// тестирования (FR-T-10); у аннулированной — только статус, без баллов и причины (FR-AN-5).
+func (s *Reports) MyResults(ctx context.Context, p *auth.Principal, m ClientMeta) ([]repo.MyResult, error) {
+	list, err := repo.MyResults(ctx, s.auth.pool, p.UserID, p.LinkAssignmentID, p.LinkID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		r := &list[i]
+		if r.Status != AttemptFinished || r.Annulled || r.Visibility == ResultNone {
+			r.Score, r.MaxScore, r.Percent, r.Passed = nil, nil, nil, nil
+		}
+	}
+	return list, s.log(ctx, p, m, ReportMine, nil)
+}
+
+// Отчёт по тестированию в журнале просмотров (решение 117).
+const (
+	ReportTest          = "test"
+	ReportQuestionStats = "question_stats"
+)
+
+// visibleTest — тестирование в области видимости пользователя; чужое — «не найдено».
+func (s *Reports) visibleTest(ctx context.Context, p *auth.Principal, id int64) (repo.Test, error) {
+	x, err := repo.GetTest(ctx, s.auth.pool, id)
+	if err != nil {
+		return x, notFound(err)
+	}
+	if !p.CanSeeClient(x.ClientID) {
+		return repo.Test{}, apierr.ErrNotFound
+	}
+	return x, nil
+}
+
+// TestSummary — сводка по одному тестированию (FR-RJ-7): то же, что строка сводки проекта.
+func (s *Reports) TestSummary(ctx context.Context, p *auth.Principal, m ClientMeta, testID int64, f repo.ReportFilter) (repo.Test, TestStats, error) {
+	if !p.Can(auth.PermReportProject) {
+		return repo.Test{}, TestStats{}, apierr.ErrForbidden
+	}
+	x, err := s.visibleTest(ctx, p, testID)
+	if err != nil {
+		return x, TestStats{}, err
+	}
+	f.TestID, f.ProjectID, f.ClientID = testID, 0, 0
+	f.All, f.IDs = p.ClientScope()
+	assignments, scores, err := repo.Stats(ctx, s.auth.pool, f)
+	if err != nil {
+		return x, TestStats{}, err
+	}
+	_, total := aggregateStats(assignments, scores)
+	return x, total, s.log(ctx, p, m, ReportTest, reportParams(f))
+}
+
+// QuestionStats — аналитика вопросов тестирования (FR-RJ-5): раскрывает правильные ответы,
+// поэтому — только с правом «Аналитика вопросов».
+func (s *Reports) QuestionStats(ctx context.Context, p *auth.Principal, m ClientMeta, testID int64, f repo.ReportFilter) ([]repo.QuestionStat, error) {
+	if !p.Can(auth.PermReportQuestionStats) {
+		return nil, apierr.ErrForbidden
+	}
+	if _, err := s.visibleTest(ctx, p, testID); err != nil {
+		return nil, err
+	}
+	f.TestID, f.ProjectID, f.ClientID = testID, 0, 0
+	f.All, f.IDs = p.ClientScope()
+	list, err := repo.QuestionStats(ctx, s.auth.pool, f)
+	if err != nil {
+		return nil, err
+	}
+	sortQuestionStats(list)
+	return list, s.log(ctx, p, m, ReportQuestionStats, reportParams(f))
+}

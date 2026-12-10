@@ -25,6 +25,7 @@ import {
 } from 'react-aria-components'
 
 import { useI18n } from '../i18n'
+import { useReadOnly } from './readOnly'
 
 interface FieldBase {
   label: string
@@ -72,8 +73,10 @@ export interface TextInputProps extends FieldBase {
 }
 
 export function TextInput({ label, hint, error, required, name, value, onChange, onBlur, inputRef, autoComplete, type, list }: TextInputProps) {
+  const readOnly = useReadOnly()
   return (
     <TextField
+      isDisabled={readOnly}
       className="ui-field"
       name={name}
       value={value}
@@ -100,8 +103,10 @@ export function TextAreaInput({ label, hint, error, required, name, value, onCha
   onBlur?: () => void
   rows?: number
 }) {
+  const readOnly = useReadOnly()
   return (
     <TextField
+      isDisabled={readOnly}
       className="ui-field"
       name={name}
       value={value}
@@ -160,8 +165,10 @@ export function CheckboxGroupInput({ label, hint, error, required, value, onChan
   onChange: (v: string[]) => void
   options: { value: string; label: string; disabled?: boolean }[]
 }) {
+  const readOnly = useReadOnly()
   return (
     <CheckboxGroup
+      isDisabled={readOnly}
       className="ui-field"
       value={value}
       onChange={onChange}
@@ -189,8 +196,10 @@ export function RadioGroupInput({ label, hint, error, required, value, onChange,
   onChange: (v: string) => void
   options: { value: string; label: string }[]
 }) {
+  const readOnly = useReadOnly()
   return (
     <RadioGroup
+      isDisabled={readOnly}
       className="ui-field"
       value={value}
       onChange={onChange}
@@ -218,6 +227,7 @@ export function NativeSelectInput({ label, value, onChange, options, error, requ
   onChange: (v: string) => void
   options: string[]
 }) {
+  const readOnly = useReadOnly()
   const id = useId()
   return (
     <div className="ui-field">
@@ -229,7 +239,7 @@ export function NativeSelectInput({ label, value, onChange, options, error, requ
           </span>
         )}
       </label>
-      <select id={id} className="ui-input" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error}>
+      <select id={id} className="ui-input" disabled={readOnly} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error}>
         {options.map((o) => (
           <option key={o} value={o}>
             {o}
@@ -248,9 +258,10 @@ export function SwitchInput({ label, hint, value, onChange, disabled }: {
   onChange: (v: boolean) => void
   disabled?: boolean
 }) {
+  const readOnly = useReadOnly()
   return (
     <div className="ui-field">
-      <Switch isSelected={value} onChange={onChange} isDisabled={disabled} className="ui-switch">
+      <Switch isSelected={value} onChange={onChange} isDisabled={readOnly || disabled} className="ui-switch">
         <span className="ui-switch__track" aria-hidden="true">
           <span className="ui-switch__thumb" />
         </span>
@@ -274,9 +285,11 @@ export function Select<V extends string>({ label, value, onChange, options, allL
   error?: string
   required?: boolean
 }) {
+  const readOnly = useReadOnly()
   const ALL = ''
   return (
     <AriaSelect
+      isDisabled={readOnly}
       className="ui-select"
       value={value ?? (allLabel === undefined ? null : ALL)}
       onChange={(k: Key | null) => onChange(k === ALL || k === null ? undefined : (String(k) as V))}
@@ -314,8 +327,9 @@ export function CheckboxInput({ label, value, onChange, disabled }: {
   onChange: (v: boolean) => void
   disabled?: boolean
 }) {
+  const readOnly = useReadOnly()
   return (
-    <Checkbox isSelected={value} onChange={onChange} isDisabled={disabled} className="ui-checkbox">
+    <Checkbox isSelected={value} onChange={onChange} isDisabled={readOnly || disabled} className="ui-checkbox">
       <span className="ui-checkbox__box" aria-hidden="true" />
       {label}
     </Checkbox>
@@ -329,9 +343,10 @@ export function SearchInput({ label, placeholder, defaultValue, onSubmit }: {
   defaultValue?: string
   onSubmit: (q: string) => void
 }) {
+  const readOnly = useReadOnly()
   const { t } = useI18n()
   return (
-    <AriaSearchField className="ui-search" defaultValue={defaultValue} onSubmit={(v) => onSubmit(v.trim())} onClear={() => onSubmit('')}>
+    <AriaSearchField isDisabled={readOnly} className="ui-search" defaultValue={defaultValue} onSubmit={(v) => onSubmit(v.trim())} onClear={() => onSubmit('')}>
       <Label className="ui-field__label">{label}</Label>
       <Group className="ui-input-group">
         <Input className="ui-input" placeholder={placeholder} />

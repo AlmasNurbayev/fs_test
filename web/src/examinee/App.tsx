@@ -13,6 +13,7 @@ import { HomePage } from './pages/HomePage'
 import { LinkPage } from './pages/LinkPage'
 import { LoginPage } from './pages/LoginPage'
 import { ResultPage } from './pages/ResultPage'
+import { MyResultsPage } from './pages/MyResultsPage'
 
 export function App() {
   const { t, tryT, setLang } = useI18n()
@@ -46,6 +47,9 @@ export function App() {
     <Switch>
       <Route path="/assignments/:id">{(params) => <AssignmentPage me={user} id={Number(params.id)} />}</Route>
       <Route path="/attempts/:id/result">{(params) => <ResultPage me={user} id={Number(params.id)} />}</Route>
+      <Route path="/results">
+        <MyResultsPage />
+      </Route>
       <Route path="/attempts/:id">{(params) => <AttemptPage id={Number(params.id)} />}</Route>
       <Route>
         <HomePage me={user} />

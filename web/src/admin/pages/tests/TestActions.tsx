@@ -66,9 +66,6 @@ export function TestActions({ test: x, dirty }: { test: Test; dirty: boolean }) 
             {t('test.assign')}
           </Button>
         )}
-        {assigns && x.first_assigned_at !== null && (
-          <Button onPress={() => navigate(`/assignments?test=${x.id}`)}>{t('test.assignments')}</Button>
-        )}
         {can.publish && button('publish', true)}
         {can.restore && button('restore', true)}
         {can.unpublish && button('unpublish')}

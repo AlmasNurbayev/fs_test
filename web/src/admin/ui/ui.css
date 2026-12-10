@@ -413,6 +413,7 @@ html:has(.ui-modal-overlay) * {
 }
 
 .ui-checkbox[data-disabled],
+.ui-radio[data-disabled],
 .ui-switch[data-disabled] {
   opacity: 0.5;
   cursor: not-allowed;

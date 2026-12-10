@@ -168,8 +168,11 @@ export function testActions(x: { status: 'draft' | 'published' | 'archived'; fir
   }
 }
 
-/** Вкладки редактора: основные данные с настройками и вопросы с языками. */
-export type TestTab = 'main' | 'questions'
+/**
+ * Вкладки карточки: основные данные с настройками и вопросы с языками — форма правки;
+ * назначения и результаты — только в карточке сохранённого тестирования.
+ */
+export type TestTab = 'main' | 'questions' | 'assignments' | 'results'
 
 const QUESTION_FIELDS = /^(question_source|question_ids|list_count|rules|software_|lang_)/
 

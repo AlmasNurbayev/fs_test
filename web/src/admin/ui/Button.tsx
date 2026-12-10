@@ -3,6 +3,8 @@
 import type { ReactNode } from 'react'
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from 'react-aria-components'
 
+import { useReadOnly } from './readOnly'
+
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'quiet'
 
 export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'children' | 'isPending'> {
@@ -14,8 +16,10 @@ export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'childr
 }
 
 export function Button({ variant = 'secondary', size = 'md', loading, children, ...rest }: ButtonProps) {
+  // Внутри «только просмотра» кнопки действий недоступны (ReadOnly).
+  const readOnly = useReadOnly()
   return (
-    <AriaButton {...rest} isPending={loading} className={`ui-button ui-button--${variant} ui-button--${size}`}>
+    <AriaButton {...rest} isDisabled={readOnly || rest.isDisabled} isPending={loading} className={`ui-button ui-button--${variant} ui-button--${size}`}>
       {loading && <Spinner />}
       {children}
     </AriaButton>

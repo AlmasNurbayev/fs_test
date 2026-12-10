@@ -537,7 +537,8 @@ form .fs-inline-fields > .ui-select {
 
 .fs-readonly input:disabled,
 .fs-readonly textarea:disabled,
-.fs-readonly button:disabled {
+.fs-readonly button:disabled,
+.fs-readonly [data-disabled] {
   color: var(--fs-color-text);
   opacity: 0.85;
 }
@@ -716,4 +717,50 @@ form .fs-inline-fields > .ui-select {
 .fs-review__explanation {
   padding: var(--fs-space-sm) var(--fs-space-md);
   border-left: 3px solid var(--fs-color-border);
+}
+
+/* Отчёты (FR-RJ-1, FR-RP-1). */
+.fs-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fs-total td {
+  font-weight: 600;
+  border-top: 2px solid var(--fs-color-border);
+}
+
+.fs-dist {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 24px;
+  vertical-align: middle;
+}
+
+.fs-dist__bar {
+  width: 6px;
+  min-height: 1px;
+  background: var(--fs-color-primary);
+  border-radius: 1px;
+}
+
+.fs-personal-item + .fs-personal-item {
+  margin-top: var(--fs-space-lg);
+}
+
+/* Аналитика вопросов (FR-RJ-5): правильный вариант отмечен. */
+.fs-option-stats {
+  margin: var(--fs-space-xs) 0 0;
+  padding-left: var(--fs-space-lg);
+  color: var(--fs-color-text-secondary);
+}
+
+.fs-option-stats__correct {
+  color: var(--fs-color-success);
+  font-weight: 600;
+}
+
+.fs-option-stats__correct::marker {
+  content: '✓ ';
 }

@@ -51,6 +51,10 @@ export default function ExamineePage({ id }: { id: number }) {
               <Link href={`/results?examinee=${x.id}`} className="ui-link">
                 {t('examinee.results')}
               </Link>
+              {' · '}
+              <Link href={`/reports/examinees/${x.id}`} className="ui-link">
+                {t('report.personal')}
+              </Link>
             </>
           )}
         </p>

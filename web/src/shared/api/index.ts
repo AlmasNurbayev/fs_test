@@ -56,6 +56,8 @@ export type Permission =
   | 'assignments.manage'
   | 'questions.manage'
   | 'reports.personal'
+  | 'reports.project'
+  | 'reports.question_stats'
   | 'reports.attempt_details'
   | 'reports.correct_answers'
   | 'reports.attempt_events'

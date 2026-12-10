@@ -108,3 +108,38 @@ describe('интерфейс тестируемого', () => {
     ])
   })
 })
+
+describe('свои результаты (FR-RP-4, FR-T-10, FR-AN-5)', () => {
+  const result = (over: Record<string, unknown>) => ({
+    attempt_id: 1, assignment_id: 1, name: 'Отпуска', name_kk: null, number: 1, status: 'finished',
+    started_at: '2026-12-09T05:00:00Z', finished_at: '2026-12-09T05:10:00Z', visibility: 'summary', annulled: false,
+    score: 8, max_score: 10, percent: 80, passed: true, ...over,
+  })
+
+  it('показывает итог по настройке, аннулированную — без баллов', async () => {
+    open('/results', {
+      'GET /me': { status: 200, body: me },
+      'GET /me/results': {
+        status: 200,
+        body: {
+          items: [
+            result({}),
+            result({ attempt_id: 2, name: 'Кадры', annulled: true, score: null, max_score: null, percent: null, passed: null }),
+            result({ attempt_id: 3, name: 'Табель', visibility: 'review', number: 2 }),
+          ],
+        },
+      },
+    })
+    expect(await screen.findAllByText('8 из 10 · 80 % · пройдено')).toHaveLength(2)
+    expect(screen.getByText('Результат аннулирован')).toBeTruthy()
+    // Разбор — только у тестирования с разбором.
+    const links = screen.getAllByRole('link', { name: 'Посмотреть результат' })
+    expect(links).toHaveLength(1)
+    expect(links[0]?.getAttribute('href')).toBe('/attempts/3/result')
+  })
+
+  it('ссылка со списка тестирований', async () => {
+    open('/', { 'GET /me': { status: 200, body: me }, 'GET /me/assignments': { status: 200, body: { items: [] } } })
+    expect((await screen.findByRole('link', { name: 'Мои результаты' })).getAttribute('href')).toBe('/results')
+  })
+})

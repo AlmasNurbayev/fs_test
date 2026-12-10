@@ -2,11 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearch } from 'wouter'
 
-import { api, unwrap } from '@shared/api'
+import { api, can, unwrap } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
+import { useMe } from '@shared/session'
 
 import { ClientRef, ProjectRef } from '../../components/OwnerLinks'
 import { useI18n } from '../../i18n'
+import { TestAssignments } from '../assignments/AssignmentsPage'
+import { TestResults } from '../results/TestResults'
 import { Loading } from '../../ui/Button'
 import { Card, Result } from '../../ui/Card'
 import { toast } from '../../ui/toast'
@@ -15,13 +18,22 @@ import { TestEditor } from './TestEditor'
 import { testToForm, type TestTab } from './testForm'
 import { TestStatus } from './TestStatus'
 
-/** Карточка тестирования: правка, пока оно не назначалось (FR-T-14). */
+const TABS: readonly TestTab[] = ['main', 'questions', 'assignments', 'results']
+
+/**
+ * Карточка тестирования: правка, пока оно не назначалось (FR-T-14); вкладки назначений и
+ * результатов (решение 117). `?tab=questions|assignments|results` открывает нужную.
+ */
 export default function TestPage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
   const [dirty, setDirty] = useState(false)
   const search = useSearch()
-  const [tab, setTab] = useState<TestTab>(() => (new URLSearchParams(search).get('tab') === 'questions' ? 'questions' : 'main'))
+  const me = useMe().data
+  const [tab, setTab] = useState<TestTab>(() => {
+    const asked = new URLSearchParams(search).get('tab')
+    return TABS.find((x) => x === asked) ?? 'main'
+  })
   const test = useQuery({
     queryKey: ['tests', id],
     queryFn: () => unwrap(api.GET('/tests/{testId}', { params: { path: { testId: id } } })),
@@ -55,6 +67,14 @@ export default function TestPage({ id }: { id: number }) {
         defaults={testToForm(x)}
         current={x}
         locked={x.first_assigned_at !== null}
+        extraTabs={[
+          ...(can(me, 'assignments.manage')
+            ? [{ id: 'assignments' as const, title: t('test.tabAssignments'), content: <TestAssignments testId={x.id} /> }]
+            : []),
+          ...(can(me, 'reports.project')
+            ? [{ id: 'results' as const, title: t('test.tabResults'), content: <TestResults testId={x.id} projectId={x.project_id} /> }]
+            : []),
+        ]}
         submitLabel={t('common.save')}
         send={(body) => unwrap(api.PUT('/tests/{testId}', { params: { path: { testId: id } }, body }))}
         onSaved={(saved) => {

@@ -573,3 +573,9 @@ h4 {
     flex-wrap: wrap;
   }
 }
+
+/* Аннулированный результат (FR-AN-5). */
+.ui-annulled {
+  color: var(--fs-color-danger);
+  font-weight: 600;
+}

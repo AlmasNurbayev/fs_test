@@ -95,12 +95,17 @@ LEFT JOIN LATERAL (
 
 func scanAssignment(row pgx.CollectableRow) (Assignment, error) {
 	var a Assignment
-	err := row.Scan(&a.ID, &a.TestID, &a.TestName, &a.TestNameKK, &a.TestStatus, &a.ProjectID, &a.ProjectName,
+	err := row.Scan(assignmentDest(&a)...)
+	return a, err
+}
+
+// assignmentDest — куда читать колонки assignmentSelect по порядку.
+func assignmentDest(a *Assignment) []any {
+	return []any{&a.ID, &a.TestID, &a.TestName, &a.TestNameKK, &a.TestStatus, &a.ProjectID, &a.ProjectName,
 		&a.ClientID, &a.ClientName, &a.ExamineeID, &a.FullName, &a.Login, &a.AccessActive, &a.Position, &a.Department,
 		&a.StartsAt, &a.EndsAt, &a.TimeZone, &a.AccessMethod, &a.MaxAttempts, &a.ExtraAttempts, &a.UsedAttempts,
 		&a.InProgress, &a.TrainingGroup, &a.Comment, &a.RevokedAt, &a.CreatedAt, &a.Status, &a.ProjectActive,
-		&a.LinkID, &a.LinkToken, &a.AssignedAgain)
-	return a, err
+		&a.LinkID, &a.LinkToken, &a.AssignedAgain}
 }
 
 // AssignmentSorts — допустимые поля сортировки списка назначений (NFR-P-5).

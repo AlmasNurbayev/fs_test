@@ -22,12 +22,13 @@ import { ClientFields } from './ClientFields'
 import { ClientManagers } from './ClientManagers'
 import { ClientProjects } from './ClientProjects'
 import { ClientQuestions } from './ClientQuestions'
+import { ClientResults } from './ClientResults'
 import { CLIENT_FIELDS, clientBody, clientToForm } from './clientForm'
 
 /**
  * Карточка клиента на вкладках: основные данные (правка, архивация и удаление — FR-CL-1,
  * FR-CL-3; методист только смотрит), менеджеры клиента — администратору (решение 114), проекты (FR-PT-1) и вопросы с отключением для клиента
- * (FR-Q-10). `?tab=projects|questions` открывает нужную.
+ * (FR-Q-10), сводка результатов (FR-CL-6). `?tab=projects|questions|results` открывает нужную.
  */
 export default function ClientPage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
@@ -79,6 +80,9 @@ export default function ClientPage({ id }: { id: number }) {
             { id: 'projects', title: t('client.tabProjects'), content: <ClientProjects client={c} manage={manage} /> },
             ...(can(me, 'questions.manage')
               ? [{ id: 'questions', title: t('client.tabQuestions'), content: <ClientQuestions clientId={c.id} /> }]
+              : []),
+            ...(can(me, 'reports.project')
+              ? [{ id: 'results', title: t('client.tabResults'), content: <ClientResults clientId={c.id} /> }]
               : []),
           ]}
         />

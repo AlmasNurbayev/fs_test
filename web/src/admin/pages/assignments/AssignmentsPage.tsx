@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link as AriaLink, Cell, Checkbox, Column, Row, Table, TableBody, TableHeader, type Selection } from 'react-aria-components'
 import { useLocation, useSearch } from 'wouter'
 
@@ -51,7 +51,36 @@ function filterQuery(f: AssignmentsFilter) {
   }
 }
 
-function AssignmentsList({ filter, apply }: { filter: AssignmentsFilter; apply: (change: Partial<AssignmentsFilter>) => void }) {
+/** Назначения одного тестирования — вкладка карточки тестирования; отбор не пишется в адрес. */
+export function TestAssignments({ testId }: { testId: number }) {
+  const [filter, setFilter] = useState<AssignmentsFilter>({ test: testId, client: 'all', status: undefined, group: '', q: '' })
+  const apply = (change: Partial<AssignmentsFilter>) => setFilter((f) => ({ ...f, ...change, test: testId }))
+  // key: при смене фильтра — первая страница и без отметок.
+  return <AssignmentsList key={assignmentsHref(filter)} filter={filter} apply={apply} embedded />
+}
+
+/** Обёртка списка: на своей странице — карточка, во вкладке — без неё. */
+function Frame({ embedded, title, extra, children }: { embedded?: boolean; title: string; extra?: ReactNode; children: ReactNode }) {
+  if (!embedded) {
+    return (
+      <Card title={title} extra={extra}>
+        {children}
+      </Card>
+    )
+  }
+  return (
+    <>
+      <p className="ui-muted">{title}</p>
+      {children}
+    </>
+  )
+}
+
+function AssignmentsList({ filter, apply, embedded }: {
+  filter: AssignmentsFilter
+  apply: (change: Partial<AssignmentsFilter>) => void
+  embedded?: boolean
+}) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
   const [, navigate] = useLocation()
@@ -70,7 +99,7 @@ function AssignmentsList({ filter, apply }: { filter: AssignmentsFilter; apply: 
   const test = useQuery({
     queryKey: ['tests', filter.test],
     queryFn: () => unwrap(api.GET('/tests/{testId}', { params: { path: { testId: filter.test ?? 0 } } })),
-    enabled: filter.test !== undefined && can(me, 'tests.manage'),
+    enabled: filter.test !== undefined && !embedded && can(me, 'tests.manage'),
   })
 
   const items = list.data?.items ?? []
@@ -129,7 +158,8 @@ function AssignmentsList({ filter, apply }: { filter: AssignmentsFilter; apply: 
   const onSelectionChange = (keys: Selection) => setSelected(keys === 'all' ? items.map((a) => a.id) : [...keys].map(Number))
 
   return (
-    <Card
+    <Frame
+      embedded={embedded}
       title={t('assignments.title', { total: list.data?.total ?? 0 })}
       extra={
         <Button variant="primary" onPress={() => navigate(filter.test ? `/assignments/new?test=${filter.test}` : '/assignments/new')}>
@@ -137,7 +167,7 @@ function AssignmentsList({ filter, apply }: { filter: AssignmentsFilter; apply: 
         </Button>
       }
     >
-      {filter.test !== undefined && (
+      {filter.test !== undefined && !embedded && (
         <p className="fs-row-actions">
           <span>
             {t('assignments.ofTest')}{' '}
@@ -318,7 +348,7 @@ function AssignmentsList({ filter, apply }: { filter: AssignmentsFilter; apply: 
           }}
         />
       )}
-    </Card>
+    </Frame>
   )
 }
 

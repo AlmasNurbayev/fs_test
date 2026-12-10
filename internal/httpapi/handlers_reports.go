@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -240,6 +241,356 @@ func (h *reportHandlers) events(w http.ResponseWriter, r *http.Request) {
 	for i, e := range list {
 		items[i] = attemptEventDTO{ID: e.ID, Type: e.Type, Position: e.Position, Payload: e.Payload, Seq: e.Seq,
 			At: e.At.UTC(), IP: e.IP, UserAgent: e.UserAgent, SessionID: e.SessionID}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// reportFilter — общие параметры отчётов: период по дате назначения (решение 116),
+// учебная группа и подразделение.
+func reportFilter(r *http.Request) (repo.ReportFilter, error) {
+	query := r.URL.Query()
+	f := repo.ReportFilter{TrainingGroup: query.Get("training_group"), Department: query.Get("department")}
+	var err error
+	for name, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
+		if *dst, err = queryTime(r, name); err != nil {
+			return f, err
+		}
+	}
+	for name, dst := range map[string]*int64{"project_id": &f.ProjectID, "test_id": &f.TestID} {
+		if v := query.Get(name); v != "" {
+			if *dst, err = strconv.ParseInt(v, 10, 64); err != nil || *dst < 1 {
+				return f, apierr.ErrBadRequest.WithDetails(map[string]any{"param": name})
+			}
+		}
+	}
+	return f, nil
+}
+
+type briefDTO struct {
+	AttemptID  int64     `json:"attempt_id"`
+	Score      float64   `json:"score"`
+	MaxScore   float64   `json:"max_score"`
+	Percent    float64   `json:"percent"`
+	Passed     bool      `json:"passed"`
+	FinishedAt time.Time `json:"finished_at"`
+}
+
+func toBrief(b *repo.AttemptBrief) *briefDTO {
+	if b == nil {
+		return nil
+	}
+	return &briefDTO{AttemptID: b.ID, Score: *hundredths(b.Score), MaxScore: *hundredths(b.MaxScore),
+		Percent: *hundredths(b.Percent), Passed: b.Passed, FinishedAt: b.FinishedAt.UTC()}
+}
+
+// reportAssignmentDTO — назначение в отчёте: без ссылок и токенов.
+type reportAssignmentDTO struct {
+	ID            int64     `json:"id"`
+	TestID        int64     `json:"test_id"`
+	TestName      *string   `json:"test_name"`
+	TestNameKK    *string   `json:"test_name_kk"`
+	ProjectID     int64     `json:"project_id"`
+	ProjectName   string    `json:"project_name"`
+	ExamineeID    int64     `json:"examinee_id"`
+	FullName      string    `json:"full_name"`
+	Login         string    `json:"login"`
+	Position      *string   `json:"position"`
+	Department    *string   `json:"department"`
+	TrainingGroup *string   `json:"training_group"`
+	Status        string    `json:"status"`
+	AttemptsUsed  int       `json:"attempts_used"`
+	AttemptsTotal int       `json:"attempts_total"`
+	CreatedAt     time.Time `json:"created_at"`
+	EndsAt        time.Time `json:"ends_at"`
+	TimeZone      string    `json:"time_zone"`
+}
+
+func toReportAssignment(a repo.Assignment) reportAssignmentDTO {
+	return reportAssignmentDTO{
+		ID: a.ID, TestID: a.TestID, TestName: a.TestName, TestNameKK: a.TestNameKK, ProjectID: a.ProjectID,
+		ProjectName: a.ProjectName, ExamineeID: a.ExamineeID, FullName: a.FullName, Login: a.Login,
+		Position: a.Position, Department: a.Department, TrainingGroup: a.TrainingGroup, Status: a.Status,
+		AttemptsUsed: a.UsedAttempts, AttemptsTotal: a.MaxAttempts + a.ExtraAttempts, CreatedAt: a.CreatedAt.UTC(),
+		EndsAt: a.EndsAt.UTC(), TimeZone: a.TimeZone,
+	}
+}
+
+type personalItemDTO struct {
+	reportAssignmentDTO
+	Attempts []attemptRowDTO `json:"attempts"`
+}
+
+// personal — GET /reports/examinees/{examineeId} (FR-RP-1).
+func (h *reportHandlers) personal(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "examineeId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := reportFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	x, list, err := h.svc.PersonalReport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	items := make([]personalItemDTO, len(list))
+	for i, it := range list {
+		items[i] = personalItemDTO{reportAssignmentDTO: toReportAssignment(it.Assignment), Attempts: make([]attemptRowDTO, len(it.Attempts))}
+		for j, a := range it.Attempts {
+			items[i].Attempts[j] = toAttemptRow(a)
+		}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"examinee": map[string]any{
+			"id": x.ID, "full_name": x.FullName, "login": x.Login, "client_id": x.ClientID, "client_name": x.ClientName,
+			"position": x.Position, "department": x.Department, "personnel_no": x.PersonnelNo,
+		},
+		"items": items,
+	})
+}
+
+type testStatsDTO struct {
+	TestID       *int64   `json:"test_id"`
+	TestName     *string  `json:"test_name"`
+	TestNameKK   *string  `json:"test_name_kk"`
+	ProjectID    *int64   `json:"project_id"`
+	ProjectName  *string  `json:"project_name"`
+	Assigned     int      `json:"assigned"`
+	Started      int      `json:"started"`
+	Finished     int      `json:"finished"`
+	Passed       int      `json:"passed"`
+	Annulled     int      `json:"annulled"`
+	Attempts     int      `json:"attempts"`
+	Mean         *float64 `json:"mean_percent"`
+	Median       *float64 `json:"median_percent"`
+	Distribution [10]int  `json:"distribution"`
+}
+
+func toTestStats(s service.TestStats) testStatsDTO {
+	d := testStatsDTO{Assigned: s.Assigned, Started: s.Started, Finished: s.Finished, Passed: s.Passed,
+		Annulled: s.Annulled, Attempts: s.Attempts, Mean: optHundredths(s.Mean), Median: optHundredths(s.Median),
+		Distribution: s.Distribution}
+	if s.TestID != 0 {
+		d.TestID, d.TestName, d.TestNameKK, d.ProjectID, d.ProjectName = &s.TestID, s.TestName, s.TestNameKK, &s.ProjectID, &s.ProjectName
+	}
+	return d
+}
+
+func statsBody(tests []service.TestStats, total service.TestStats) map[string]any {
+	items := make([]testStatsDTO, len(tests))
+	for i, s := range tests {
+		items[i] = toTestStats(s)
+	}
+	return map[string]any{"tests": items, "total": toTestStats(total)}
+}
+
+// project — GET /reports/projects/{projectId} (FR-RJ-1).
+func (h *reportHandlers) project(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "projectId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := reportFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	pr, tests, total, err := h.svc.ProjectSummary(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	body := statsBody(tests, total)
+	body["project"] = map[string]any{"id": pr.ID, "name": pr.Name, "client_id": pr.ClientID, "client_name": pr.ClientName}
+	WriteJSON(w, http.StatusOK, body)
+}
+
+type reportRowDTO struct {
+	reportAssignmentDTO
+	Last     *briefDTO `json:"last"`
+	Best     *briefDTO `json:"best"`
+	Annulled int       `json:"annulled_attempts"`
+}
+
+// projectRows — GET /reports/projects/{projectId}/rows (FR-RJ-2).
+func (h *reportHandlers) projectRows(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "projectId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := reportFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	if f.Page, err = queryPage(r); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	if f.Sort, err = querySort(r, repo.ReportRowSorts, "full_name"); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	if f.Query, err = querySearch(r); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	if f.Status = r.URL.Query().Get("status"); f.Status != "" && !slices.Contains(repo.AssignmentStatuses, f.Status) {
+		WriteError(w, r, apierr.ErrBadRequest.WithDetails(map[string]any{"param": "status"}))
+		return
+	}
+	list, total, err := h.svc.ProjectRows(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	items := make([]reportRowDTO, len(list))
+	for i, x := range list {
+		items[i] = reportRowDTO{reportAssignmentDTO: toReportAssignment(x.Assignment), Last: toBrief(x.Last), Best: toBrief(x.Best), Annulled: x.Annulled}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+}
+
+// client — GET /reports/clients/{clientId} (FR-CL-6).
+func (h *reportHandlers) client(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "clientId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := reportFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	tests, total, err := h.svc.ClientSummary(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, statsBody(tests, total))
+}
+
+type myResultDTO struct {
+	AttemptID    int64      `json:"attempt_id"`
+	AssignmentID int64      `json:"assignment_id"`
+	Name         *string    `json:"name"`
+	NameKK       *string    `json:"name_kk"`
+	Number       int        `json:"number"`
+	Status       string     `json:"status"`
+	StartedAt    time.Time  `json:"started_at"`
+	FinishedAt   *time.Time `json:"finished_at"`
+	Visibility   string     `json:"visibility"`
+	Annulled     bool       `json:"annulled"`
+	Score        *float64   `json:"score"`
+	MaxScore     *float64   `json:"max_score"`
+	Percent      *float64   `json:"percent"`
+	Passed       *bool      `json:"passed"`
+}
+
+// mine — GET /me/results (FR-RP-4).
+func (h *reportHandlers) mine(w http.ResponseWriter, r *http.Request) {
+	list, err := h.svc.MyResults(r.Context(), PrincipalFrom(r.Context()), clientMeta(r))
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	items := make([]myResultDTO, len(list))
+	for i, x := range list {
+		items[i] = myResultDTO{AttemptID: x.AttemptID, AssignmentID: x.AssignmentID, Name: x.Name, NameKK: x.NameKK,
+			Number: x.Number, Status: x.Status, StartedAt: x.StartedAt.UTC(), FinishedAt: utcPtr(x.FinishedAt),
+			Visibility: x.Visibility, Annulled: x.Annulled, Score: optHundredths(x.Score), MaxScore: optHundredths(x.MaxScore),
+			Percent: optHundredths(x.Percent), Passed: x.Passed}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// test — GET /reports/tests/{testId} (FR-RJ-7, решение 117).
+func (h *reportHandlers) test(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "testId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := reportFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	x, stats, err := h.svc.TestSummary(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"test": map[string]any{
+			"id": x.ID, "name": x.Name, "name_kk": x.NameKK, "project_id": x.ProjectID, "project_name": x.ProjectName,
+			"client_id": x.ClientID, "client_name": x.ClientName, "status": x.Status, "pass_mode": x.PassMode,
+			"pass_score": x.PassScore, "question_count": x.QuestionCount,
+		},
+		"stats": toTestStats(stats),
+	})
+}
+
+type optionStatDTO struct {
+	ID      int64   `json:"id"`
+	Text    *string `json:"text"`
+	TextKK  *string `json:"text_kk"`
+	Correct bool    `json:"correct"`
+	Chosen  int     `json:"chosen"`
+}
+
+type questionStatDTO struct {
+	QuestionID int64           `json:"question_id"`
+	Type       string          `json:"type"`
+	Text       *string         `json:"text"`
+	TextKK     *string         `json:"text_kk"`
+	Weight     float64         `json:"weight"`
+	Issued     int             `json:"issued"`
+	Answered   int             `json:"answered"`
+	Correct    int             `json:"correct"`
+	Partial    int             `json:"partial"`
+	Percent    *float64        `json:"score_percent"` // доля набранных баллов от возможных
+	Options    []optionStatDTO `json:"options"`
+}
+
+// questions — GET /reports/tests/{testId}/questions (FR-RJ-5).
+func (h *reportHandlers) questions(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "testId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := reportFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	list, err := h.svc.QuestionStats(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	items := make([]questionStatDTO, len(list))
+	for i, s := range list {
+		d := questionStatDTO{QuestionID: s.QuestionID, Type: s.Type, Text: s.Text, TextKK: s.TextKK,
+			Weight: *hundredths(s.Weight), Issued: s.Issued, Answered: s.Answered, Correct: s.Correct, Partial: s.Partial,
+			Options: make([]optionStatDTO, len(s.Options))}
+		if s.Issued > 0 && s.Weight > 0 {
+			// Проценты — с двумя знаками, как в итогах попыток.
+			p := math.Round(float64(s.ScoreSum)*10000/float64(s.Weight*int64(s.Issued))) / 100
+			d.Percent = &p
+		}
+		for j, o := range s.Options {
+			d.Options[j] = optionStatDTO{ID: o.ID, Text: o.Text, TextKK: o.TextKK, Correct: o.Correct, Chosen: o.Chosen}
+		}
+		items[i] = d
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
