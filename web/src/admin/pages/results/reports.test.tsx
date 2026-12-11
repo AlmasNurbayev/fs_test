@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import type { Schemas } from '@shared/api'
@@ -145,6 +146,7 @@ describe('результаты тестирования (FR-RJ-7, FR-RJ-5)', () 
           test: { id: 9, name: 'Отпуска', name_kk: null, project_id: 5, project_name: 'ЗУП', client_id: 2, client_name: 'ТОО',
             status: 'published', pass_mode: 'percent', pass_score: 70, question_count: 10 },
           stats: stats({ test_id: null, test_name: null, project_id: null, project_name: null }),
+          training_groups: ['Группа 1', 'Группа 2'],
         },
       }
     })
@@ -171,5 +173,22 @@ describe('результаты тестирования (FR-RJ-7, FR-RJ-5)', () 
     setup(['reports.project', 'reports.export'])
     expect(await screen.findByText('Тестируемые (0)')).toBeTruthy()
     expect((await screen.findByRole('link', { name: 'Скачать Excel' })).getAttribute('href')).toBe('/api/v1/reports/tests/9/export?format=xlsx')
+    expect(screen.queryByRole('link', { name: 'Скачать протокол PDF' })).toBeNull()
+  })
+
+  it('протокол — с выбранной учебной группой (FR-RE-5, решение 129)', async () => {
+    const user = userEvent.setup()
+    setup(['reports.project', 'reports.export', 'reports.correct_answers', 'reports.question_stats', 'reports.protocol'])
+    const link = await screen.findByRole('link', { name: 'Скачать протокол PDF' })
+    expect(within(screen.getByRole('group', { name: 'Экспорт результатов' })).getByRole('checkbox', { name: 'С правильными ответами' })).toBeTruthy()
+    expect(within(screen.getByRole('group', { name: 'Экспорт протокола' })).getByRole('link')).toBe(link)
+    expect(link.getAttribute('href')).toBe('/api/v1/reports/tests/9/protocol')
+    await user.click(await screen.findByRole('button', { name: /Учебная группа/ }))
+    await user.click(await screen.findByRole('option', { name: 'Группа 2' }))
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Скачать протокол PDF' }).getAttribute('href')).toBe(
+        '/api/v1/reports/tests/9/protocol?training_group=%D0%93%D1%80%D1%83%D0%BF%D0%BF%D0%B0+2',
+      ),
+    )
   })
 })

@@ -805,3 +805,20 @@ form .fs-inline-fields > .ui-select {
   padding-inline: 6px;
 }
 .fs-file-icon { display: block; color: currentColor; }
+/* Строка выгрузок под отбором: группы файлов в рамках */
+.fs-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fs-space-md);
+  margin-bottom: var(--fs-space-md);
+}
+/* Группа выгрузки в рамке: подпись, кнопки и флажки, относящиеся к этому файлу */
+.fs-export--boxed {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--fs-space-xs) var(--fs-space-sm);
+  border: 1px solid var(--fs-color-border);
+  border-radius: var(--fs-radius);
+}
+.fs-export__caption { color: var(--fs-color-text-secondary); }

@@ -4,22 +4,25 @@ import { Link } from 'wouter'
 
 import { api, can, unwrap, type Schemas } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
+import { FileIcon } from '@shared/FileIcon'
 import { useMe } from '@shared/session'
 
 import { useI18n } from '../../i18n'
 import { Alert } from '../../ui/Card'
-import { SearchInput } from '../../ui/inputs'
+import { SearchInput, Select } from '../../ui/inputs'
 import { ExportLinks } from './ExportLinks'
 import { Rows } from './ProjectReportPage'
 import { periodQuery, rowsQuery, type ReportParams } from './reportParams'
-import { formatScore } from './resultUtils'
+import { formatScore, protocolHref } from './resultUtils'
 import { PeriodInputs, StatsTable } from './StatsTable'
 
 type QuestionStat = Schemas['QuestionStat']
 
 /**
  * Результаты тестирования — вкладка карточки (FR-RJ-7, решение 117): сводка, таблица
- * тестируемых и аналитика вопросов (FR-RJ-5, только с правом «Аналитика вопросов»).
+ * тестируемых и аналитика вопросов (FR-RJ-5, только с правом «Аналитика вопросов»). Учебная
+ * группа выбирается из групп назначений тестирования; протокол (FR-RE-5, решение 129) — PDF
+ * с тем же отбором.
  */
 export function TestResults({ testId, projectId }: { testId: number; projectId: number }) {
   const { t, tryT } = useI18n()
@@ -37,9 +40,33 @@ export function TestResults({ testId, projectId }: { testId: number; projectId: 
     <>
       <div className="fs-filters">
         <PeriodInputs from={params.from ?? ''} to={params.to ?? ''} onChange={apply} />
-        <SearchInput label={t('assign.group')} defaultValue="" onSubmit={(group) => apply({ group })} />
+        {!!s?.training_groups.length && (
+          <Select
+            label={t('assign.group')}
+            value={params.group}
+            onChange={(group) => apply({ group })}
+            options={s.training_groups.map((g) => ({ value: g, label: g }))}
+            allLabel={t('common.all')}
+          />
+        )}
         <SearchInput label={t('report.department')} defaultValue="" onSubmit={(department) => apply({ department })} />
-        <ExportLinks path={`/reports/tests/${testId}`} query={{ ...query, ...rowsQuery(params), test_id: undefined }} answers={can(me, 'reports.question_stats')} />
+      </div>
+      {/* Выгрузки — отдельной строкой под отбором: файл результатов и протокол в своих рамках. */}
+      <div className="fs-downloads">
+        <ExportLinks
+          path={`/reports/tests/${testId}`}
+          query={{ ...query, ...rowsQuery(params), test_id: undefined }}
+          answers={can(me, 'reports.question_stats')}
+          caption={can(me, 'reports.protocol') ? t('report.resultsFile') : undefined}
+        />
+        {can(me, 'reports.protocol') && (
+          <fieldset className="fs-export fs-export--boxed" aria-label={t('report.protocolFile')}>
+            <span className="fs-export__caption" aria-hidden="true">{t('report.protocolFile')}</span>
+            <a className="ui-button ui-button--secondary fs-file-button" href={protocolHref(testId, query)} download aria-label={t('report.protocol')} title={t('report.protocolHint')}>
+              <FileIcon kind="pdf" />
+            </a>
+          </fieldset>
+        )}
       </div>
       {summary.isError && <Alert tone="error" title={errorText(summary.error, tryT)} />}
       {summary.isPending && <p className="ui-muted">{t('common.loading')}</p>}

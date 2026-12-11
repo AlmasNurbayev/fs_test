@@ -3741,7 +3741,7 @@ paths:
             type: string
         - name: department
           in: query
-          description: Подразделение на момент назначения
+          description: Подразделение на момент назначения, точное совпадение без учёта регистра
           schema:
             type: string
       responses:
@@ -3812,7 +3812,7 @@ paths:
             type: string
         - name: department
           in: query
-          description: Подразделение на момент назначения
+          description: Подразделение на момент назначения, точное совпадение без учёта регистра
           schema:
             type: string
         - name: test_id
@@ -3896,7 +3896,7 @@ paths:
             type: string
         - name: department
           in: query
-          description: Подразделение на момент назначения
+          description: Подразделение на момент назначения, точное совпадение без учёта регистра
           schema:
             type: string
         - name: test_id
@@ -3964,7 +3964,7 @@ paths:
             type: string
         - name: department
           in: query
-          description: Подразделение на момент назначения
+          description: Подразделение на момент назначения, точное совпадение без учёта регистра
           schema:
             type: string
       responses:
@@ -3974,8 +3974,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [test, stats]
+                required: [test, stats, training_groups]
                 properties:
+                  training_groups:
+                    type: array
+                    description: Учебные группы назначений тестирования — для отбора (решение 129)
+                    items:
+                      type: string
                   test:
                     type: object
                     required: [id, name, name_kk, project_id, project_name, client_id, client_name, status, pass_mode, pass_score, question_count]
@@ -4049,7 +4054,7 @@ paths:
             type: string
         - name: department
           in: query
-          description: Подразделение на момент назначения
+          description: Подразделение на момент назначения, точное совпадение без учёта регистра
           schema:
             type: string
       responses:
@@ -4110,7 +4115,7 @@ paths:
             type: string
         - name: department
           in: query
-          description: Подразделение на момент назначения
+          description: Подразделение на момент назначения, точное совпадение без учёта регистра
           schema:
             type: string
         - name: status
@@ -4142,6 +4147,60 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
         '422':
+          $ref: '#/components/responses/Error'
+
+  /reports/tests/{testId}/protocol:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    get:
+      tags: [results]
+      operationId: getTestProtocol
+      summary: Протокол проверки знаний в PDF (FR-RE-5)
+      description: |
+        Протокол по тестированию (решение 129): реквизиты и логотип организатора, клиент, проект,
+        тестирование, версия ПО, учебная группа, даты проведения, проходной порог; таблица
+        сотрудников — строка на назначение с лучшим действительным результатом (дата, баллы, %,
+        «Сдал» / «Не сдал»), должность и подразделение — на момент этой попытки; у кого есть
+        только аннулированные попытки — серая строка «Аннулирован»; без результата — статус
+        назначения. Сотрудники сгруппированы по учебным группам, если они есть. Итоги и строки
+        для подписей комиссии; номер и дату протокола заполняют от руки. Отбор — как у вкладки
+        «Результаты»: период назначений, учебная группа, подразделение. Право «Протокол»
+        (`reports.protocol`), клиент — из своих (чужой — 404). Больше 5000 строк — `409
+        export_too_large`. Выгрузка пишется в журнал (FR-RA-3).
+      parameters:
+        - name: from
+          in: query
+          description: Назначения, выданные начиная с этого момента (решение 116)
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Назначения, выданные до этого момента (не включительно)
+          schema:
+            type: string
+            format: date-time
+        - name: training_group
+          in: query
+          schema:
+            type: string
+        - name: department
+          in: query
+          description: Подразделение на момент назначения, точное совпадение без учёта регистра
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportFile'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
           $ref: '#/components/responses/Error'
 
   /reports/clients/{clientId}:

@@ -5,6 +5,7 @@ package httpapi
 import (
 	"bytes"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -292,4 +293,98 @@ func indexOf(rows [][]string, row []string) int {
 		}
 	}
 	return -1
+}
+
+// TestProtocol — протокол проверки знаний (FR-RE-5, решение 129): PDF по отбору, права, журнал.
+func TestProtocol(t *testing.T) {
+	w := newAttemptWorld(t, 3)
+	p0, p1, p2 := w.people[0], w.people[1], w.people[2]
+	test := w.test("Протокол "+w.tag, "summary")
+	a0, _ := w.assign(test, "password", p0)
+	a1, _ := w.assign(test, "password", p1)
+	w.assign(test, "password", p2)
+	passAttempt(t, w.login(p0), a0, true, false)
+	failed := passAttempt(t, w.login(p1), a1, false, false)
+	me := w.adm.do(http.MethodGet, "/me", nil).body
+	adminID := int64(me["id"].(float64))
+	w.exec(`UPDATE assignments SET training_group = 'Группа 1' WHERE id = $1`, a0)
+	w.exec(`UPDATE attempts SET annulled_at = now(), annulled_by = $2, annul_reason = 'Списывал' WHERE id = $1`, failed, adminID)
+	w.exec(`UPDATE settings SET value = '{"name": "ТОО Организатор", "requisites": "БИН 123456789012\nг. Алматы"}' WHERE key = 'organizer_requisites'`)
+	t.Cleanup(func() { w.exec(`UPDATE settings SET value = '{}' WHERE key = 'organizer_requisites'`) })
+
+	// Учебные группы тестирования — для отбора на вкладке «Результаты».
+	if g := w.adm.do(http.MethodGet, "/reports/tests/"+itoa(test), nil).body["training_groups"].([]any); len(g) != 1 || g[0] != "Группа 1" {
+		t.Errorf("учебные группы: %v", g)
+	}
+	// Подразделение в отборе — без учёта регистра.
+	w.exec(`UPDATE assignments SET examinee_department = 'Касса' WHERE id = $1`, a0)
+	byDept := w.adm.do(http.MethodGet, "/reports/tests/"+itoa(test)+"?department="+url.QueryEscape("кАССА"), nil).body
+	if n := byDept["stats"].(map[string]any)["assigned"]; n != float64(1) {
+		t.Errorf("отбор по подразделению: %v", n)
+	}
+	path := "/reports/tests/" + itoa(test) + "/protocol"
+	expectPDF(t, w.adm.do(http.MethodGet, path, nil), "протокол")
+	expectPDF(t, w.adm.do(http.MethodGet, path+"?training_group="+url.QueryEscape("Группа 1"), nil), "протокол группы")
+	r := w.adm.do(http.MethodGet, path, nil)
+	if cd := r.header.Get("Content-Disposition"); !strings.Contains(cd, url.PathEscape("Протокол")) {
+		t.Errorf("имя файла: %q", cd)
+	}
+
+	// Права: чужой менеджер — 404, тестируемому — 403; выгрузки — в журнале.
+	other := w.e.staff(w.adm, []string{"manager"}, []int64{newClient(t, w.adm, "pr"+w.tag, "Другой "+w.tag)})
+	expect(t, other.do(http.MethodGet, path, nil), http.StatusNotFound, "not_found")
+	expect(t, w.login(p2).do(http.MethodGet, path, nil), http.StatusForbidden, "forbidden")
+	if n := w.count(`SELECT count(*) FROM report_access_log WHERE user_id = $1 AND report_type = 'protocol' AND format = 'pdf'
+		AND params->>'test_id' = $2`, adminID, itoa(test)); n != 3 {
+		t.Errorf("журнал протоколов: %d", n)
+	}
+	if n := w.count(`SELECT count(*) FROM report_access_log WHERE user_id = $1 AND report_type = 'protocol'
+		AND params->>'training_group' = 'Группа 1'`, adminID); n != 1 {
+		t.Errorf("журнал протокола группы: %d", n)
+	}
+}
+
+// TestProtocolLatency — протокол на 100 сотрудников с логотипом: p95 < 1 с (NFR-P-6).
+func TestProtocolLatency(t *testing.T) {
+	if testing.Short() {
+		t.Skip("замер времени, пропущен с -short")
+	}
+	w := newAttemptWorld(t, 100)
+	test := w.test("Замер протокола "+w.tag, "summary")
+	ids := make([]int64, len(w.people))
+	for i, p := range w.people {
+		ids[i] = p.id
+	}
+	r := w.adm.do(http.MethodPost, "/assignments", map[string]any{
+		"test_id": test, "examinee_ids": ids, "time_zone": "Asia/Almaty", "access_method": "password",
+		"ends_at": time.Now().AddDate(0, 0, 2).Format("2006-01-02T15:04"),
+	})
+	expect(t, r, http.StatusCreated, "")
+	// Результаты — прямо в базе: прохождение сотни попыток через API здесь не проверяется.
+	w.exec(`UPDATE assignments SET training_group = 'Группа ' || (id % 4) WHERE test_id = $1`, test)
+	w.exec(`INSERT INTO attempts (assignment_id, number, lang, status, started_at, deadline_at, finished_at, finish_reason,
+		score, max_score, percent, passed, examinee_position, examinee_department)
+		SELECT id, 1, 'ru', 'finished', now() - interval '20 minutes', now() + interval '10 minutes', now() - interval '5 minutes',
+		       'user', id % 4, 3, round((id % 4) * 100 / 3.0, 2), id % 4 >= 3, 'Бухгалтер-расчётчик', 'Отдел расчёта заработной платы'
+		FROM assignments WHERE test_id = $1`, test)
+	expect(t, w.adm.putLogo(pngFile(t)), http.StatusOK, "")
+	t.Cleanup(func() { w.exec(`UPDATE settings SET value = '{}' WHERE key = 'organizer_requisites'`) })
+
+	path := "/reports/tests/" + itoa(test) + "/protocol"
+	expectPDF(t, w.adm.do(http.MethodGet, path, nil), "протокол 100")
+	const runs = 20
+	times := make([]time.Duration, 0, runs)
+	for range runs {
+		start := time.Now()
+		r := w.adm.do(http.MethodGet, path, nil)
+		times = append(times, time.Since(start))
+		if r.status != http.StatusOK || !pdfImage.Match(r.raw) {
+			t.Fatalf("PDF без логотипа: %d", r.status)
+		}
+	}
+	p95 := percentile(times, 0.95)
+	t.Logf("протокол на 100 сотрудников: p50 %v, p95 %v", percentile(times, 0.5), p95)
+	if p95 > time.Second {
+		t.Errorf("p95 %v > 1 с (NFR-P-6)", p95)
+	}
 }

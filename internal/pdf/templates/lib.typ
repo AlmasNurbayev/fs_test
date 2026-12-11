@@ -2,7 +2,8 @@
 // строки JSON выводятся как текст, разметкой они не становятся.
 //
 // info: title, meta (пары «подпись — значение»), landscape, login, exported_at,
-// organizer (строка или none), logo (имя файла задания или none), warning (строка или none).
+// organizer (строка или none), logo (имя файла задания или none), warning (строка или none),
+// requisites (реквизиты организатора — в протоколах и сертификатах, FR-RE-7).
 
 #let muted = luma(100)
 
@@ -61,7 +62,8 @@
   )
 }
 
-#let section(t) = block(above: 14pt, below: 6pt, text(11pt, weight: "bold", t))
+// sticky — заголовок раздела не остаётся внизу страницы без следующего за ним.
+#let section(t) = block(above: 14pt, below: 6pt, sticky: true, text(11pt, weight: "bold", t))
 
 // Страница отчёта: A4 (альбомная для широких таблиц), колонтитул с логином и временем
 // выгрузки и номерами страниц, бледный водяной знак с логином, шапка с логотипом.
@@ -100,6 +102,8 @@
     ..if logo != none { (image(logo, height: 1.5cm, fit: "contain"),) },
     {
       if organizer != none { text(8.5pt, fill: muted, organizer); linebreak() }
+      let req = info.at("requisites", default: none)
+      if req != none { text(7.5pt, fill: muted, req); linebreak() }
       text(15pt, weight: "bold", info.title)
     },
   )

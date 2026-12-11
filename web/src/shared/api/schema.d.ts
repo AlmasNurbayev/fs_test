@@ -2104,6 +2104,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/tests/{testId}/protocol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Протокол проверки знаний в PDF (FR-RE-5)
+         * @description Протокол по тестированию (решение 129): реквизиты и логотип организатора, клиент, проект,
+         *     тестирование, версия ПО, учебная группа, даты проведения, проходной порог; таблица
+         *     сотрудников — строка на назначение с лучшим действительным результатом (дата, баллы, %,
+         *     «Сдал» / «Не сдал»), должность и подразделение — на момент этой попытки; у кого есть
+         *     только аннулированные попытки — серая строка «Аннулирован»; без результата — статус
+         *     назначения. Сотрудники сгруппированы по учебным группам, если они есть. Итоги и строки
+         *     для подписей комиссии; номер и дату протокола заполняют от руки. Отбор — как у вкладки
+         *     «Результаты»: период назначений, учебная группа, подразделение. Право «Протокол»
+         *     (`reports.protocol`), клиент — из своих (чужой — 404). Больше 5000 строк — `409
+         *     export_too_large`. Выгрузка пишется в журнал (FR-RA-3).
+         */
+        get: operations["getTestProtocol"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/clients/{clientId}": {
         parameters: {
             query?: never;
@@ -7222,7 +7253,7 @@ export interface operations {
                 /** @description Назначения, выданные до этого момента (не включительно) */
                 to?: string;
                 training_group?: string;
-                /** @description Подразделение на момент назначения */
+                /** @description Подразделение на момент назначения, точное совпадение без учёта регистра */
                 department?: string;
             };
             header?: never;
@@ -7265,7 +7296,7 @@ export interface operations {
                 /** @description Назначения, выданные до этого момента (не включительно) */
                 to?: string;
                 training_group?: string;
-                /** @description Подразделение на момент назначения */
+                /** @description Подразделение на момент назначения, точное совпадение без учёта регистра */
                 department?: string;
                 test_id?: components["schemas"]["Id"];
                 status?: components["schemas"]["AssignmentStatus"];
@@ -7311,7 +7342,7 @@ export interface operations {
                 /** @description Назначения, выданные до этого момента (не включительно) */
                 to?: string;
                 training_group?: string;
-                /** @description Подразделение на момент назначения */
+                /** @description Подразделение на момент назначения, точное совпадение без учёта регистра */
                 department?: string;
                 test_id?: components["schemas"]["Id"];
                 status?: components["schemas"]["AssignmentStatus"];
@@ -7344,7 +7375,7 @@ export interface operations {
                 /** @description Назначения, выданные до этого момента (не включительно) */
                 to?: string;
                 training_group?: string;
-                /** @description Подразделение на момент назначения */
+                /** @description Подразделение на момент назначения, точное совпадение без учёта регистра */
                 department?: string;
             };
             header?: never;
@@ -7362,6 +7393,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Учебные группы назначений тестирования — для отбора (решение 129) */
+                        training_groups: string[];
                         test: {
                             id: components["schemas"]["Id"];
                             name: string | null;
@@ -7394,7 +7427,7 @@ export interface operations {
                 /** @description Назначения, выданные до этого момента (не включительно) */
                 to?: string;
                 training_group?: string;
-                /** @description Подразделение на момент назначения */
+                /** @description Подразделение на момент назначения, точное совпадение без учёта регистра */
                 department?: string;
             };
             header?: never;
@@ -7438,7 +7471,7 @@ export interface operations {
                 /** @description Назначения, выданные до этого момента (не включительно) */
                 to?: string;
                 training_group?: string;
-                /** @description Подразделение на момент назначения */
+                /** @description Подразделение на момент назначения, точное совпадение без учёта регистра */
                 department?: string;
                 status?: components["schemas"]["AssignmentStatus"];
                 /** @description ФИО или логин */
@@ -7460,6 +7493,33 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getTestProtocol: {
+        parameters: {
+            query?: {
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+                training_group?: string;
+                /** @description Подразделение на момент назначения, точное совпадение без учёта регистра */
+                department?: string;
+            };
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReportFile"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getClientReport: {

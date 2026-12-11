@@ -283,6 +283,18 @@ func TrainingGroups(ctx context.Context, q db.DBTX, projectID int64) ([]string, 
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// TestTrainingGroups — учебные группы назначений тестирования у доступных клиентов: для отбора
+// на вкладке «Результаты» и в протоколе (FR-RE-5, решение 129).
+func TestTrainingGroups(ctx context.Context, q db.DBTX, testID int64, all bool, clientIDs []int64) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT DISTINCT a.training_group FROM assignments a
+		WHERE a.test_id = $1 AND a.training_group IS NOT NULL AND ($2 OR a.client_id = ANY($3)) ORDER BY 1 LIMIT 500`,
+		testID, all, clientIDs)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // InsertAccessLink — новая одноразовая ссылка (FR-AS-4).
 func InsertAccessLink(ctx context.Context, q db.DBTX, assignmentID int64, token string, hash []byte, userID int64, now time.Time) error {
 	_, err := q.Exec(ctx, `INSERT INTO access_links (assignment_id, token_hash, token, created_by, created_at)

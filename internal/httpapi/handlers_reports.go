@@ -527,7 +527,7 @@ func (h *reportHandlers) test(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, err)
 		return
 	}
-	x, stats, err := h.svc.TestSummary(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
+	x, stats, groups, err := h.svc.TestSummary(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
 	if err != nil {
 		WriteError(w, r, err)
 		return
@@ -538,7 +538,8 @@ func (h *reportHandlers) test(w http.ResponseWriter, r *http.Request) {
 			"client_id": x.ClientID, "client_name": x.ClientName, "status": x.Status, "pass_mode": x.PassMode,
 			"pass_score": x.PassScore, "question_count": x.QuestionCount,
 		},
-		"stats": toTestStats(stats),
+		"stats":           toTestStats(stats),
+		"training_groups": append([]string{}, groups...),
 	})
 }
 
@@ -771,4 +772,26 @@ func (h *reportHandlers) restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// protocol — GET /reports/tests/{testId}/protocol (FR-RE-5): PDF по отбору вкладки «Результаты»
+// (период назначений, учебная группа, подразделение).
+func (h *reportHandlers) protocol(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "testId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := reportFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f.TestID, f.ProjectID = 0, 0
+	file, err := h.svc.ProtocolExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	writeReport(w, file)
 }

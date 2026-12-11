@@ -358,23 +358,28 @@ func (s *Reports) visibleTest(ctx context.Context, p *auth.Principal, id int64) 
 	return x, nil
 }
 
-// TestSummary — сводка по одному тестированию (FR-RJ-7): то же, что строка сводки проекта.
-func (s *Reports) TestSummary(ctx context.Context, p *auth.Principal, m ClientMeta, testID int64, f repo.ReportFilter) (repo.Test, TestStats, error) {
+// TestSummary — сводка по одному тестированию (FR-RJ-7): то же, что строка сводки проекта, и
+// учебные группы его назначений — для отбора (решение 129).
+func (s *Reports) TestSummary(ctx context.Context, p *auth.Principal, m ClientMeta, testID int64, f repo.ReportFilter) (repo.Test, TestStats, []string, error) {
 	if !p.Can(auth.PermReportProject) {
-		return repo.Test{}, TestStats{}, apierr.ErrForbidden
+		return repo.Test{}, TestStats{}, nil, apierr.ErrForbidden
 	}
 	x, err := s.visibleTest(ctx, p, testID)
 	if err != nil {
-		return x, TestStats{}, err
+		return x, TestStats{}, nil, err
 	}
 	f.TestID, f.ProjectID, f.ClientID = testID, 0, 0
 	f.All, f.IDs = p.ClientScope()
 	assignments, scores, err := repo.Stats(ctx, s.auth.pool, f)
 	if err != nil {
-		return x, TestStats{}, err
+		return x, TestStats{}, nil, err
+	}
+	groups, err := repo.TestTrainingGroups(ctx, s.auth.pool, testID, f.All, f.IDs)
+	if err != nil {
+		return x, TestStats{}, nil, err
 	}
 	_, total := aggregateStats(assignments, scores)
-	return x, total, s.log(ctx, p, m, ReportTest, reportParams(f))
+	return x, total, groups, s.log(ctx, p, m, ReportTest, reportParams(f))
 }
 
 // QuestionStats — аналитика вопросов тестирования (FR-RJ-5): раскрывает правильные ответы,

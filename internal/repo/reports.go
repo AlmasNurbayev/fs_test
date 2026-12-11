@@ -59,7 +59,8 @@ func reportWhere(f ReportFilter, arg func(any) string, wrapped bool) []string {
 		where = append(where, col("a", "training_group")+" = "+arg(f.TrainingGroup))
 	}
 	if f.Department != "" {
-		where = append(where, "a.examinee_department = "+arg(f.Department))
+		// Без учёта регистра: подразделение вводят текстом.
+		where = append(where, "lower(a.examinee_department) = lower("+arg(f.Department)+")")
 	}
 	return where
 }
@@ -72,6 +73,9 @@ type AttemptBrief struct {
 	Percent    int64
 	Passed     bool
 	FinishedAt time.Time
+	// Должность и подразделение на момент попытки (FR-CL-8) — для протокола (FR-RE-5).
+	Position   *string
+	Department *string
 }
 
 // ReportRow — строка таблицы тестируемых (FR-RJ-2): назначение с последним и лучшим
@@ -92,7 +96,7 @@ var ReportRowSorts = map[string]string{
 }
 
 const briefLateral = `SELECT t.id, (t.score * 100)::bigint AS score, (t.max_score * 100)::bigint AS max_score,
-           (t.percent * 100)::bigint AS percent, t.passed, t.finished_at
+           (t.percent * 100)::bigint AS percent, t.passed, t.finished_at, t.examinee_position, t.examinee_department
     FROM attempts t WHERE t.assignment_id = a.id AND t.status = 'finished' AND t.annulled_at IS NULL`
 
 // ReportRows — страница таблицы тестируемых и общее число. Отозванные назначения без
@@ -125,7 +129,8 @@ WHERE ` + strings.Join(where, " AND ")
 		order += " NULLS LAST"
 	}
 	rows, err := q.Query(ctx, `SELECT a.*, l.id, l.score, l.max_score, l.percent, l.passed, l.finished_at,
-       b.id, b.score, b.max_score, b.percent, b.passed, b.finished_at,
+       l.examinee_position, l.examinee_department,
+       b.id, b.score, b.max_score, b.percent, b.passed, b.finished_at, b.examinee_position, b.examinee_department,
        (SELECT count(*) FROM attempts t WHERE t.assignment_id = a.id AND t.annulled_at IS NOT NULL)::int`+
 		from+` ORDER BY `+order+`, lower(a.full_name), a.id LIMIT `+arg(f.Page.Limit)+` OFFSET `+arg(f.Page.Offset), args...)
 	if err != nil {
@@ -140,17 +145,19 @@ type briefScan struct {
 	id, score, max, percent *int64
 	passed                  *bool
 	at                      *time.Time
+	position, department    *string
 }
 
 func (b *briefScan) dest() []any {
-	return []any{&b.id, &b.score, &b.max, &b.percent, &b.passed, &b.at}
+	return []any{&b.id, &b.score, &b.max, &b.percent, &b.passed, &b.at, &b.position, &b.department}
 }
 
 func (b *briefScan) value() *AttemptBrief {
 	if b.id == nil {
 		return nil
 	}
-	return &AttemptBrief{ID: *b.id, Score: *b.score, MaxScore: *b.max, Percent: *b.percent, Passed: *b.passed, FinishedAt: *b.at}
+	return &AttemptBrief{ID: *b.id, Score: *b.score, MaxScore: *b.max, Percent: *b.percent, Passed: *b.passed, FinishedAt: *b.at,
+		Position: b.position, Department: b.department}
 }
 
 func scanReportRow(row pgx.CollectableRow) (ReportRow, error) {

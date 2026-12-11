@@ -52,6 +52,8 @@ type DocPage struct {
 	Meta      [][2]string
 	Landscape bool
 	Warning   string // красная метка на каждой странице, например о правильных ответах (решение 125)
+	// Requisites — реквизиты организатора под его названием: в протоколах и сертификатах (FR-RE-7).
+	Requisites bool
 }
 
 // ExportStamp — кто и когда выгрузил (FR-RE-3); время — в поясе по умолчанию.
@@ -97,6 +99,9 @@ func (d *Documents) PDF(ctx context.Context, p *auth.Principal, template string,
 	}
 	if name := strings.TrimSpace(org.Name); name != "" {
 		info["organizer"] = name
+	}
+	if req := strings.TrimSpace(org.Requisites); page.Requisites && req != "" {
+		info["requisites"] = req
 	}
 	doc := pdf.Doc{Template: template, Created: stamp.At, Data: map[string]any{"info": info, "body": body}}
 	if org.LogoImageID != nil {

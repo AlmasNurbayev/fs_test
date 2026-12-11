@@ -269,6 +269,7 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/reports/tests/{testId}", rh.test)
 			a.Get("/reports/tests/{testId}/questions", rh.questions)
 			a.Get("/reports/tests/{testId}/export", rh.testExport)
+			a.Get("/reports/tests/{testId}/protocol", rh.protocol)
 			a.Post("/imports", mh.upload)
 			a.Get("/imports", mh.list)
 			a.Get("/imports/{importId}", mh.get)

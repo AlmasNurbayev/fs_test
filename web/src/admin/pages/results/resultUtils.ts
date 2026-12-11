@@ -128,10 +128,22 @@ export function inLang(ru: string | null, kk: string | null, lang: 'ru' | 'kk'):
 
 export type ExportQuery = Record<string, string | number | undefined>
 
-/** Адрес выгрузки отчёта `path` (путь в API без /export) с параметрами экрана; пустые не пишутся. */
-export function exportHref(path: string, query: ExportQuery, format: 'pdf' | 'xlsx'): string {
+/** Параметры адреса без пустых значений. */
+function searchParams(query: ExportQuery): URLSearchParams {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') p.set(k, String(v))
+  return p
+}
+
+/** Адрес выгрузки отчёта `path` (путь в API без /export) с параметрами экрана; пустые не пишутся. */
+export function exportHref(path: string, query: ExportQuery, format: 'pdf' | 'xlsx'): string {
+  const p = searchParams(query)
   p.set('format', format)
   return `/api/v1${path}/export?${p.toString()}`
+}
+
+/** Протокол проверки знаний по тестированию (FR-RE-5, решение 129): PDF с отбором вкладки. */
+export function protocolHref(testId: number, query: ExportQuery): string {
+  const qs = searchParams(query).toString()
+  return `/api/v1/reports/tests/${testId}/protocol${qs ? `?${qs}` : ''}`
 }
