@@ -204,6 +204,35 @@ describe('результат', () => {
     expect(screen.getByText('Отпуск').parentElement!.textContent).toContain('верный вариант')
     expect(screen.getByText('Документ «Отпуск»')).toBeTruthy()
     expect(screen.getByText(/после завершения она не показывается/)).toBeTruthy()
+    expect(screen.getByText('Ответ неверный')).toBeTruthy()
+    expect(screen.getByText('Приказ').closest('li')?.className).toBe('ui-review__wrong')
+  })
+
+  it('разбор без правильных ответов не красит выбор: среди выбранных может быть верный', async () => {
+    open(
+      '/attempts/5/result',
+      on('GET', '/me/attempts/5/result', {
+        status: 200,
+        body: result({
+          visibility: 'review',
+          mistakes: [
+            {
+              position: 1, type: 'multi', text: 'Какие документы?', explanation: null, has_images: false,
+              options: [{ key: 'a', text: 'Приказ', selected: true }, { key: 'b', text: 'Табель', selected: true }, { key: 'c', text: 'Счёт', selected: false }],
+            },
+            {
+              position: 2, type: 'single', text: 'Что оформляют?', explanation: null, has_images: false,
+              options: [{ key: 'a', text: 'Приказ', selected: false }, { key: 'b', text: 'Отпуск', selected: false }],
+            },
+          ],
+        }),
+      }),
+    )
+    expect(await screen.findByText('Ответ неверный')).toBeTruthy()
+    expect(screen.getByText('Ответа нет')).toBeTruthy()
+    expect(screen.getByText('Табель').closest('li')?.className).toBe('ui-review__chosen')
+    expect(document.querySelector('.ui-review__wrong, .ui-review__ok')).toBeNull()
+    expect(screen.queryByText(/верный вариант/)).toBeNull()
   })
 
   it('без показа результата — только сообщение о завершении', async () => {

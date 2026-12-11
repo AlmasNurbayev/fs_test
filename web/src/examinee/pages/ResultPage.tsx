@@ -96,6 +96,11 @@ function Summary({ r }: { r: AttemptResult }) {
   )
 }
 
+/**
+ * Разбор — только вопросы с ошибками (FR-T-10). Правильные варианты сервер отдаёт лишь при
+ * показе правильных ответов: без них выбор не красится — в вопросе с несколькими ответами
+ * среди выбранных может быть и верный, — а у вопроса пишется «Ответ неверный» или «Ответа нет».
+ */
 function Review({ mistakes, lang }: { mistakes: NonNullable<AttemptResult['mistakes']>; lang: AttemptResult['lang'] }) {
   const { t } = useI18n()
   return (
@@ -107,9 +112,10 @@ function Review({ mistakes, lang }: { mistakes: NonNullable<AttemptResult['mista
           <div lang={lang}>
             <h3>{t('result.question', { n: m.position })}</h3>
             <Markdown text={m.text} />
+            <p className="ui-review__verdict">{t(m.options.some((o) => o.selected) ? 'result.wrong' : 'result.unanswered')}</p>
             <ul className="ui-review">
               {m.options.map((o) => (
-                <li key={o.key} className={o.correct ? 'ui-review__ok' : o.selected ? 'ui-review__wrong' : undefined}>
+                <li key={o.key} className={optionClass(o)}>
                   <span>{o.text}</span>
                   {o.selected && <em> — {t('result.chosen')}</em>}
                   {o.correct && <em> — {t('result.correct')}</em>}
@@ -128,4 +134,12 @@ function Review({ mistakes, lang }: { mistakes: NonNullable<AttemptResult['mista
       ))}
     </section>
   )
+}
+
+type ReviewOption = NonNullable<AttemptResult['mistakes']>[number]['options'][number]
+
+function optionClass(o: ReviewOption): string | undefined {
+  if (o.correct === undefined || o.correct === null) return o.selected ? 'ui-review__chosen' : undefined
+  if (o.correct) return 'ui-review__ok'
+  return o.selected ? 'ui-review__wrong' : undefined
 }

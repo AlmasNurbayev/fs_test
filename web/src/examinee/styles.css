@@ -563,6 +563,17 @@ a.ui-button {
   color: var(--fs-color-danger);
 }
 
+/* Выбор без показа правильных ответов: верен он или нет, не раскрывается. */
+.ui-review__chosen {
+  font-weight: 500;
+}
+
+.ui-review__verdict {
+  margin: var(--fs-space-xs) 0 0;
+  color: var(--fs-color-danger);
+  font-weight: 500;
+}
+
 h4 {
   margin: var(--fs-space-md) 0 var(--fs-space-xs);
   font-size: var(--fs-font-size-lg);
