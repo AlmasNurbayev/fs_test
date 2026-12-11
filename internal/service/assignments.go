@@ -168,7 +168,9 @@ type SkippedAssignee struct {
 }
 
 // Create назначает опубликованное тестирование выбранным сотрудникам (FR-AS-1, FR-AS-2).
-// Заблокированные и уже имеющие действующее назначение пропускаются.
+// Заблокированные и уже имеющие действующее назначение пропускаются. Черновик назначается
+// только с Publish: он публикуется в той же транзакции, если назначение создано хотя бы
+// одному сотруднику (решение 127).
 func (s *Assignments) Create(ctx context.Context, p *auth.Principal, in AssignmentInput) ([]repo.Assignment, []SkippedAssignee, error) {
 	if err := s.allow(p); err != nil {
 		return nil, nil, err
@@ -189,7 +191,7 @@ func (s *Assignments) Create(ctx context.Context, p *auth.Principal, in Assignme
 		if err != nil {
 			return err
 		}
-		if err := s.assignable(ctx, tx, p, t); err != nil {
+		if err := s.assignable(ctx, tx, p, t, in.Publish); err != nil {
 			return err
 		}
 		terms, errs := normalizeAssignment(in, t.MaxAttempts, now)
@@ -240,6 +242,11 @@ func (s *Assignments) Create(ctx context.Context, p *auth.Principal, in Assignme
 		if len(ids) == 0 {
 			return nil
 		}
+		if t.Status == TestDraft {
+			if err := repo.SetTestStatus(ctx, tx, t.ID, TestPublished, now); err != nil {
+				return err
+			}
+		}
 		if err := repo.MarkTestAssigned(ctx, tx, t.ID, now); err != nil {
 			return err
 		}
@@ -252,14 +259,20 @@ func (s *Assignments) Create(ctx context.Context, p *auth.Principal, in Assignme
 	return created, skipped, nil
 }
 
-// assignable — тестирование можно назначать: опубликовано, проект действует, вопросов
-// по-прежнему хватает. Последнее не даёт раздать ссылки, по которым нельзя начать.
-func (s *Assignments) assignable(ctx context.Context, tx pgx.Tx, p *auth.Principal, t repo.Test) error {
+// assignable — тестирование можно назначать: опубликовано (или черновик с publish и правом
+// на тестирования, решение 127), проект действует, вопросов по-прежнему хватает. Последнее
+// не даёт раздать ссылки, по которым нельзя начать; для черновика это и есть проверки публикации.
+func (s *Assignments) assignable(ctx context.Context, tx pgx.Tx, p *auth.Principal, t repo.Test, publish bool) error {
 	switch t.Status {
 	case TestArchived:
 		return apierr.ErrTestArchived
 	case TestDraft:
-		return apierr.ErrTestNotPublished
+		if !publish {
+			return apierr.ErrTestNotPublished
+		}
+		if !p.Can(auth.PermTestsManage) {
+			return apierr.ErrForbidden
+		}
 	}
 	if _, err := activeProject(ctx, tx, p, t.ProjectID); err != nil {
 		return err

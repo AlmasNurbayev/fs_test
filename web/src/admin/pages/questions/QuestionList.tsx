@@ -2,7 +2,6 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
   Cell,
-  Checkbox,
   Column,
   Link as AriaLink,
   Row,
@@ -22,6 +21,7 @@ import { Button, Loading } from '../../ui/Button'
 import { Alert, Tag } from '../../ui/Card'
 import { SearchInput, Select, SwitchInput } from '../../ui/inputs'
 import { Pagination } from '../../ui/Pagination'
+import { SelectionMark } from '../../ui/SelectionMark'
 import { ownerParam } from '../topics/topicsApi'
 import { QuestionBulkActions } from './QuestionBulkActions'
 import { versionRange } from './questionForm'
@@ -114,7 +114,7 @@ export function QuestionList({ topic }: { topic?: { id: number; canCreate: boole
           >
             <TableHeader>
               <Column id="mark">
-                <Mark label={t('question.selectAll')} />
+                <SelectionMark label={t('question.selectAll')} />
               </Column>
               <Column id="id" allowsSorting>
                 №
@@ -132,7 +132,7 @@ export function QuestionList({ topic }: { topic?: { id: number; canCreate: boole
               {(q) => (
                 <Row id={q.id}>
                   <Cell>
-                    <Mark label={t('question.select', { id: q.id })} />
+                    <SelectionMark label={t('question.select', { id: q.id })} />
                   </Cell>
                   <Cell>{q.id}</Cell>
                   <Cell>
@@ -168,14 +168,6 @@ export function QuestionList({ topic }: { topic?: { id: number; canCreate: boole
         onPageSizeChange={(size) => change({ size })}
       />
     </>
-  )
-}
-
-function Mark({ label }: { label: string }) {
-  return (
-    <Checkbox slot="selection" className="ui-checkbox" aria-label={label}>
-      <span className="ui-checkbox__box" aria-hidden="true" />
-    </Checkbox>
   )
 }
 

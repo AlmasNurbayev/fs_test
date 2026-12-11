@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link as AriaLink, Cell, Column, Row, Table, TableBody, TableHeader } from 'react-aria-components'
+import { Link as AriaLink, Cell, Column, Row, Table, TableBody, TableHeader, type Selection } from 'react-aria-components'
 import { useLocation, useSearch } from 'wouter'
 
-import { api, unwrap } from '@shared/api'
+import { api, can, unwrap } from '@shared/api'
 import { formatDateTime } from '@shared/format'
 import { errorText } from '@shared/i18n/errors'
+import { useMe } from '@shared/session'
 
 import { ClientPicker } from '../../components/ClientPicker'
 import { useI18n } from '../../i18n'
@@ -13,6 +14,8 @@ import { Button } from '../../ui/Button'
 import { Alert, Card } from '../../ui/Card'
 import { SearchInput, Select, TextInput } from '../../ui/inputs'
 import { Pagination } from '../../ui/Pagination'
+import { SelectionMark } from '../../ui/SelectionMark'
+import { AnnulDialog } from './AnnulDialog'
 import { AnnulledMark, VerdictTag } from './marks'
 import {
   attemptsQuery,
@@ -28,7 +31,8 @@ import {
 /**
  * Результаты: попытки доступных клиентов с фильтрами (FR-R-1). Аннулированные по умолчанию
  * показаны серой строкой с меткой (FR-AN-4). Фильтры — в адресе: из назначений, карточки
- * сотрудника и тестирования открывается список с нужным отбором.
+ * сотрудника и тестирования открывается список с нужным отбором. С правом на аннулирование
+ * завершённые попытки можно отметить и аннулировать с одной причиной (FR-AN-1).
  */
 export default function AttemptsPage() {
   const [, navigate] = useLocation()
@@ -56,6 +60,14 @@ function AttemptsList({ filter, apply }: { filter: ResultsFilter; apply: (change
   })
   const items = list.data?.items ?? []
   const first = items[0]
+  const annuls = can(useMe().data, 'attempts.annul')
+  const [selected, setSelected] = useState<number[]>([])
+  const [annulling, setAnnulling] = useState(false)
+  // Отметить можно только завершённую и ещё не аннулированную попытку.
+  const disabled = items.filter((a) => a.status !== 'finished' || a.annulment !== null).map((a) => a.id)
+  const chosen = selected.filter((id) => items.some((a) => a.id === id) && !disabled.includes(id))
+  const onSelectionChange = (keys: Selection) =>
+    setSelected(keys === 'all' ? items.filter((a) => !disabled.includes(a.id)).map((a) => a.id) : [...keys].map(Number))
   // Отбор, пришедший по ссылке: показывается строкой с кнопкой «сбросить».
   const fixed = [
     filter.project !== undefined &&
@@ -124,10 +136,45 @@ function AttemptsList({ filter, apply }: { filter: ResultsFilter; apply: (change
         />
       </div>
       {list.isError && <Alert tone="error" title={errorText(list.error, tryT)} />}
+      {chosen.length > 0 && (
+        <div className="fs-bulk">
+          <div className="fs-row-actions">
+            <Button size="sm" variant="danger" onPress={() => setAnnulling(true)}>
+              {t('annul.selected', { n: chosen.length })}
+            </Button>
+            <Button size="sm" variant="quiet" onPress={() => setSelected([])}>
+              {t('question.unselect')}
+            </Button>
+          </div>
+        </div>
+      )}
+      {annulling && (
+        <AnnulDialog
+          ids={chosen}
+          onClose={() => {
+            setAnnulling(false)
+            setSelected([])
+          }}
+        />
+      )}
 
       <div className="ui-table-wrap">
-        <Table aria-label={t('nav.results')} className="ui-table" data-busy={list.isFetching || undefined}>
+        <Table
+          aria-label={t('nav.results')}
+          className="ui-table"
+          data-busy={list.isFetching || undefined}
+          selectionMode={annuls ? 'multiple' : 'none'}
+          selectedKeys={new Set(chosen)}
+          disabledKeys={disabled}
+          disabledBehavior="selection"
+          onSelectionChange={onSelectionChange}
+        >
           <TableHeader>
+            {annuls && (
+              <Column id="mark">
+                <SelectionMark label={t('annul.selectAll')} />
+              </Column>
+            )}
             <Column id="person" isRowHeader>
               {t('results.col.person')}
             </Column>
@@ -142,6 +189,11 @@ function AttemptsList({ filter, apply }: { filter: ResultsFilter; apply: (change
           >
             {(a) => (
               <Row id={a.id} className={a.annulment ? 'fs-annulled' : undefined}>
+                {annuls && (
+                  <Cell>
+                    <SelectionMark label={t('annul.select', { name: a.full_name })} />
+                  </Cell>
+                )}
                 <Cell>
                   <AriaLink href={`/results/${a.id}`} className="ui-link">
                     {a.full_name}

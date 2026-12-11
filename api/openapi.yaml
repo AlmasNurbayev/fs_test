@@ -3557,6 +3557,71 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
 
+  /attempts/annul:
+    post:
+      tags: [results]
+      operationId: annulAttempts
+      summary: Аннулировать результаты попыток (FR-AN-1)
+      description: |
+        Право «Аннулирование» (`attempts.annul`), попытки своих клиентов. Одна причина на все
+        попытки; всё или ничего: чужая или несуществующая — `422` на `attempt_ids`, идущая —
+        `409 attempt_not_finished`. Уже аннулированные не меняются (повтор безопасен). Каждое
+        аннулирование пишется в историю попытки, её сертификат становится недействительным.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnulRequest'
+      responses:
+        '204':
+          description: Аннулировано
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /attempts/{attemptId}/restore:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    post:
+      tags: [results]
+      operationId: restoreAttempt
+      summary: Отменить аннулирование (FR-AN-2)
+      description: |
+        Право «Аннулирование», попытка своего клиента (чужая — 404). Попытка снова учитывается в
+        итогах, сертификат снова действителен; отмена с причиной пишется в историю. Не
+        аннулированная не меняется.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnulReason'
+      responses:
+        '204':
+          description: Аннулирование отменено
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
   /reports/examinees/{examineeId}:
     parameters:
       - $ref: '#/components/parameters/ExamineeId'
@@ -4183,7 +4248,9 @@ paths:
       operationId: createAssignments
       summary: Назначить тестирование сотрудникам (FR-AS-1, FR-AS-2, FR-AS-4)
       description: |
-        Тестирование — опубликованное (`409 test_not_published`, `test_archived`), проект действует
+        Тестирование — опубликованное (`409 test_not_published`, `test_archived`) или черновик с
+        `publish: true` (решение 127: публикуется в той же транзакции; без права на тестирования —
+        403), проект действует
         (`409 project_archived`), вопросов хватает (`409 test_not_ready`). Сотрудники — только
         клиента проекта, иначе `422` на `examinee_ids`. Заблокированные и уже имеющие действующее
         назначение этого тестирования пропускаются и перечисляются в `skipped` (решение 92).
@@ -5132,8 +5199,9 @@ components:
       description: |
         Поля после visibility есть только в объёме настройки тестирования (FR-T-10):
         none — ничего, summary — итог, review — ещё и ошибки, review_with_answers — с
-        правильными вариантами. Невыданные вопросы не показываются никогда.
-      required: [attempt_id, number, name, lang, finished_at, finish_reason, visibility]
+        правильными вариантами. Невыданные вопросы не показываются никогда. У аннулированного
+        результата (`annulled`) — ни итога, ни разбора, причина не показывается (FR-AN-5).
+      required: [attempt_id, number, name, lang, finished_at, finish_reason, visibility, annulled]
       properties:
         attempt_id:
           $ref: '#/components/schemas/Id'
@@ -5152,6 +5220,8 @@ components:
         visibility:
           type: string
           enum: [none, summary, review, review_with_answers]
+        annulled:
+          type: boolean
         score:
           type: number
         max_score:
@@ -5851,7 +5921,7 @@ components:
 
     AttemptReview:
       type: object
-      required: [id, assignment_id, number, status, lang, started_at, deadline_at, finished_at, finish_reason, spent_sec, score, max_score, percent, passed, annulment, examinee_id, full_name, login, position, department, client_id, client_name, project_id, project_name, test_id, test_name, test_name_kk, pass_mode, pass_score, training_group, show_correct, questions]
+      required: [id, assignment_id, number, status, lang, started_at, deadline_at, finished_at, finish_reason, spent_sec, score, max_score, percent, passed, annulment, examinee_id, full_name, login, position, department, client_id, client_name, project_id, project_name, test_id, test_name, test_name_kk, pass_mode, pass_score, training_group, show_correct, questions, annulments]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -5952,6 +6022,53 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReviewQuestion'
+        annulments:
+          type: array
+          description: История аннулирования и его отмен, от старых к новым (FR-AN-2)
+          items:
+            $ref: '#/components/schemas/AnnulmentEvent'
+      additionalProperties: false
+
+    AnnulmentEvent:
+      type: object
+      required: [action, reason, by, at]
+      properties:
+        action:
+          type: string
+          enum: [annul, restore]
+        reason:
+          type: string
+        by:
+          type: string
+          description: ФИО сотрудника, который аннулировал или отменил
+        at:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    AnnulRequest:
+      type: object
+      required: [attempt_ids, reason]
+      properties:
+        attempt_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
+        reason:
+          type: string
+          maxLength: 1000
+      additionalProperties: false
+
+    AnnulReason:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
       additionalProperties: false
 
     ReviewQuestion:
@@ -6158,6 +6275,12 @@ components:
         comment:
           type: string
           nullable: true
+        publish:
+          type: boolean
+          default: false
+          description: |
+            Назначить черновик, опубликовав его в той же транзакции (решение 127): нужно и право на
+            тестирования. Публикуется, только если назначение создано хотя бы одному сотруднику.
       additionalProperties: false
 
     Skipped:

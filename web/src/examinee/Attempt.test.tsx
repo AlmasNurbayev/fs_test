@@ -84,7 +84,7 @@ describe('прохождение тестирования', () => {
       on('GET', '/me/attempts/5/result', {
         status: 200,
         body: {
-          attempt_id: 5, number: 1, name: 'Отпуска', lang: 'ru', finished_at: DEADLINE, finish_reason: 'user', visibility: 'none',
+          attempt_id: 5, number: 1, name: 'Отпуска', lang: 'ru', finished_at: DEADLINE, finish_reason: 'user', visibility: 'none', annulled: false,
         } satisfies AttemptResult,
       }),
     )
@@ -171,7 +171,7 @@ describe('результат', () => {
   beforeEach(() => localStorage.clear())
 
   const result = (over: Partial<AttemptResult>): AttemptResult => ({
-    attempt_id: 5, number: 1, name: 'Отпуска', lang: 'ru', finished_at: DEADLINE, finish_reason: 'user', visibility: 'summary',
+    attempt_id: 5, number: 1, name: 'Отпуска', lang: 'ru', finished_at: DEADLINE, finish_reason: 'user', visibility: 'summary', annulled: false,
     score: 2, max_score: 4, percent: 50, passed: false, spent_sec: 125, pass_mode: 'percent', pass_score: 70, ...over,
   })
 
@@ -209,6 +209,12 @@ describe('результат', () => {
   it('без показа результата — только сообщение о завершении', async () => {
     open('/attempts/5/result', on('GET', '/me/attempts/5/result', { status: 200, body: result({ visibility: 'none', score: undefined, max_score: undefined, percent: undefined, passed: undefined, spent_sec: undefined, pass_mode: undefined, pass_score: undefined }) }))
     expect(await screen.findByText('Тестирование завершено')).toBeTruthy()
+    expect(screen.queryByText(/Баллы/)).toBeNull()
+  })
+
+  it('аннулированный результат — без баллов и причины (FR-AN-5)', async () => {
+    open('/attempts/5/result', on('GET', '/me/attempts/5/result', { status: 200, body: result({ annulled: true, score: undefined, max_score: undefined, percent: undefined, passed: undefined, spent_sec: undefined, pass_mode: undefined, pass_score: undefined }) }))
+    expect(await screen.findByText('Результат аннулирован')).toBeTruthy()
     expect(screen.queryByText(/Баллы/)).toBeNull()
   })
 })

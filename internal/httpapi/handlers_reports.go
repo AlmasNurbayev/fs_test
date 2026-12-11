@@ -174,6 +174,15 @@ type attemptReviewDTO struct {
 	attemptRowDTO
 	ShowCorrect bool                `json:"show_correct"`
 	Questions   []reviewQuestionDTO `json:"questions"`
+	Annulments  []annulmentEventDTO `json:"annulments"`
+}
+
+// annulmentEventDTO — запись истории аннулирования (FR-AN-2).
+type annulmentEventDTO struct {
+	Action string    `json:"action"`
+	Reason string    `json:"reason"`
+	By     string    `json:"by"`
+	At     time.Time `json:"at"`
 }
 
 // get — GET /attempts/{attemptId} (FR-RP-3, FR-LANG-7).
@@ -189,7 +198,10 @@ func (h *reportHandlers) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := attemptReviewDTO{attemptRowDTO: toAttemptRow(v.AttemptRow), ShowCorrect: v.ShowCorrect,
-		Questions: make([]reviewQuestionDTO, len(v.Questions))}
+		Questions: make([]reviewQuestionDTO, len(v.Questions)), Annulments: make([]annulmentEventDTO, len(v.Annulments))}
+	for i, x := range v.Annulments {
+		d.Annulments[i] = annulmentEventDTO{Action: x.Action, Reason: x.Reason, By: x.UserName, At: x.At.UTC()}
+	}
 	for i, q := range v.Questions {
 		x := reviewQuestionDTO{
 			Position: q.Position, QuestionID: q.QuestionID, Status: q.Status, Flagged: q.Flagged,
@@ -721,4 +733,42 @@ func queryAnswers(r *http.Request) (bool, error) {
 		return true, nil
 	}
 	return false, apierr.ErrBadRequest.WithDetails(map[string]any{"param": "answers"})
+}
+
+// annul — POST /attempts/annul (FR-AN-1): 204.
+func (h *reportHandlers) annul(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		AttemptIDs []int64 `json:"attempt_ids"`
+		Reason     string  `json:"reason"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	if err := h.svc.Annul(r.Context(), PrincipalFrom(r.Context()), req.AttemptIDs, req.Reason); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// restore — POST /attempts/{attemptId}/restore (FR-AN-2): 204.
+func (h *reportHandlers) restore(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "attemptId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	if err := h.svc.RestoreAttempt(r.Context(), PrincipalFrom(r.Context()), id, req.Reason); err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

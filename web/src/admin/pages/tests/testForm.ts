@@ -1,5 +1,5 @@
 // Форма тестирования (FR-T-1, FR-T-4, FR-T-16): значения, тело запроса и подсчёт вопросов.
-import type { Test, TestBody } from '@shared/api'
+import { can, type Me, type Test, type TestBody } from '@shared/api'
 import { textOrNull, type TestForm } from '@shared/schemas'
 
 export const emptyRule: TestForm['rules'][number] = { topic_id: '', include_subtopics: true, question_count: '' }
@@ -180,4 +180,14 @@ const QUESTION_FIELDS = /^(question_source|question_ids|list_count|rules|softwar
 export function errorTab(fields: string[], current: TestTab): TestTab {
   const tabs = fields.map((f): TestTab => (QUESTION_FIELDS.test(f) ? 'questions' : 'main'))
   return tabs.includes(current) ? current : (tabs[0] ?? current)
+}
+
+/**
+ * Можно ли назначить тестирование: опубликованное — с правом на назначения; черновик — ещё и
+ * с правом на тестирования, он опубликуется вместе с первым назначением (решение 127). Проект —
+ * действующий; в строке списка признака нет, его проверит карточка тестирования.
+ */
+export function canAssign(x: { status: 'draft' | 'published' | 'archived'; project_active?: boolean }, me: Me | null | undefined) {
+  if (x.project_active === false || !can(me, 'assignments.manage')) return false
+  return x.status === 'published' || (x.status === 'draft' && can(me, 'tests.manage'))
 }

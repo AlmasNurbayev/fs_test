@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
@@ -16,7 +16,7 @@ const base: AttemptReview = {
   finish_reason: 'user', spent_sec: 750, score: 1, max_score: 3, percent: 33.33, passed: false, annulment: null,
   examinee_id: 11, full_name: 'Иванов Иван', login: 'ivanov', position: 'Бухгалтер', department: 'Расчёт',
   client_id: 2, client_name: 'ТОО Ромашка', project_id: 5, project_name: 'ЗУП', test_id: 9, test_name: 'Отпуска',
-  test_name_kk: null, pass_mode: 'percent', pass_score: 70, training_group: null, show_correct: true,
+  test_name_kk: null, pass_mode: 'percent', pass_score: 70, training_group: null, show_correct: true, annulments: [],
   questions: [
     {
       position: 1, question_id: 101, status: 'answered', flagged: false, issued_at: null, answered_at: null, score: 1, weight: 1,
@@ -37,9 +37,13 @@ const base: AttemptReview = {
   ],
 }
 
-function setup(review: AttemptReview, permissions: string[] = ['reports.attempt_details']) {
-  mockApi((req) => {
+function setup(review: AttemptReview, permissions: string[] = ['reports.attempt_details'], posts: { path: string; body: unknown }[] = []) {
+  mockApi(async (req) => {
     const path = new URL(req.url).pathname
+    if (req.method === 'POST') {
+      posts.push({ path, body: await req.json() })
+      return { status: 204 }
+    }
     if (path.endsWith('/me')) return { status: 200, body: { id: 1, permissions } }
     if (path.endsWith('/events')) return { status: 200, body: { items: [] } }
     return { status: 200, body: review }
@@ -93,6 +97,35 @@ describe('детализация попытки (FR-RP-3)', () => {
     await user.click(screen.getByRole('checkbox', { name: 'С правильными ответами' }))
     const marked = screen.getByRole('link', { name: 'Скачать PDF с правильными ответами' })
     expect(marked.getAttribute('href')).toBe('/api/v1/attempts/7/export?answers=true&format=pdf')
+  })
+
+  it('аннулирование — с обязательной причиной (FR-AN-1)', async () => {
+    const posts: { path: string; body: unknown }[] = []
+    const user = setup(base, ['reports.attempt_details', 'attempts.annul'], posts)
+    await user.click(await screen.findByRole('button', { name: 'Аннулировать' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Аннулировать' }))
+    expect(within(dialog).getByText('Укажите причину')).toBeTruthy()
+    await user.type(within(dialog).getByRole('textbox', { name: /Причина/ }), 'Списывал')
+    await user.click(within(dialog).getByRole('button', { name: 'Аннулировать' }))
+    await waitFor(() => expect(posts).toEqual([{ path: '/api/v1/attempts/annul', body: { attempt_ids: [7], reason: 'Списывал' } }]))
+  })
+
+  it('аннулированная — отмена и история (FR-AN-2)', async () => {
+    const annulled: AttemptReview = {
+      ...base,
+      annulment: { at: '2026-12-10T05:00:00Z', by: 'Петров', reason: 'Списывал' },
+      annulments: [{ action: 'annul', reason: 'Списывал', by: 'Петров', at: '2026-12-10T05:00:00Z' }],
+    }
+    setup(annulled, ['reports.attempt_details', 'attempts.annul'])
+    expect(await screen.findByRole('button', { name: 'Отменить аннулирование' })).toBeTruthy()
+    expect(screen.getByText(/Петров: аннулировано\. Причина: Списывал/)).toBeTruthy()
+  })
+
+  it('без права на аннулирование кнопки нет', async () => {
+    setup(base)
+    expect(await screen.findByText('Попытка № 1 — Иванов Иван')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Аннулировать' })).toBeNull()
   })
 
   it('без права на правильные ответы отметки нет', async () => {

@@ -6,6 +6,7 @@ import { Cell, Column, Row, Table, TableBody, TableHeader } from 'react-aria-com
 import { Link, useLocation, useSearch } from 'wouter'
 
 import { api, isApiError, unwrap, type AssignmentCreated, type Test } from '@shared/api'
+import { useMe } from '@shared/session'
 import { errorText, fieldText } from '@shared/i18n/errors'
 import { assignmentSchema, type AssignmentForm } from '@shared/schemas'
 
@@ -20,6 +21,7 @@ import { CopyButton } from '../../ui/CopyButton'
 import { NativeSelectInput, Select } from '../../ui/inputs'
 import { Modal } from '../../ui/overlays'
 import { NotFoundPage } from '../NotFoundPage'
+import { canAssign } from '../tests/testForm'
 import { assignmentsHref, linksCsv, linksText, timeZones, withLinks } from './assignmentUtils'
 import { ExamineeChooser } from './ExamineeChooser'
 
@@ -46,13 +48,15 @@ export default function AssignPage() {
 
 function TestChooser() {
   const { t, tryT } = useI18n()
+  const me = useMe().data
   const [, navigate] = useLocation()
   const tests = useQuery({
     queryKey: ['tests', 'list', 'assignable'],
-    queryFn: () => unwrap(api.GET('/tests', { params: { query: { status: 'published', sort: '-updated_at', limit: 200 } } })),
+    queryFn: () => unwrap(api.GET('/tests', { params: { query: { status: 'current', sort: '-updated_at', limit: 200 } } })),
   })
   if (tests.isPending) return <Loading label={t('common.loading')} />
-  const items = tests.data?.items ?? []
+  // Черновик назначается с публикацией — только с правом на тестирования (решение 127).
+  const items = (tests.data?.items ?? []).filter((x) => canAssign(x, me))
   return (
     <Card title={t('assign.title')}>
       {tests.isError && <Alert tone="error" title={errorText(tests.error, tryT)} />}
@@ -69,7 +73,10 @@ function TestChooser() {
             label={t('assignments.col.test')}
             value={undefined}
             onChange={(id) => id && navigate(`/assignments/new?test=${id}`, { replace: true })}
-            options={items.map((x) => ({ value: String(x.id), label: `${x.client_name}: ${x.name ?? x.name_kk}` }))}
+            options={items.map((x) => ({
+              value: String(x.id),
+              label: `${x.client_name}: ${x.name ?? x.name_kk}` + (x.status === 'draft' ? ` (${t('test.status.draft').toLowerCase()})` : ''),
+            }))}
           />
         </div>
       )}
@@ -87,7 +94,7 @@ function Assign({ test: x }: { test: Test }) {
     gcTime: 0,
   })
   const [done, setDone] = useState<AssignmentCreated | null>(null)
-  const assignable = x.status === 'published' && x.project_active
+  const assignable = canAssign(x, useMe().data)
 
   return (
     <Card
@@ -113,7 +120,13 @@ function Assign({ test: x }: { test: Test }) {
       ) : !form.data ? (
         <Loading label={t('common.loading')} />
       ) : (
-        <AssignForm testId={x.id} data={form.data} onDone={setDone} lockName={x.first_assigned_at === null ? (x.name ?? x.name_kk ?? '') : undefined} />
+        <AssignForm
+          testId={x.id}
+          data={form.data}
+          onDone={setDone}
+          lockName={x.first_assigned_at === null ? (x.name ?? x.name_kk ?? '') : undefined}
+          draft={x.status === 'draft'}
+        />
       )}
     </Card>
   )
@@ -128,13 +141,15 @@ type FormData = {
 
 /**
  * Форма назначения. lockName — тестирование ещё не назначалось: перед записью первого
- * назначения спрашиваем, ведь после него тестирование не меняется (FR-T-14).
+ * назначения спрашиваем, ведь после него тестирование не меняется (FR-T-14). draft — черновик:
+ * он опубликуется вместе с назначением (решение 127), о чём и предупреждаем.
  */
-function AssignForm({ testId, data, onDone, lockName }: {
+function AssignForm({ testId, data, onDone, lockName, draft = false }: {
   testId: number
   data: FormData
   onDone: (r: AssignmentCreated) => void
   lockName?: string
+  draft?: boolean
 }) {
   const { t, tryT } = useI18n()
   const qc = useQueryClient()
@@ -172,6 +187,7 @@ function AssignForm({ testId, data, onDone, lockName }: {
             max_attempts: v.access_method === 'link' ? null : Number(v.max_attempts),
             training_group: v.training_group || null,
             comment: v.comment || null,
+            publish: draft,
           },
         }),
       ),
@@ -197,7 +213,7 @@ function AssignForm({ testId, data, onDone, lockName }: {
       <Modal
         isOpen={pending !== null}
         onClose={() => setPending(null)}
-        title={t('assign.lockTitle')}
+        title={t(draft ? 'assign.publishTitle' : 'assign.lockTitle')}
         footer={
           <>
             <Button onPress={() => setPending(null)}>{t('common.no')}</Button>
@@ -213,9 +229,10 @@ function AssignForm({ testId, data, onDone, lockName }: {
           </>
         }
       >
-        <p>{t('assign.lockText', { name: lockName ?? '' })}</p>
+        <p>{t(draft ? 'assign.publishText' : 'assign.lockText', { name: lockName ?? '' })}</p>
         <p>{t('assign.lockQuestion')}</p>
       </Modal>
+      {draft && <Alert tone="warning" title={t('assign.draftHint')} />}
       <h3 className="fs-subtitle">{t('assign.people')}</h3>
       <ExamineeChooser examinees={data.examinees} selected={selected} onChange={setSelected} />
       {nobody && selected.length === 0 && <p className="ui-field__error">{t('assign.choose')}</p>}

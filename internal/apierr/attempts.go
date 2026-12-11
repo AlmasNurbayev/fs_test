@@ -14,4 +14,7 @@ var (
 	ErrAttemptFinished   = New(http.StatusConflict, "attempt_finished", "Попытка уже завершена")
 	ErrAttemptInProgress = New(http.StatusConflict, "attempt_in_progress", "Результат будет доступен после завершения попытки")
 	ErrQuestionNotIssued = New(http.StatusConflict, "question_not_issued", "Вопрос ещё не открыт")
+	// Аннулировать можно только завершённую попытку (FR-AN-1).
+	ErrAttemptNotFinished = New(http.StatusConflict, "attempt_not_finished",
+		"Попытка ещё идёт: аннулировать можно только завершённую, идущую сначала завершают отзывом назначения")
 )

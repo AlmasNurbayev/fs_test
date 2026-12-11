@@ -534,7 +534,8 @@ func (s *Attempts) Result(ctx context.Context, p *auth.Principal, m ClientMeta, 
 			return apierr.ErrAttemptInProgress
 		}
 		out = ResultView{Attempt: a}
-		if a.Visibility != ResultReview && a.Visibility != ResultReviewAnswers {
+		// Аннулированный результат — без баллов и разбора, причина не показывается (FR-AN-5).
+		if a.Annulled || (a.Visibility != ResultReview && a.Visibility != ResultReviewAnswers) {
 			return nil
 		}
 		var err error

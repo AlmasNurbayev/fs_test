@@ -96,7 +96,7 @@ var (
 		"not_started": "Не начат", "in_progress": "В процессе", "passed": "Пройден", "failed": "Не пройден",
 		"annulled": "Результат аннулирован", "expired": "Просрочен", "revoked": "Отозван",
 	}
-	finishReasonText   = map[string]string{"user": "завершил сам", "timeout": "по времени", "admin": "отзывом назначения"}
+	finishReasonText   = map[string]string{"user": "тестируемый завершил сам", "timeout": "завершена по истечении времени", "admin": "завершена отзывом назначения"}
 	questionStatusText = map[string]string{
 		"not_issued": "Не выдан", "issued": "Без ответа", "answered": "Отвечен", "skipped": "Пропущен",
 	}

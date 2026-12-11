@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { Link as AriaLink, Cell, Checkbox, Column, Row, Table, TableBody, TableHeader, type Selection } from 'react-aria-components'
+import { Link as AriaLink, Cell, Column, Row, Table, TableBody, TableHeader, type Selection } from 'react-aria-components'
 import { useLocation, useSearch } from 'wouter'
 
 import { api, can, unwrap, type Assignment, type AssignmentStatus } from '@shared/api'
@@ -17,6 +17,7 @@ import { SearchInput, Select } from '../../ui/inputs'
 import { ConfirmButton } from '../../ui/overlays'
 import { Pagination } from '../../ui/Pagination'
 import { toast } from '../../ui/toast'
+import { SelectionMark } from '../../ui/SelectionMark'
 import {
   ASSIGNMENT_STATUSES,
   assignmentsHref,
@@ -261,7 +262,7 @@ function AssignmentsList({ filter, apply, embedded, canAssign = true }: {
         >
           <TableHeader>
             <Column id="mark">
-              <Mark label={t('assignments.selectAll')} />
+              <SelectionMark label={t('assignments.selectAll')} />
             </Column>
             <Column id="person" isRowHeader>
               {t('assignments.col.person')}
@@ -278,7 +279,7 @@ function AssignmentsList({ filter, apply, embedded, canAssign = true }: {
             {(a) => (
               <Row id={a.id}>
                 <Cell>
-                  <Mark label={t('assignments.select', { name: a.full_name })} />
+                  <SelectionMark label={t('assignments.select', { name: a.full_name })} />
                 </Cell>
                 <Cell>
                   <AriaLink href={`/examinees/${a.examinee_id}`} className="ui-link">
@@ -391,12 +392,4 @@ function LinkActions({ assignment: a, onAction }: { assignment: Assignment; onAc
     )
   }
   return <span className="ui-muted">—</span>
-}
-
-function Mark({ label }: { label: string }) {
-  return (
-    <Checkbox slot="selection" className="ui-checkbox" aria-label={label}>
-      <span className="ui-checkbox__box" aria-hidden="true" />
-    </Checkbox>
-  )
 }

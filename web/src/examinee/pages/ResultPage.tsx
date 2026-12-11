@@ -48,12 +48,13 @@ export function ResultPage({ me, id }: { me: Me; id: number }) {
 function Summary({ r }: { r: AttemptResult }) {
   const { t, lang } = useI18n()
   const note = r.finish_reason === 'timeout' ? 'result.timeout' : r.finish_reason === 'admin' ? 'result.admin' : null
-  if (r.visibility === 'none' || r.score == null) {
+  // Аннулированный результат — без баллов и причины (FR-AN-5).
+  if (r.annulled || r.visibility === 'none' || r.score == null) {
     return (
       <Card>
         <h1 lang={r.lang}>{r.name}</h1>
-        <h2>{t('result.noneTitle')}</h2>
-        <p>{t('result.noneText')}</p>
+        <h2>{t(r.annulled ? 'myResults.annulled' : 'result.noneTitle')}</h2>
+        {!r.annulled && <p>{t('result.noneText')}</p>}
         {note && <p className="ui-muted">{t(note)}</p>}
       </Card>
     )

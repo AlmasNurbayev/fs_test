@@ -88,6 +88,8 @@ type AttemptReview struct {
 	repo.AttemptRow
 	Questions   []repo.ReviewQuestion
 	ShowCorrect bool
+	// История аннулирования и его отмен (FR-AN-2).
+	Annulments []repo.AnnulmentRow
 }
 
 // visibleAttempt — попытка, которую пользователь может видеть; чужая — «не найдена».
@@ -125,7 +127,11 @@ func (s *Reports) attemptData(ctx context.Context, p *auth.Principal, id int64) 
 	if err != nil {
 		return AttemptReview{}, err
 	}
-	out := AttemptReview{AttemptRow: a, Questions: questions, ShowCorrect: p.Can(auth.PermAttemptCorrect)}
+	history, err := repo.AnnulmentHistory(ctx, s.auth.pool, id)
+	if err != nil {
+		return AttemptReview{}, err
+	}
+	out := AttemptReview{AttemptRow: a, Questions: questions, ShowCorrect: p.Can(auth.PermAttemptCorrect), Annulments: history}
 	if !out.ShowCorrect {
 		for i := range out.Questions {
 			q := &out.Questions[i]

@@ -258,6 +258,8 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/attempts/{attemptId}", rh.get)
 			a.Get("/attempts/{attemptId}/export", rh.attemptExport)
 			a.Get("/attempts/{attemptId}/events", rh.events)
+			a.Post("/attempts/annul", rh.annul)
+			a.Post("/attempts/{attemptId}/restore", rh.restore)
 			a.Get("/reports/examinees/{examineeId}", rh.personal)
 			a.Get("/reports/examinees/{examineeId}/export", rh.personalExport)
 			a.Get("/reports/projects/{projectId}", rh.project)

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation } from 'wouter'
 
-import { api, can as allowed, isApiError, unwrap, type Test } from '@shared/api'
+import { api, isApiError, unwrap, type Test } from '@shared/api'
 import { errorText } from '@shared/i18n/errors'
 import { useMe } from '@shared/session'
 
@@ -12,7 +12,7 @@ import { Alert } from '../../ui/Card'
 import { Select } from '../../ui/inputs'
 import { ConfirmButton, Modal } from '../../ui/overlays'
 import { toast } from '../../ui/toast'
-import { testActions, type TestAction } from './testForm'
+import { canAssign, testActions, type TestAction } from './testForm'
 
 /**
  * Статус, копия и удаление тестирования (FR-T-12…14, решение 90). Пока в форме есть
@@ -23,7 +23,7 @@ export function TestActions({ test: x, dirty }: { test: Test; dirty: boolean }) 
   const qc = useQueryClient()
   const [, navigate] = useLocation()
   const [copying, setCopying] = useState(false)
-  const assigns = allowed(useMe().data, 'assignments.manage')
+  const assigns = canAssign(x, useMe().data)
   const path = { params: { path: { testId: x.id } } }
 
   const change = useMutation({
@@ -61,7 +61,7 @@ export function TestActions({ test: x, dirty }: { test: Test; dirty: boolean }) 
   return (
     <div className="fs-test-actions">
       <div className="fs-row-actions">
-        {assigns && x.status === 'published' && x.project_active && (
+        {assigns && (
           <Button variant="primary" isDisabled={dirty} onPress={() => navigate(`/assignments/new?test=${x.id}`)}>
             {t('test.assign')}
           </Button>

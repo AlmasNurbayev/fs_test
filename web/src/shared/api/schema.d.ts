@@ -1854,6 +1854,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attempts/annul": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Аннулировать результаты попыток (FR-AN-1)
+         * @description Право «Аннулирование» (`attempts.annul`), попытки своих клиентов. Одна причина на все
+         *     попытки; всё или ничего: чужая или несуществующая — `422` на `attempt_ids`, идущая —
+         *     `409 attempt_not_finished`. Уже аннулированные не меняются (повтор безопасен). Каждое
+         *     аннулирование пишется в историю попытки, её сертификат становится недействительным.
+         */
+        post: operations["annulAttempts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attempts/{attemptId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отменить аннулирование (FR-AN-2)
+         * @description Право «Аннулирование», попытка своего клиента (чужая — 404). Попытка снова учитывается в
+         *     итогах, сертификат снова действителен; отмена с причиной пишется в историю. Не
+         *     аннулированная не меняется.
+         */
+        post: operations["restoreAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/examinees/{examineeId}": {
         parameters: {
             query?: never;
@@ -2091,7 +2138,9 @@ export interface paths {
         put?: never;
         /**
          * Назначить тестирование сотрудникам (FR-AS-1, FR-AS-2, FR-AS-4)
-         * @description Тестирование — опубликованное (`409 test_not_published`, `test_archived`), проект действует
+         * @description Тестирование — опубликованное (`409 test_not_published`, `test_archived`) или черновик с
+         *     `publish: true` (решение 127: публикуется в той же транзакции; без права на тестирования —
+         *     403), проект действует
          *     (`409 project_archived`), вопросов хватает (`409 test_not_ready`). Сотрудники — только
          *     клиента проекта, иначе `422` на `examinee_ids`. Заблокированные и уже имеющие действующее
          *     назначение этого тестирования пропускаются и перечисляются в `skipped` (решение 92).
@@ -2451,7 +2500,8 @@ export interface components {
         /**
          * @description Поля после visibility есть только в объёме настройки тестирования (FR-T-10):
          *     none — ничего, summary — итог, review — ещё и ошибки, review_with_answers — с
-         *     правильными вариантами. Невыданные вопросы не показываются никогда.
+         *     правильными вариантами. Невыданные вопросы не показываются никогда. У аннулированного
+         *     результата (`annulled`) — ни итога, ни разбора, причина не показывается (FR-AN-5).
          */
         AttemptResult: {
             attempt_id: components["schemas"]["Id"];
@@ -2464,6 +2514,7 @@ export interface components {
             finish_reason: "user" | "timeout" | "admin";
             /** @enum {string} */
             visibility: "none" | "summary" | "review" | "review_with_answers";
+            annulled: boolean;
             score?: number;
             max_score?: number;
             percent?: number;
@@ -2833,6 +2884,24 @@ export interface components {
             /** @description Видны ли правильные ответы и пояснения (право `reports.correct_answers`) */
             show_correct: boolean;
             questions: components["schemas"]["ReviewQuestion"][];
+            /** @description История аннулирования и его отмен, от старых к новым (FR-AN-2) */
+            annulments: components["schemas"]["AnnulmentEvent"][];
+        };
+        AnnulmentEvent: {
+            /** @enum {string} */
+            action: "annul" | "restore";
+            reason: string;
+            /** @description ФИО сотрудника, который аннулировал или отменил */
+            by: string;
+            /** Format: date-time */
+            at: string;
+        };
+        AnnulRequest: {
+            attempt_ids: components["schemas"]["Id"][];
+            reason: string;
+        };
+        AnnulReason: {
+            reason: string;
         };
         ReviewQuestion: {
             position: number;
@@ -2915,6 +2984,12 @@ export interface components {
             max_attempts?: number | null;
             training_group?: string | null;
             comment?: string | null;
+            /**
+             * @description Назначить черновик, опубликовав его в той же транзакции (решение 127): нужно и право на
+             *     тестирования. Публикуется, только если назначение создано хотя бы одному сотруднику.
+             * @default false
+             */
+            publish: boolean;
         };
         Skipped: {
             examinee_id: components["schemas"]["Id"];
@@ -7018,6 +7093,68 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    annulAttempts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnulRequest"];
+            };
+        };
+        responses: {
+            /** @description Аннулировано */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    restoreAttempt: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnulReason"];
+            };
+        };
+        responses: {
+            /** @description Аннулирование отменено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getPersonalReport: {

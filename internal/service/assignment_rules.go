@@ -35,6 +35,8 @@ type AssignmentInput struct {
 	MaxAttempts   *int // nil — как в тестировании; по ссылке всегда 1
 	TrainingGroup *string
 	Comment       *string
+	// Publish — назначить черновик, опубликовав его в той же транзакции (решение 127).
+	Publish bool
 }
 
 // assignmentTerms — проверенные параметры назначения.

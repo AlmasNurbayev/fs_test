@@ -234,6 +234,7 @@ type assignReq struct {
 	MaxAttempts   *int    `json:"max_attempts"`
 	TrainingGroup *string `json:"training_group"`
 	Comment       *string `json:"comment"`
+	Publish       bool    `json:"publish"`
 }
 
 type skippedDTO struct {

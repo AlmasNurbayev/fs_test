@@ -34,12 +34,13 @@ type Attempt struct {
 	PassScore  int64 // в сотых долях
 	Visibility string
 	Revoked    bool // отозвано назначение
+	Annulled   bool // результат аннулирован (FR-AN-5)
 }
 
 const attemptSelect = `SELECT t.id, t.assignment_id, t.number, t.access_link_id, t.status, t.lang, t.started_at,
        t.deadline_at, t.finished_at, t.finish_reason, (t.score * 100)::bigint, (t.max_score * 100)::bigint,
        (t.percent * 100)::bigint, t.passed, x.name, x.name_kk, x.pass_mode, (x.pass_score * 100)::bigint,
-       x.result_visibility, a.revoked_at IS NOT NULL
+       x.result_visibility, a.revoked_at IS NOT NULL, t.annulled_at IS NOT NULL
 FROM attempts t
 JOIN assignments a ON a.id = t.assignment_id
 JOIN tests x ON x.id = a.test_id`
@@ -48,7 +49,7 @@ func scanAttempt(row pgx.Row) (Attempt, error) {
 	var a Attempt
 	err := row.Scan(&a.ID, &a.AssignmentID, &a.Number, &a.LinkID, &a.Status, &a.Lang, &a.StartedAt,
 		&a.DeadlineAt, &a.FinishedAt, &a.FinishReason, &a.Score, &a.MaxScore, &a.Percent, &a.Passed,
-		&a.Name, &a.NameKK, &a.PassMode, &a.PassScore, &a.Visibility, &a.Revoked)
+		&a.Name, &a.NameKK, &a.PassMode, &a.PassScore, &a.Visibility, &a.Revoked, &a.Annulled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, ErrNotFound
 	}

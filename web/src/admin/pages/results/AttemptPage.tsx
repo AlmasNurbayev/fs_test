@@ -13,6 +13,7 @@ import { Button, Loading } from '../../ui/Button'
 import { Alert, Card, Result, Tag } from '../../ui/Card'
 import { Tabs } from '../../ui/Tabs'
 import { ImageList } from '../questions/images'
+import { AnnulDialog } from './AnnulDialog'
 import { ExportLinks } from './ExportLinks'
 import { VerdictTag } from './marks'
 import {
@@ -31,7 +32,7 @@ type Lang = 'ru' | 'kk'
  * Детализация попытки (FR-RP-3): шапка с итогом и аннулированием (FR-AN-4), вопросы в порядке
  * выдачи с выбором тестируемого и баллами — на языке попытки с переключением на другой
  * (FR-LANG-7); правильные ответы — по праву (решение 85). Журнал событий — отдельной вкладкой
- * (FR-AC-9).
+ * (FR-AC-9). Аннулирование и его отмена с причиной и историей — по праву (FR-AN-1, FR-AN-2).
  */
 export default function AttemptPage({ id }: { id: number }) {
   const { t, tryT } = useI18n()
@@ -60,6 +61,7 @@ export default function AttemptPage({ id }: { id: number }) {
       }
     >
       <Header attempt={a} />
+      {can(me, 'attempts.annul') && <Annulment attempt={a} />}
       {can(me, 'reports.attempt_events') ? (
         <Tabs
           label={t('results.tabs')}
@@ -127,6 +129,36 @@ function Header({ attempt: a }: { attempt: AttemptReview }) {
         ))}
       </dl>
     </>
+  )
+}
+
+/** Кнопка аннулирования или его отмены и история (FR-AN-1, FR-AN-2). */
+function Annulment({ attempt: a }: { attempt: AttemptReview }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  if (a.status !== 'finished') return null
+  const restore = a.annulment !== null
+  return (
+    <div className="fs-section">
+      <p className="fs-row-actions">
+        <Button variant={restore ? 'secondary' : 'danger'} size="sm" onPress={() => setOpen(true)}>
+          {restore ? t('annul.restore') : t('annul.submit')}
+        </Button>
+      </p>
+      {open && <AnnulDialog ids={[a.id]} restore={restore} onClose={() => setOpen(false)} />}
+      {a.annulments.length > 0 && (
+        <>
+          <h3 className="fs-subtitle">{t('annul.history')}</h3>
+          <ul className="fs-answers">
+            {a.annulments.map((h) => (
+              <li key={`${h.at}-${h.action}`}>
+                {t(`annul.entry.${h.action}`, { at: formatDateTime(h.at), by: h.by, reason: h.reason })}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   )
 }
 

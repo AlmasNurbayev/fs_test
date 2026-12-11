@@ -142,6 +142,7 @@ type resultDTO struct {
 	FinishedAt   time.Time `json:"finished_at"`
 	FinishReason string    `json:"finish_reason"`
 	Visibility   string    `json:"visibility"`
+	Annulled     bool      `json:"annulled"`
 	// Дальше — только то, что открывает настройка тестирования (FR-T-10).
 	Score     *float64     `json:"score,omitempty"`
 	MaxScore  *float64     `json:"max_score,omitempty"`
@@ -177,9 +178,10 @@ func hundredths(v int64) *float64 {
 func toResult(v service.ResultView) resultDTO {
 	d := resultDTO{
 		AttemptID: v.ID, Number: v.Number, Name: localizedName(v.Attempt), Lang: v.Lang,
-		FinishedAt: v.FinishedAt.UTC(), FinishReason: *v.FinishReason, Visibility: v.Visibility,
+		FinishedAt: v.FinishedAt.UTC(), FinishReason: *v.FinishReason, Visibility: v.Visibility, Annulled: v.Annulled,
 	}
-	if v.Visibility == service.ResultNone {
+	// Аннулированный результат — без баллов (FR-AN-5).
+	if v.Visibility == service.ResultNone || v.Annulled {
 		return d
 	}
 	spent := int(v.FinishedAt.Sub(v.StartedAt) / time.Second)

@@ -15,7 +15,7 @@ import { Card, Result } from '../../ui/Card'
 import { toast } from '../../ui/toast'
 import { TestActions } from './TestActions'
 import { TestEditor } from './TestEditor'
-import { testToForm, type TestTab } from './testForm'
+import { canAssign, testToForm, type TestTab } from './testForm'
 import { TestStatus } from './TestStatus'
 
 const TABS: readonly TestTab[] = ['main', 'questions', 'assignments', 'results']
@@ -69,7 +69,7 @@ export default function TestPage({ id }: { id: number }) {
         locked={x.first_assigned_at !== null}
         extraTabs={[
           ...(can(me, 'assignments.manage')
-            ? [{ id: 'assignments' as const, title: t('test.tabAssignments'), content: <TestAssignments testId={x.id} canAssign={x.status === 'published' && x.project_active && !dirty} /> }]
+            ? [{ id: 'assignments' as const, title: t('test.tabAssignments'), content: <TestAssignments testId={x.id} canAssign={canAssign(x, me) && !dirty} /> }]
             : []),
           ...(can(me, 'reports.project')
             ? [{ id: 'results' as const, title: t('test.tabResults'), content: <TestResults testId={x.id} projectId={x.project_id} /> }]
