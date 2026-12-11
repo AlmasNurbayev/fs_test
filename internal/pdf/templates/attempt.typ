@@ -1,5 +1,6 @@
 // Детализация попытки (FR-RP-3, FR-RE-1): вопросы в порядке выдачи, выбор тестируемого,
-// баллы; правильные варианты и пояснения — только по выбору выгружающего (решение 125).
+// баллы; правильные варианты, пояснения и баллы за вопрос — только по выбору выгружающего
+// (решение 125): без них выбранный вариант не окрашивается, у вопроса — только вес.
 #import "lib.typ": *
 #let d = json("data.json")
 #show: report.with(d.info)
@@ -8,7 +9,7 @@
   block(fill: luma(230), inset: 8pt, width: 100%, text(fill: rgb("#c62828"), weight: "bold", d.body.annulled))
 }
 #if not d.body.show_correct [
-  #text(fill: muted)[Правильные ответы и пояснения в файл не включены.]
+  #text(fill: muted)[Правильные ответы, пояснения и баллы за вопросы в файл не включены.]
 ]
 
 #for q in d.body.questions {
@@ -24,7 +25,7 @@
       if o.selected { t = t + " — выбран" }
       if o.correct { t = t + " — правильный" }
       if o.correct { text(fill: rgb("#2e7d32"), t) }
-      else if o.selected { text(fill: rgb("#c62828"), t) }
+      else if o.selected and d.body.show_correct { text(fill: rgb("#c62828"), t) }
       else { t }
     }))
     #if q.explanation != none [

@@ -237,12 +237,14 @@ func answersAllowed(p *auth.Principal, answers bool) error {
 	return nil
 }
 
-// stripAnswers убирает из детализации правильные варианты и пояснения.
+// stripAnswers убирает из детализации правильные варианты, пояснения и баллы за вопрос: по баллам
+// и выбору тестируемого правильный ответ на верно отвеченный вопрос выводится (решение 125).
+// Итог попытки остаётся в шапке.
 func stripAnswers(a *AttemptReview) {
 	a.ShowCorrect = false
 	for i := range a.Questions {
 		q := &a.Questions[i]
-		q.Explanation, q.ExplanationKK = nil, nil
+		q.Explanation, q.ExplanationKK, q.Score = nil, nil, nil
 		for j := range q.Options {
 			q.Options[j].Correct = false
 		}
@@ -300,6 +302,8 @@ func (s *Reports) AttemptExport(ctx context.Context, p *auth.Principal, m Client
 				tags = append(tags, "Баллы: "+fmtNum(*q.Score)+" из "+fmtNum(q.Weight))
 				ok := *q.Score >= q.Weight
 				full = &ok
+			} else if !a.ShowCorrect {
+				tags = append(tags, "Вес: "+fmtNum(q.Weight))
 			}
 			if q.Flagged {
 				tags = append(tags, "Отмечен «вернуться позже»")
@@ -338,10 +342,11 @@ func (s *Reports) AttemptExport(ctx context.Context, p *auth.Principal, m Client
 		if err != nil {
 			return ReportFile{}, err
 		}
-		head := []string{"№", "Состояние", "Вопрос", "Варианты", "Баллы", "Вес"}
-		widths := []float64{5, 12, 50, 50, 8, 8}
+		head := []string{"№", "Состояние", "Вопрос", "Варианты", "Вес"}
+		widths := []float64{5, 12, 50, 50, 8}
 		if a.ShowCorrect {
-			head, widths = append(head, "Пояснение"), append(widths, 40)
+			head = []string{"№", "Состояние", "Вопрос", "Варианты", "Баллы", "Вес", "Пояснение"}
+			widths = []float64{5, 12, 50, 50, 8, 8, 40}
 		}
 		if err := doc.table(head, widths); err != nil {
 			return ReportFile{}, err
@@ -363,14 +368,14 @@ func (s *Reports) AttemptExport(ctx context.Context, p *auth.Principal, m Client
 				}
 				opts = append(opts, "• "+t)
 			}
-			var score any
-			if finished {
-				score = num(q.Score)
-			}
-			row := []any{q.Position, questionStatusText[q.Status], pdf.Plain(text), strings.Join(opts, "\n"), score, num(&q.Weight)}
+			row := []any{q.Position, questionStatusText[q.Status], pdf.Plain(text), strings.Join(opts, "\n"), num(&q.Weight)}
 			if a.ShowCorrect {
+				var score any
+				if finished {
+					score = num(q.Score)
+				}
 				e, _ := inLang(q.Explanation, q.ExplanationKK, a.Lang)
-				row = append(row, pdf.Plain(e))
+				row = []any{q.Position, questionStatusText[q.Status], pdf.Plain(text), strings.Join(opts, "\n"), score, num(&q.Weight), pdf.Plain(e)}
 			}
 			if err := doc.add(row, a.AnnulledAt != nil); err != nil {
 				return ReportFile{}, err

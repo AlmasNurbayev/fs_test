@@ -96,8 +96,8 @@ func TestReportExports(t *testing.T) {
 	expect(t, r, http.StatusOK, "")
 	f = openXLSX(t, r)
 	head := findRow(t, f, "Попытка", 0, "№")
-	if slices.Contains(head, "Пояснение") {
-		t.Errorf("пояснения без answers: %q", head)
+	if slices.Contains(head, "Пояснение") || slices.Contains(head, "Баллы") {
+		t.Errorf("пояснения или баллы за вопрос без answers: %q", head)
 	}
 	q := findRow(t, f, "Попытка", 0, "1")
 	if q[2] != "Жирный вопрос #set page(width: 1pt)" || !strings.Contains(q[3], "выбран") || strings.Contains(q[3], "правильный") {
@@ -110,7 +110,7 @@ func TestReportExports(t *testing.T) {
 	r = w.adm.do(http.MethodGet, attempt+"xlsx&answers=true", nil)
 	expect(t, r, http.StatusOK, "")
 	f = openXLSX(t, r)
-	if head := findRow(t, f, "Попытка", 0, "№"); head[len(head)-1] != "Пояснение" {
+	if head := findRow(t, f, "Попытка", 0, "№"); head[len(head)-1] != "Пояснение" || !slices.Contains(head, "Баллы") {
 		t.Errorf("заголовки с ответами: %q", head)
 	}
 	if q := findRow(t, f, "Попытка", 0, "1"); !strings.Contains(q[3], "выбран, правильный") {
