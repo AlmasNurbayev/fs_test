@@ -9,7 +9,8 @@ type Brief = NonNullable<MyAssignment['result']>
 /**
  * Итог последней завершённой попытки на карточке (решение 120): баллы, процент и «пройдено» —
  * в объёме настройки тестирования (FR-T-10), у аннулированной — только пометка (FR-AN-5).
- * Ссылка ведёт на разбор ошибок, только если он есть: итог виден и так.
+ * Ссылка ведёт на разбор ошибок, только если он разрешён и ошибки есть: разбор показывает только
+ * их, а итог виден и так.
  */
 export function ResultLine({ item: a }: { item: MyAssignment }) {
   const { t } = useI18n()
@@ -32,7 +33,7 @@ export function ResultLine({ item: a }: { item: MyAssignment }) {
         {previous && `${t('card.previous')}. `}
         {text}
       </p>
-      {r.review && a.attempt_id != null && (
+      {r.review && a.attempt_id != null && r.score !== r.max_score && (
         <p>
           <Link href={`/attempts/${a.attempt_id}/result`} className="ui-link">
             {t('result.mistakes')}

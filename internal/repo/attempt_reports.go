@@ -66,13 +66,18 @@ JOIN examinees e ON e.id = a.examinee_id
 JOIN users u ON u.id = e.user_id
 LEFT JOIN users ub ON ub.id = t.annulled_by`
 
-func scanAttemptRow(row pgx.CollectableRow) (AttemptRow, error) {
-	var a AttemptRow
-	err := row.Scan(&a.ID, &a.AssignmentID, &a.Number, &a.Status, &a.Lang, &a.StartedAt, &a.DeadlineAt,
+// dest — куда читать колонки attemptRowSelect.
+func (a *AttemptRow) dest() []any {
+	return []any{&a.ID, &a.AssignmentID, &a.Number, &a.Status, &a.Lang, &a.StartedAt, &a.DeadlineAt,
 		&a.FinishedAt, &a.FinishReason, &a.Score, &a.MaxScore, &a.Percent, &a.Passed, &a.AnnulledAt,
 		&a.AnnulledByName, &a.AnnulReason, &a.ExamineeID, &a.FullName, &a.Login, &a.Position, &a.Department,
 		&a.ClientID, &a.ClientName, &a.ProjectID, &a.ProjectName, &a.TestID, &a.TestName, &a.TestNameKK,
-		&a.PassMode, &a.PassScore, &a.TrainingGroup)
+		&a.PassMode, &a.PassScore, &a.TrainingGroup}
+}
+
+func scanAttemptRow(row pgx.CollectableRow) (AttemptRow, error) {
+	var a AttemptRow
+	err := row.Scan(a.dest()...)
 	return a, err
 }
 

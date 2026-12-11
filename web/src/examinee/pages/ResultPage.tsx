@@ -6,6 +6,7 @@ import { formatDateTime } from '@shared/format'
 import { errorText } from '@shared/i18n/errors'
 import { Markdown } from '@shared/markdown/Markdown'
 
+import { CertificateLink } from '../components/CertificateLink'
 import { Shell } from '../components/Shell'
 import { Card, ErrorBox } from '../components/ui'
 import { useI18n } from '../i18n'
@@ -76,6 +77,11 @@ function Summary({ r }: { r: AttemptResult }) {
           {t(r.passed ? 'result.passed' : 'result.failed')}
         </output>
         {note && <p className="ui-muted">{t(note)}</p>}
+        {r.certificate && (
+          <p>
+            <CertificateLink certificate={r.certificate} />
+          </p>
+        )}
         <dl className="ui-facts">
           {facts.map(([term, value]) => (
             <div key={term}>

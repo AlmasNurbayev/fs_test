@@ -6,6 +6,7 @@ import { formatDateTime } from '@shared/format'
 import { FileIcon } from '@shared/FileIcon'
 import { errorText } from '@shared/i18n/errors'
 
+import { CertificateLink } from '../components/CertificateLink'
 import { Shell } from '../components/Shell'
 import { Card, ErrorBox } from '../components/ui'
 import { useI18n } from '../i18n'
@@ -80,6 +81,7 @@ function Item({ r }: { r: MyResult }) {
             {t('instruction.result')}
           </Link>
         )}
+        {r.certificate && <CertificateLink certificate={r.certificate} />}
       </div>
     </Card>
   )

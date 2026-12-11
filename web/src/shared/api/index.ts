@@ -65,6 +65,7 @@ export type Permission =
   | 'reports.export'
   | 'attempts.annul'
   | 'reports.protocol'
+  | 'reports.certificate'
 
 export function can(me: Me | null | undefined, perm: Permission): boolean {
   return !!me && me.permissions.includes(perm)

@@ -84,6 +84,9 @@ type ReportRow struct {
 	Assignment
 	Last, Best *AttemptBrief
 	Annulled   int // аннулированных попыток
+	// Действующий сертификат назначения (FR-RE-6); nil — нет.
+	CertificateID     *int64
+	CertificateNumber *string
 }
 
 // ReportRowSorts — поля сортировки таблицы тестируемых.
@@ -98,6 +101,11 @@ var ReportRowSorts = map[string]string{
 const briefLateral = `SELECT t.id, (t.score * 100)::bigint AS score, (t.max_score * 100)::bigint AS max_score,
            (t.percent * 100)::bigint AS percent, t.passed, t.finished_at, t.examinee_position, t.examinee_department
     FROM attempts t WHERE t.assignment_id = a.id AND t.status = 'finished' AND t.annulled_at IS NULL`
+
+// certificateLateral — действующий сертификат назначения (FR-RE-6): только в строках таблицы.
+const certificateLateral = `
+LEFT JOIN LATERAL (SELECT c.id, c.number FROM certificates c JOIN attempts t ON t.id = c.attempt_id
+    WHERE t.assignment_id = a.id AND c.revoked_at IS NULL ORDER BY c.issued_at LIMIT 1) cert ON true`
 
 // ReportRows — страница таблицы тестируемых и общее число. Отозванные назначения без
 // попыток в отчёты не входят.
@@ -115,10 +123,10 @@ func ReportRows(ctx context.Context, q db.DBTX, now time.Time, f ReportFilter) (
 		p := arg("%" + escapeLike(f.Query) + "%")
 		where = append(where, "(a.full_name ILIKE "+p+" OR a.login ILIKE "+p+")")
 	}
-	from := ` FROM (` + assignmentSelect + `) a
+	brief := `
 LEFT JOIN LATERAL (` + briefLateral + ` ORDER BY t.finished_at DESC, t.id DESC LIMIT 1) l ON true
-LEFT JOIN LATERAL (` + briefLateral + ` ORDER BY t.percent DESC, t.finished_at, t.id LIMIT 1) b ON true
-WHERE ` + strings.Join(where, " AND ")
+LEFT JOIN LATERAL (` + briefLateral + ` ORDER BY t.percent DESC, t.finished_at, t.id LIMIT 1) b ON true`
+	from := ` FROM (` + assignmentSelect + `) a` + brief + ` WHERE ` + strings.Join(where, " AND ")
 
 	var total int
 	if err := q.QueryRow(ctx, `SELECT count(*)`+from, args...).Scan(&total); err != nil {
@@ -131,8 +139,9 @@ WHERE ` + strings.Join(where, " AND ")
 	rows, err := q.Query(ctx, `SELECT a.*, l.id, l.score, l.max_score, l.percent, l.passed, l.finished_at,
        l.examinee_position, l.examinee_department,
        b.id, b.score, b.max_score, b.percent, b.passed, b.finished_at, b.examinee_position, b.examinee_department,
-       (SELECT count(*) FROM attempts t WHERE t.assignment_id = a.id AND t.annulled_at IS NOT NULL)::int`+
-		from+` ORDER BY `+order+`, lower(a.full_name), a.id LIMIT `+arg(f.Page.Limit)+` OFFSET `+arg(f.Page.Offset), args...)
+       (SELECT count(*) FROM attempts t WHERE t.assignment_id = a.id AND t.annulled_at IS NOT NULL)::int,
+       cert.id, cert.number`+
+		strings.Replace(from, brief+` WHERE `, brief+certificateLateral+` WHERE `, 1)+` ORDER BY `+order+`, lower(a.full_name), a.id LIMIT `+arg(f.Page.Limit)+` OFFSET `+arg(f.Page.Offset), args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -167,7 +176,7 @@ func scanReportRow(row pgx.CollectableRow) (ReportRow, error) {
 	)
 	dest := append(assignmentDest(&r.Assignment), last.dest()...)
 	dest = append(dest, best.dest()...)
-	dest = append(dest, &r.Annulled)
+	dest = append(dest, &r.Annulled, &r.CertificateID, &r.CertificateNumber)
 	if err := row.Scan(dest...); err != nil {
 		return r, err
 	}
@@ -282,6 +291,9 @@ type MyResult struct {
 	Percent      *int64
 	Passed       *bool
 	Annulled     bool
+	// Действующий сертификат попытки (FR-RE-6); nil — нет.
+	CertificateID     *int64
+	CertificateNumber *string
 }
 
 // MaxMyResults — сколько своих попыток показывается тестируемому.
@@ -291,11 +303,12 @@ const MaxMyResults = 500
 func MyResults(ctx context.Context, q db.DBTX, userID, onlyAssignment, linkID int64) ([]MyResult, error) {
 	rows, err := q.Query(ctx, `SELECT t.id, a.id, x.name, x.name_kk, t.number, t.status, t.started_at, t.finished_at,
        x.result_visibility, (t.score * 100)::bigint, (t.max_score * 100)::bigint, (t.percent * 100)::bigint, t.passed,
-       t.annulled_at IS NOT NULL
+       t.annulled_at IS NOT NULL, c.id, c.number
 FROM attempts t
 JOIN assignments a ON a.id = t.assignment_id
 JOIN examinees e ON e.id = a.examinee_id
 JOIN tests x ON x.id = a.test_id
+LEFT JOIN certificates c ON c.attempt_id = t.id AND c.revoked_at IS NULL
 WHERE e.user_id = $1 AND a.revoked_at IS NULL AND ($2 = 0 OR a.id = $2) AND ($3 = 0 OR t.access_link_id = $3)
 ORDER BY t.started_at DESC, t.id DESC LIMIT `+strconv.Itoa(MaxMyResults), userID, onlyAssignment, linkID)
 	if err != nil {

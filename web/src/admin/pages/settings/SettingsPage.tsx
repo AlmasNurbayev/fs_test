@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { FileTrigger } from 'react-aria-components'
 import { useForm } from 'react-hook-form'
 
@@ -9,6 +9,7 @@ import { errorText, fieldText } from '@shared/i18n/errors'
 import { organizerSchema, type OrganizerForm } from '@shared/schemas'
 
 import { TextAreaField, TextField } from '../../form/fields'
+import { TextInput } from '../../ui/inputs'
 import { applyServerErrors } from '../../form/serverErrors'
 import { useI18n } from '../../i18n'
 import { Button, Loading } from '../../ui/Button'
@@ -34,6 +35,7 @@ export default function SettingsPage() {
       <p className="ui-muted">{t('settings.organizerHint')}</p>
       <OrganizerFields organizer={org.data} />
       <Logo organizer={org.data} />
+      <CertificateFormat />
       <section className="fs-settings-section">
         <h3>{t('settings.sample')}</h3>
         <p className="ui-muted">{t('settings.sampleHint')}</p>
@@ -138,6 +140,53 @@ function Logo({ organizer }: { organizer: Organizer }) {
           </ConfirmButton>
         )}
       </div>
+    </section>
+  )
+}
+
+/** Формат номера сертификата (FR-RE-6, решение 130): действует на новые номера. */
+function CertificateFormat() {
+  const { t, tryT } = useI18n()
+  const qc = useQueryClient()
+  const key = ['settings', 'certificates']
+  const current = useQuery({ queryKey: key, queryFn: () => unwrap(api.GET('/settings/certificates')) })
+  const [value, setValue] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: (number_format: string) => unwrap(api.PUT('/settings/certificates', { body: { number_format } })),
+    onSuccess: (c) => {
+      qc.setQueryData(key, c)
+      setValue(null)
+      toast.success(t('common.saved'))
+    },
+  })
+  if (!current.data) return current.isError ? <Alert tone="error" title={errorText(current.error, tryT)} /> : null
+  const shown = value ?? current.data.number_format
+  const invalid = isApiError(save.error, 'validation_failed')
+  return (
+    <section className="fs-settings-section">
+      <h3>{t('settings.certificates')}</h3>
+      <form
+        noValidate
+        className="fs-narrow-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate(shown)
+        }}
+      >
+        <TextInput
+          name="number_format"
+          label={t('settings.certificateFormat')}
+          hint={t('settings.certificateFormatHint')}
+          value={shown}
+          onChange={setValue}
+          error={invalid ? t('settings.certificateFormatInvalid') : undefined}
+        />
+        <p className="ui-muted">{t('settings.certificateExample', { example: current.data.example })}</p>
+        {save.isError && !invalid && <Alert tone="error" title={errorText(save.error, tryT)} />}
+        <Button variant="primary" type="submit" loading={save.isPending} isDisabled={value === null}>
+          {t('common.save')}
+        </Button>
+      </form>
     </section>
   )
 }

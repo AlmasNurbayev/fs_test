@@ -224,6 +224,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/certificates/{certificateId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Свой сертификат в PDF (FR-RE-6)
+         * @description Тестируемому — свой действующий сертификат, если результат ему показывается (настройка
+         *     показа не «ничего», решение 130); его ID — в `listMyResults` и в результате попытки.
+         *     Чужой, недействительный или скрытый — `404`. Сессия по ссылке — только сертификат попытки
+         *     своей ссылки. Выгрузка пишется в журнал.
+         */
+        get: operations["getMyCertificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/assignments": {
         parameters: {
             query?: never;
@@ -1334,6 +1359,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Формат номера сертификата (FR-RE-6)
+         * @description Только администратор (`settings.manage`), иначе `403`.
+         */
+        get: operations["getCertificateSettings"];
+        /**
+         * Изменить формат номера сертификата (FR-RE-6, решение 130)
+         * @description Ровно одна подстановка `{year}` (год выдачи) и одна `{seq}` или `{seq:0N}` (порядковый
+         *     номер в году, N — ширина с нулями от 1 до 9); между ними — буквы, цифры, пробел, `.`,
+         *     `-`, `_`, `№`, `#`; всего до 40 символов, иначе `422` с `fields.number_format = invalid`.
+         *     Действует на новые номера, выданные не меняются. Изменение пишется в журнал действий.
+         */
+        put: operations["updateCertificateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/organizer": {
         parameters: {
             query?: never;
@@ -1641,6 +1693,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tests/{testId}/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Включить или выключить выдачу сертификатов (FR-RE-6, решение 130)
+         * @description Можно и у назначенного тестирования: на вопросы, отбор и баллы выдача не влияет. При
+         *     включении сертификаты сразу получают уже сдавшие — по первой сдавшей и не аннулированной
+         *     попытке каждого назначения без действующего сертификата; `issued` — сколько выдано.
+         *     Выключение новых не выдаёт, выданные остаются действительными. Тестирование в архиве —
+         *     `409 test_archived`. Изменение пишется в журнал действий.
+         */
+        put: operations["setTestCertificates"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tests/{testId}/copy": {
         parameters: {
             query?: never;
@@ -1771,6 +1849,54 @@ export interface paths {
          *     `from` включительно, `to` — не включительно. Каждый просмотр пишется в журнал (FR-RA-3).
          */
         get: operations["listAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Реестр сертификатов (FR-RE-6)
+         * @description Право «Сертификат» (`reports.certificate`), только свои клиенты. По умолчанию — сначала
+         *     последние выданные. `q` ищет по номеру, ФИО и логину; `status=valid` — действующие,
+         *     `revoked` — недействительные (попытка аннулирована). Период — по дате выдачи, `from`
+         *     включительно, `to` — не включительно. Просмотр пишется в журнал (FR-RA-3).
+         */
+        get: operations["listCertificates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificates/{certificateId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Сертификат в PDF (FR-RE-6)
+         * @description Право «Сертификат» (`reports.certificate`), клиент — из своих (чужой — `404`).
+         *     Недействительный сертификат скачивается с красной пометкой «Сертификат недействителен:
+         *     результат аннулирован» и надписью «НЕДЕЙСТВИТЕЛЕН» поперёк страницы. Выгрузка пишется
+         *     в журнал (FR-RA-3).
+         */
+        get: operations["getCertificatePdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2554,6 +2680,7 @@ export interface components {
             /** @enum {string} */
             pass_mode?: "percent" | "points";
             pass_score?: number;
+            certificate?: components["schemas"]["CertificateRef"];
             /** @description Выданные вопросы, решённые не на полный балл */
             mistakes?: {
                 position: number;
@@ -2778,6 +2905,7 @@ export interface components {
             last: components["schemas"]["AttemptBrief"];
             best: components["schemas"]["AttemptBrief"];
             annulled_attempts: number;
+            certificate: components["schemas"]["CertificateRef"];
         };
         MyResult: {
             attempt_id: components["schemas"]["Id"];
@@ -2798,6 +2926,7 @@ export interface components {
             max_score: number | null;
             percent: number | null;
             passed: boolean | null;
+            certificate: components["schemas"]["CertificateRef"];
         };
         QuestionStat: {
             question_id: components["schemas"]["Id"];
@@ -2917,6 +3046,40 @@ export interface components {
             questions: components["schemas"]["ReviewQuestion"][];
             /** @description История аннулирования и его отмен, от старых к новым (FR-AN-2) */
             annulments: components["schemas"]["AnnulmentEvent"][];
+            certificate: components["schemas"]["Certificate"];
+        };
+        /**
+         * @description Сертификат попытки из реестра (FR-RE-6, решение 130); `revoked_at` — недействителен после
+         *     аннулирования попытки, отмена аннулирования снова делает его действующим под тем же номером.
+         */
+        Certificate: {
+            id: components["schemas"]["Id"];
+            number: string;
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+        } | null;
+        /** @description Действующий сертификат — номер и ID для скачивания (FR-RE-6) */
+        CertificateRef: {
+            id: components["schemas"]["Id"];
+            number: string;
+        } | null;
+        /** @description Строка реестра сертификатов — сертификат и его попытка */
+        CertificateRow: {
+            id: components["schemas"]["Id"];
+            number: string;
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+            attempt: components["schemas"]["AttemptRow"];
+        };
+        CertificateSettings: {
+            /** @description Формат номера с подстановками `{year}` и `{seq}` или `{seq:0N}` */
+            number_format: string;
+            /** @description Пример номера в этом формате (порядковый номер 123) */
+            example: string;
         };
         AnnulmentEvent: {
             /** @enum {string} */
@@ -3885,6 +4048,7 @@ export interface components {
         VersionId: components["schemas"]["Id"];
         TopicId: components["schemas"]["Id"];
         QuestionId: components["schemas"]["Id"];
+        CertificateId: components["schemas"]["Id"];
         TestId: components["schemas"]["Id"];
         AssignmentId: components["schemas"]["Id"];
         ImportId: components["schemas"]["Id"];
@@ -4198,6 +4362,31 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getMyCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listMyAssignments: {
@@ -6260,6 +6449,61 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    getCertificateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Формат */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateSettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    updateCertificateSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    number_format: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateSettings"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     getOrganizer: {
         parameters: {
             query?: never;
@@ -6811,6 +7055,46 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    setTestCertificates: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Любое непустое значение; без него изменяющий запрос отклоняется (CSRF, NFR-S-5) */
+                "X-Requested-With": components["parameters"]["XRequestedWith"];
+            };
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    issue_certificate: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        test: components["schemas"]["Test"];
+                        issued: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     copyTest: {
         parameters: {
             query?: never;
@@ -7042,6 +7326,70 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listCertificates: {
+        parameters: {
+            query?: {
+                client_id?: components["schemas"]["Id"];
+                project_id?: components["schemas"]["Id"];
+                test_id?: components["schemas"]["Id"];
+                /** @description Номер, ФИО или логин */
+                q?: string;
+                status?: "valid" | "revoked";
+                from?: string;
+                to?: string;
+                /** @description По умолчанию `-issued_at` */
+                sort?: "issued_at" | "-issued_at" | "number" | "-number" | "full_name" | "-full_name";
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Готово */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["CertificateRow"][];
+                        total: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getCertificatePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getAttemptReview: {

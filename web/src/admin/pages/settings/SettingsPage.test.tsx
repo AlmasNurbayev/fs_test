@@ -16,6 +16,16 @@ function setup(withLogo: boolean, logoReply?: { status: number; body: unknown })
   let state = { name: 'ТОО «Әлем»', requisites: 'БИН 1', logo: withLogo ? logo : null }
   mockApi(async (req) => {
     const path = new URL(req.url).pathname.replace('/api/v1', '')
+    if (path === '/settings/certificates') {
+      if (req.method === 'PUT') {
+        const body = (await req.json()) as { number_format: string }
+        sent.push({ method: req.method, path, body })
+        if (!body.number_format.includes('{year}'))
+          return { status: 422, body: { code: 'validation_failed', message: '', details: { fields: { number_format: 'invalid' } } } }
+        return { status: 200, body: { number_format: body.number_format, example: 'ЦС-2026-0123' } }
+      }
+      return { status: 200, body: { number_format: '{year}-{seq:06}', example: '2026-000123' } }
+    }
     if (req.method === 'PUT' && path === '/settings/organizer') {
       const body = (await req.json()) as { name: string; requisites: string }
       sent.push({ method: req.method, path, body })
@@ -50,7 +60,7 @@ describe('SettingsPage (FR-RE-7)', () => {
     const user = userEvent.setup()
     await user.clear(name)
     await user.type(name, 'ТОО «Новое»')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.click(screen.getAllByRole('button', { name: 'Сохранить' })[0]!)
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]?.body).toEqual({ name: 'ТОО «Новое»', requisites: 'БИН 1' })
   })
@@ -80,5 +90,25 @@ describe('SettingsPage (FR-RE-7)', () => {
     expect(sent.map((r) => r.path)).toEqual(['/settings/organizer/logo'])
     expect((name as HTMLInputElement).value).toBe('ТОО «Не сохранено»')
     expect((requisites as HTMLTextAreaElement).value).toBe('БИН 1\nАлматы')
+  })
+
+  it('формат номера сертификата: пример, отказ — понятным текстом (FR-RE-6)', async () => {
+    const sent = setup(false)
+    const field = await screen.findByRole('textbox', { name: /^Формат номера/ })
+    expect((field as HTMLInputElement).value).toBe('{year}-{seq:06}')
+    expect(screen.getByText('Пример: 2026-000123')).toBeTruthy()
+    const user = userEvent.setup()
+    await user.clear(field)
+    await user.type(field, 'ЦС-{{seq}')
+    await user.click(screen.getAllByRole('button', { name: 'Сохранить' })[1]!)
+    expect(await screen.findByText(/Нужны ровно одна/)).toBeTruthy()
+    await user.clear(field)
+    await user.type(field, 'ЦС-{{year}-{{seq:04}')
+    await user.click(screen.getAllByRole('button', { name: 'Сохранить' })[1]!)
+    expect(await screen.findByText('Пример: ЦС-2026-0123')).toBeTruthy()
+    expect(sent.filter((r) => r.path === '/settings/certificates').map((r) => r.body)).toEqual([
+      { number_format: 'ЦС-{seq}' },
+      { number_format: 'ЦС-{year}-{seq:04}' },
+    ])
   })
 })

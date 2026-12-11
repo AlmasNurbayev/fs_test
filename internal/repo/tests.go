@@ -308,6 +308,16 @@ FROM candidates GROUP BY GROUPING SETS ((idx), ())`, topics, subtopics, clientID
 }
 
 // SetTestStatus меняет статус тестирования (FR-T-12); допустимость перехода проверяет сервис.
+// SetTestCertificates включает или выключает выдачу сертификатов — и у назначенного
+// тестирования (решение 130).
+func SetTestCertificates(ctx context.Context, q db.DBTX, id int64, on bool, now time.Time) error {
+	tag, err := q.Exec(ctx, `UPDATE tests SET issue_certificate = $2, updated_at = $3 WHERE id = $1`, id, on, now)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
 func SetTestStatus(ctx context.Context, q db.DBTX, id int64, status string, now time.Time) error {
 	tag, err := q.Exec(ctx, `UPDATE tests SET status = $2, updated_at = $3 WHERE id = $1`, id, status, now)
 	if err == nil && tag.RowsAffected() == 0 {

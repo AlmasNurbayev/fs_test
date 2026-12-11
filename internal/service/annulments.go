@@ -63,7 +63,7 @@ func (s *Reports) annulment(ctx context.Context, p *auth.Principal, action strin
 		if len(targets) != len(ids) {
 			return invalidAttempts(action)
 		}
-		var change []int64
+		var change, assignments []int64
 		for _, t := range targets {
 			if !p.CanSeeClient(t.ClientID) {
 				return invalidAttempts(action)
@@ -73,12 +73,19 @@ func (s *Reports) annulment(ctx context.Context, p *auth.Principal, action strin
 			}
 			if t.Annulled == (action == RestoreAction) {
 				change = append(change, t.ID)
+				assignments = append(assignments, t.AssignmentID)
 			}
 		}
 		if len(change) == 0 {
 			return nil
 		}
-		return repo.ApplyAnnulment(ctx, tx, repo.Annulment{IDs: change, Action: action, Reason: reason, UserID: p.UserID, Now: now})
+		if err := repo.ApplyAnnulment(ctx, tx, repo.Annulment{IDs: change, Action: action, Reason: reason, UserID: p.UserID, Now: now}); err != nil {
+			return err
+		}
+		// Сертификат переходит к следующей сдавшей попытке назначения, если она есть; после
+		// отмены — к попытке без сертификата, если действующего нет (решение 130).
+		_, err = issueCertificates(ctx, tx, assignments, 0, now)
+		return err
 	})
 }
 

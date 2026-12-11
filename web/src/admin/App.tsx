@@ -31,6 +31,7 @@ const TestCreatePage = lazy(() => import('./pages/tests/TestCreatePage'))
 const AssignmentsPage = lazy(() => import('./pages/assignments/AssignmentsPage'))
 const AssignPage = lazy(() => import('./pages/assignments/AssignPage'))
 const AttemptsPage = lazy(() => import('./pages/results/AttemptsPage'))
+const CertificatesPage = lazy(() => import('./pages/results/CertificatesPage'))
 const AttemptPage = lazy(() => import('./pages/results/AttemptPage'))
 const ProjectReportPage = lazy(() => import('./pages/results/ProjectReportPage'))
 const PersonalReportPage = lazy(() => import('./pages/results/PersonalReportPage'))
@@ -80,6 +81,7 @@ export function App() {
           {can(user, 'assignments.manage') && <Route path="/assignments" component={AssignmentsPage} />}
           {can(user, 'assignments.manage') && <Route path="/assignments/new" component={AssignPage} />}
           {can(user, 'reports.personal') && <Route path="/results" component={AttemptsPage} />}
+          {can(user, 'reports.certificate') && <Route path="/certificates" component={CertificatesPage} />}
           {can(user, 'reports.personal') && (
             <Route path="/reports/examinees/:id">
               {(p) => (/^\d+$/.test(p.id) ? <PersonalReportPage id={Number(p.id)} /> : <NotFoundPage />)}

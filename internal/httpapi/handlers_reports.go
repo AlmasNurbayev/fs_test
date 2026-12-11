@@ -175,6 +175,7 @@ type attemptReviewDTO struct {
 	ShowCorrect bool                `json:"show_correct"`
 	Questions   []reviewQuestionDTO `json:"questions"`
 	Annulments  []annulmentEventDTO `json:"annulments"`
+	Certificate *certificateDTO     `json:"certificate"`
 }
 
 // annulmentEventDTO — запись истории аннулирования (FR-AN-2).
@@ -198,7 +199,8 @@ func (h *reportHandlers) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := attemptReviewDTO{attemptRowDTO: toAttemptRow(v.AttemptRow), ShowCorrect: v.ShowCorrect,
-		Questions: make([]reviewQuestionDTO, len(v.Questions)), Annulments: make([]annulmentEventDTO, len(v.Annulments))}
+		Questions: make([]reviewQuestionDTO, len(v.Questions)), Annulments: make([]annulmentEventDTO, len(v.Annulments)),
+		Certificate: toCertificate(v.Certificate)}
 	for i, x := range v.Annulments {
 		d.Annulments[i] = annulmentEventDTO{Action: x.Action, Reason: x.Reason, By: x.UserName, At: x.At.UTC()}
 	}
@@ -427,6 +429,8 @@ type reportRowDTO struct {
 	Last     *briefDTO `json:"last"`
 	Best     *briefDTO `json:"best"`
 	Annulled int       `json:"annulled_attempts"`
+	// Действующий сертификат назначения (FR-RE-6).
+	Certificate *certificateRefDTO `json:"certificate"`
 }
 
 // projectRows — GET /reports/projects/{projectId}/rows (FR-RJ-2).
@@ -456,7 +460,8 @@ func (h *reportHandlers) projectRows(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]reportRowDTO, len(list))
 	for i, x := range list {
-		items[i] = reportRowDTO{reportAssignmentDTO: toReportAssignment(x.Assignment), Last: toBrief(x.Last), Best: toBrief(x.Best), Annulled: x.Annulled}
+		items[i] = reportRowDTO{reportAssignmentDTO: toReportAssignment(x.Assignment), Last: toBrief(x.Last), Best: toBrief(x.Best), Annulled: x.Annulled,
+			Certificate: toCertificateRef(x.CertificateID, x.CertificateNumber)}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
 }
@@ -496,6 +501,8 @@ type myResultDTO struct {
 	MaxScore     *float64   `json:"max_score"`
 	Percent      *float64   `json:"percent"`
 	Passed       *bool      `json:"passed"`
+	// Действующий сертификат, если результат показывается (решение 130).
+	Certificate *certificateRefDTO `json:"certificate"`
 }
 
 // mine — GET /me/results (FR-RP-4).
@@ -510,7 +517,8 @@ func (h *reportHandlers) mine(w http.ResponseWriter, r *http.Request) {
 		items[i] = myResultDTO{AttemptID: x.AttemptID, AssignmentID: x.AssignmentID, Name: x.Name, NameKK: x.NameKK,
 			Number: x.Number, Status: x.Status, StartedAt: x.StartedAt.UTC(), FinishedAt: utcPtr(x.FinishedAt),
 			Visibility: x.Visibility, Annulled: x.Annulled, Score: optHundredths(x.Score), MaxScore: optHundredths(x.MaxScore),
-			Percent: optHundredths(x.Percent), Passed: x.Passed}
+			Percent: optHundredths(x.Percent), Passed: x.Passed,
+			Certificate: toCertificateRef(x.CertificateID, x.CertificateNumber)}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }

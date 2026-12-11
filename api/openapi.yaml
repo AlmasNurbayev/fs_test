@@ -340,6 +340,33 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
 
+  /me/certificates/{certificateId}/pdf:
+    parameters:
+      - $ref: '#/components/parameters/CertificateId'
+    get:
+      tags: [me]
+      operationId: getMyCertificate
+      summary: Свой сертификат в PDF (FR-RE-6)
+      description: |
+        Тестируемому — свой действующий сертификат, если результат ему показывается (настройка
+        показа не «ничего», решение 130); его ID — в `listMyResults` и в результате попытки.
+        Чужой, недействительный или скрытый — `404`. Сессия по ссылке — только сертификат попытки
+        своей ссылки. Выгрузка пишется в журнал.
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
   /me/assignments:
     get:
       tags: [me]
@@ -2589,6 +2616,61 @@ paths:
         '422':
           $ref: '#/components/responses/Error'
 
+  /settings/certificates:
+    get:
+      tags: [settings]
+      operationId: getCertificateSettings
+      summary: Формат номера сертификата (FR-RE-6)
+      description: Только администратор (`settings.manage`), иначе `403`.
+      responses:
+        '200':
+          description: Формат
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateSettings'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [settings]
+      operationId: updateCertificateSettings
+      summary: Изменить формат номера сертификата (FR-RE-6, решение 130)
+      description: |
+        Ровно одна подстановка `{year}` (год выдачи) и одна `{seq}` или `{seq:0N}` (порядковый
+        номер в году, N — ширина с нулями от 1 до 9); между ними — буквы, цифры, пробел, `.`,
+        `-`, `_`, `№`, `#`; всего до 40 символов, иначе `422` с `fields.number_format = invalid`.
+        Действует на новые номера, выданные не меняются. Изменение пишется в журнал действий.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number_format]
+              properties:
+                number_format:
+                  type: string
+              additionalProperties: false
+      responses:
+        '200':
+          description: Сохранено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateSettings'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
   /settings/organizer:
     get:
       tags: [settings]
@@ -3168,6 +3250,60 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
 
+  /tests/{testId}/certificates:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    put:
+      tags: [tests]
+      operationId: setTestCertificates
+      summary: Включить или выключить выдачу сертификатов (FR-RE-6, решение 130)
+      description: |
+        Можно и у назначенного тестирования: на вопросы, отбор и баллы выдача не влияет. При
+        включении сертификаты сразу получают уже сдавшие — по первой сдавшей и не аннулированной
+        попытке каждого назначения без действующего сертификата; `issued` — сколько выдано.
+        Выключение новых не выдаёт, выданные остаются действительными. Тестирование в архиве —
+        `409 test_archived`. Изменение пишется в журнал действий.
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [issue_certificate]
+              properties:
+                issue_certificate:
+                  type: boolean
+              additionalProperties: false
+      responses:
+        '200':
+          description: Сохранено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [test, issued]
+                properties:
+                  test:
+                    $ref: '#/components/schemas/Test'
+                  issued:
+                    type: integer
+                    minimum: 0
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
   /tests/{testId}/copy:
     parameters:
       - $ref: '#/components/parameters/TestId'
@@ -3463,6 +3599,109 @@ paths:
         '401':
           $ref: '#/components/responses/Error'
         '403':
+          $ref: '#/components/responses/Error'
+
+  /certificates:
+    get:
+      tags: [results]
+      operationId: listCertificates
+      summary: Реестр сертификатов (FR-RE-6)
+      description: |
+        Право «Сертификат» (`reports.certificate`), только свои клиенты. По умолчанию — сначала
+        последние выданные. `q` ищет по номеру, ФИО и логину; `status=valid` — действующие,
+        `revoked` — недействительные (попытка аннулирована). Период — по дате выдачи, `from`
+        включительно, `to` — не включительно. Просмотр пишется в журнал (FR-RA-3).
+      parameters:
+        - name: client_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: project_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: test_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: q
+          in: query
+          description: Номер, ФИО или логин
+          schema:
+            type: string
+            maxLength: 200
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [valid, revoked]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: sort
+          in: query
+          description: По умолчанию `-issued_at`
+          schema:
+            type: string
+            enum: [issued_at, -issued_at, number, -number, full_name, -full_name]
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Готово
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CertificateRow'
+                  total:
+                    type: integer
+                    minimum: 0
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /certificates/{certificateId}/pdf:
+    parameters:
+      - $ref: '#/components/parameters/CertificateId'
+    get:
+      tags: [results]
+      operationId: getCertificatePdf
+      summary: Сертификат в PDF (FR-RE-6)
+      description: |
+        Право «Сертификат» (`reports.certificate`), клиент — из своих (чужой — `404`).
+        Недействительный сертификат скачивается с красной пометкой «Сертификат недействителен:
+        результат аннулирован» и надписью «НЕДЕЙСТВИТЕЛЕН» поперёк страницы. Выгрузка пишется
+        в журнал (FR-RA-3).
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
           $ref: '#/components/responses/Error'
 
   /attempts/{attemptId}:
@@ -4578,6 +4817,12 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Id'
+    CertificateId:
+      name: certificateId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
     TestId:
       name: testId
       in: path
@@ -5296,6 +5541,8 @@ components:
           enum: [percent, points]
         pass_score:
           type: number
+        certificate:
+          $ref: '#/components/schemas/CertificateRef'
         mistakes:
           type: array
           description: Выданные вопросы, решённые не на полный балл
@@ -5722,7 +5969,7 @@ components:
 
     ReportRow:
       type: object
-      required: [id, test_id, test_name, test_name_kk, project_id, project_name, examinee_id, full_name, login, position, department, training_group, status, attempts_used, attempts_total, created_at, ends_at, time_zone, last, best, annulled_attempts]
+      required: [id, test_id, test_name, test_name_kk, project_id, project_name, examinee_id, full_name, login, position, department, training_group, status, attempts_used, attempts_total, created_at, ends_at, time_zone, last, best, annulled_attempts, certificate]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -5775,11 +6022,13 @@ components:
           $ref: '#/components/schemas/AttemptBrief'
         annulled_attempts:
           type: integer
+        certificate:
+          $ref: '#/components/schemas/CertificateRef'
       additionalProperties: false
 
     MyResult:
       type: object
-      required: [attempt_id, assignment_id, name, name_kk, number, status, started_at, finished_at, visibility, annulled, score, max_score, percent, passed]
+      required: [attempt_id, assignment_id, name, name_kk, number, status, started_at, finished_at, visibility, annulled, score, max_score, percent, passed, certificate]
       properties:
         attempt_id:
           $ref: '#/components/schemas/Id'
@@ -5821,6 +6070,8 @@ components:
         passed:
           type: boolean
           nullable: true
+        certificate:
+          $ref: '#/components/schemas/CertificateRef'
       additionalProperties: false
 
     QuestionStat:
@@ -5980,7 +6231,7 @@ components:
 
     AttemptReview:
       type: object
-      required: [id, assignment_id, number, status, lang, started_at, deadline_at, finished_at, finish_reason, spent_sec, score, max_score, percent, passed, annulment, examinee_id, full_name, login, position, department, client_id, client_name, project_id, project_name, test_id, test_name, test_name_kk, pass_mode, pass_score, training_group, show_correct, questions, annulments]
+      required: [id, assignment_id, number, status, lang, started_at, deadline_at, finished_at, finish_reason, spent_sec, score, max_score, percent, passed, annulment, examinee_id, full_name, login, position, department, client_id, client_name, project_id, project_name, test_id, test_name, test_name_kk, pass_mode, pass_score, training_group, show_correct, questions, annulments, certificate]
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -6086,6 +6337,73 @@ components:
           description: История аннулирования и его отмен, от старых к новым (FR-AN-2)
           items:
             $ref: '#/components/schemas/AnnulmentEvent'
+        certificate:
+          $ref: '#/components/schemas/Certificate'
+      additionalProperties: false
+
+    Certificate:
+      type: object
+      nullable: true
+      description: |
+        Сертификат попытки из реестра (FR-RE-6, решение 130); `revoked_at` — недействителен после
+        аннулирования попытки, отмена аннулирования снова делает его действующим под тем же номером.
+      required: [id, number, issued_at, revoked_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        number:
+          type: string
+        issued_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+
+    CertificateRef:
+      type: object
+      nullable: true
+      description: Действующий сертификат — номер и ID для скачивания (FR-RE-6)
+      required: [id, number]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        number:
+          type: string
+      additionalProperties: false
+
+    CertificateRow:
+      type: object
+      description: Строка реестра сертификатов — сертификат и его попытка
+      required: [id, number, issued_at, revoked_at, attempt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        number:
+          type: string
+        issued_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+        attempt:
+          $ref: '#/components/schemas/AttemptRow'
+      additionalProperties: false
+
+    CertificateSettings:
+      type: object
+      required: [number_format, example]
+      properties:
+        number_format:
+          type: string
+          description: Формат номера с подстановками `{year}` и `{seq}` или `{seq:0N}`
+        example:
+          type: string
+          description: Пример номера в этом формате (порядковый номер 123)
       additionalProperties: false
 
     AnnulmentEvent:

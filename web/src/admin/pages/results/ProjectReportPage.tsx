@@ -16,7 +16,7 @@ import { Pagination } from '../../ui/Pagination'
 import { ASSIGNMENT_STATUSES, statusTone } from '../assignments/assignmentUtils'
 import { ExportLinks } from './ExportLinks'
 import { idParam, periodQuery, readParams, rowsQuery, writeParams, type ReportParams } from './reportParams'
-import { formatScore } from './resultUtils'
+import { certificateHref, formatScore } from './resultUtils'
 import { PeriodInputs, StatsTable } from './StatsTable'
 
 type Brief = NonNullable<Schemas['AttemptBrief']>
@@ -94,6 +94,7 @@ export function Rows({ projectId, params, apply, tests, fixedTest }: {
 }) {
   const { t, tryT } = useI18n()
   const me = useMe().data
+  const certificates = can(me, 'reports.certificate')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const sort = (params.sort || 'full_name') as SortField | `-${SortField}`
@@ -205,7 +206,20 @@ export function Rows({ projectId, params, apply, tests, fixedTest }: {
                 </Cell>
                 {fixedTest === undefined && <Cell>{r.test_name ?? r.test_name_kk}</Cell>}
                 <Cell>{r.last ? brief(r.last) : '—'}</Cell>
-                <Cell>{r.best ? brief(r.best) : '—'}</Cell>
+                <Cell>
+                  {r.best ? brief(r.best) : '—'}
+                  {r.certificate && (
+                    <div className="ui-muted">
+                      {certificates ? (
+                        <a href={certificateHref(r.certificate.id)} download className="ui-link">
+                          {t('certificate.short', { number: r.certificate.number })}
+                        </a>
+                      ) : (
+                        t('certificate.short', { number: r.certificate.number })
+                      )}
+                    </div>
+                  )}
+                </Cell>
                 <Cell>
                   {t('report.attemptsOf', { used: r.attempts_used, total: r.attempts_total })}
                   {r.annulled_attempts > 0 && <div className="fs-annulled-mark">{t('report.annulledN', { n: r.annulled_attempts })}</div>}

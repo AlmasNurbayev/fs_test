@@ -90,6 +90,8 @@ type AttemptReview struct {
 	ShowCorrect bool
 	// История аннулирования и его отмен (FR-AN-2).
 	Annulments []repo.AnnulmentRow
+	// Сертификат попытки, в том числе недействительный (FR-RE-6); nil — нет.
+	Certificate *repo.Certificate
 }
 
 // visibleAttempt — попытка, которую пользователь может видеть; чужая — «не найдена».
@@ -131,7 +133,12 @@ func (s *Reports) attemptData(ctx context.Context, p *auth.Principal, id int64) 
 	if err != nil {
 		return AttemptReview{}, err
 	}
-	out := AttemptReview{AttemptRow: a, Questions: questions, ShowCorrect: p.Can(auth.PermAttemptCorrect), Annulments: history}
+	cert, err := repo.AttemptCertificate(ctx, s.auth.pool, id)
+	if err != nil {
+		return AttemptReview{}, err
+	}
+	out := AttemptReview{AttemptRow: a, Questions: questions, ShowCorrect: p.Can(auth.PermAttemptCorrect),
+		Annulments: history, Certificate: cert}
 	if !out.ShowCorrect {
 		for i := range out.Questions {
 			q := &out.Questions[i]
@@ -335,6 +342,8 @@ func (s *Reports) myResultsData(ctx context.Context, p *auth.Principal) ([]repo.
 		r := &list[i]
 		if r.Status != AttemptFinished || r.Annulled || r.Visibility == ResultNone {
 			r.Score, r.MaxScore, r.Percent, r.Passed = nil, nil, nil, nil
+			// Сертификат выдаёт сдачу: без показа результата его не видно (решение 130).
+			r.CertificateID, r.CertificateNumber = nil, nil
 		}
 	}
 	return list, nil

@@ -3,7 +3,8 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'wouter'
 
 import { api, can, unwrap } from '@shared/api'
-import { describeUserAgent, formatDateTime } from '@shared/format'
+import { FileIcon } from '@shared/FileIcon'
+import { describeUserAgent, formatDate, formatDateTime } from '@shared/format'
 import { errorText } from '@shared/i18n/errors'
 import { Markdown } from '@shared/markdown/Markdown'
 import { useMe } from '@shared/session'
@@ -17,6 +18,7 @@ import { AnnulDialog } from './AnnulDialog'
 import { ExportLinks } from './ExportLinks'
 import { VerdictTag } from './marks'
 import {
+  certificateHref,
   formatDuration,
   formatScore,
   hasOtherLang,
@@ -61,6 +63,7 @@ export default function AttemptPage({ id }: { id: number }) {
       }
     >
       <Header attempt={a} />
+      {a.certificate && <Certificate certificate={a.certificate} download={can(me, 'reports.certificate')} />}
       {can(me, 'attempts.annul') && <Annulment attempt={a} />}
       {can(me, 'reports.attempt_events') ? (
         <Tabs
@@ -133,6 +136,27 @@ function Header({ attempt: a }: { attempt: AttemptReview }) {
 }
 
 /** Кнопка аннулирования или его отмены и история (FR-AN-1, FR-AN-2). */
+/** Сертификат попытки (FR-RE-6): номер, дата выдачи, недействителен ли; скачать — по праву. */
+function Certificate({ certificate: c, download }: { certificate: NonNullable<AttemptReview['certificate']>; download: boolean }) {
+  const { t } = useI18n()
+  const label = t('certificates.download', { number: c.number })
+  return (
+    <div className="fs-section">
+      <h3 className="fs-subtitle">{t('certificate.title')}</h3>
+      <p className="fs-row-actions">
+        <span>{t('certificate.number', { number: c.number, at: formatDate(c.issued_at) })}</span>
+        {c.revoked_at && <Tag tone="error">{t('certificate.revoked')}</Tag>}
+        {download && (
+          <a className="ui-button ui-button--secondary fs-file-button" href={certificateHref(c.id)} download aria-label={label} title={label}>
+            <FileIcon kind="pdf" />
+          </a>
+        )}
+      </p>
+      {c.revoked_at && <p className="ui-muted">{t('certificate.restoreNote')}</p>}
+    </div>
+  )
+}
+
 function Annulment({ attempt: a }: { attempt: AttemptReview }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)

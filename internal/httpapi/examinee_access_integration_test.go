@@ -164,6 +164,8 @@ func TestExamineeAccess(t *testing.T) {
 		"GET /me": true, "PUT /me/preferences": true, "GET /me/assignments": true,
 		// Свои результаты: сессии по ссылке — только попытка ссылки (FR-RP-4, решение 116).
 		"GET /me/results": true, "GET /me/results/export": true,
+		// Свой сертификат — только попытки ссылки, остальное сервис не находит (решение 130).
+		"GET /me/certificates/{certificateId}/pdf": true,
 		// Прохождение своего назначения; чужое не отдаёт сам сервис (TestAttemptPassing).
 		"POST /me/assignments/{assignmentId}/attempts": true, "GET /me/attempts/{attemptId}": true,
 		"POST /me/attempts/{attemptId}/questions/{position}/issue":     true,

@@ -147,3 +147,6 @@ export function protocolHref(testId: number, query: ExportQuery): string {
   const qs = searchParams(query).toString()
   return `/api/v1/reports/tests/${testId}/protocol${qs ? `?${qs}` : ''}`
 }
+
+/** Адрес PDF сертификата для сотрудников (FR-RE-6). */
+export const certificateHref = (id: number) => `/api/v1/certificates/${id}/pdf`

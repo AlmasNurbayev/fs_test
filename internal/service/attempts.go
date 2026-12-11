@@ -81,7 +81,8 @@ type QuestionView struct {
 // ResultView — результат в объёме FR-T-10.
 type ResultView struct {
 	repo.Attempt
-	Mistakes []Mistake // только при разборе
+	Mistakes    []Mistake         // только при разборе
+	Certificate *repo.Certificate // действующий сертификат, если результат показывается (решение 130)
 }
 
 // Mistake — вопрос разбора: выданный и решённый не на полный балл.
@@ -333,6 +334,12 @@ func closeAttempt(ctx context.Context, tx pgx.Tx, a repo.Attempt, reason string,
 			return err
 		}
 	}
+	if t.Passed {
+		// Сертификат сдавшему, если он положен (FR-RE-6, решение 130).
+		if _, err := issueCertificates(ctx, tx, []int64{a.AssignmentID}, 0, now); err != nil {
+			return err
+		}
+	}
 	event := map[string]string{FinishUser: "finish", FinishTimeout: "timeout", FinishAdmin: "admin_finish"}[reason]
 	return writeEvent(ctx, tx, who, repo.Event{AttemptID: a.ID, Type: event, At: now})
 }
@@ -534,11 +541,20 @@ func (s *Attempts) Result(ctx context.Context, p *auth.Principal, m ClientMeta, 
 			return apierr.ErrAttemptInProgress
 		}
 		out = ResultView{Attempt: a}
-		// Аннулированный результат — без баллов и разбора, причина не показывается (FR-AN-5).
-		if a.Annulled || (a.Visibility != ResultReview && a.Visibility != ResultReviewAnswers) {
+		if a.Annulled || a.Visibility == ResultNone {
 			return nil
 		}
-		var err error
+		c, err := repo.AttemptCertificate(ctx, tx, a.ID)
+		if err != nil {
+			return err
+		}
+		if c != nil && c.RevokedAt == nil {
+			out.Certificate = c
+		}
+		// Аннулированный результат — без баллов и разбора, причина не показывается (FR-AN-5).
+		if a.Visibility != ResultReview && a.Visibility != ResultReviewAnswers {
+			return nil
+		}
 		out.Mistakes, err = mistakes(ctx, tx, a)
 		return err
 	})

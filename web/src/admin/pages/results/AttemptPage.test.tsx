@@ -16,7 +16,7 @@ const base: AttemptReview = {
   finish_reason: 'user', spent_sec: 750, score: 1, max_score: 3, percent: 33.33, passed: false, annulment: null,
   examinee_id: 11, full_name: 'Иванов Иван', login: 'ivanov', position: 'Бухгалтер', department: 'Расчёт',
   client_id: 2, client_name: 'ТОО Ромашка', project_id: 5, project_name: 'ЗУП', test_id: 9, test_name: 'Отпуска',
-  test_name_kk: null, pass_mode: 'percent', pass_score: 70, training_group: null, show_correct: true, annulments: [],
+  test_name_kk: null, pass_mode: 'percent', pass_score: 70, training_group: null, show_correct: true, annulments: [], certificate: null,
   questions: [
     {
       position: 1, question_id: 101, status: 'answered', flagged: false, issued_at: null, answered_at: null, score: 1, weight: 1,
@@ -132,5 +132,16 @@ describe('детализация попытки (FR-RP-3)', () => {
     setup(base, ['reports.attempt_details', 'reports.export'])
     expect(await screen.findByRole('link', { name: 'Скачать PDF' })).toBeTruthy()
     expect(screen.queryByRole('checkbox', { name: 'С правильными ответами' })).toBeNull()
+  })
+
+  it('сертификат: номер, «недействителен» и скачивание по праву (FR-RE-6)', async () => {
+    const revoked: AttemptReview = {
+      ...base,
+      certificate: { id: 31, number: '2026-000031', issued_at: '2026-12-10T05:00:00Z', revoked_at: '2026-12-11T05:00:00Z' },
+    }
+    setup(revoked, ['reports.attempt_details', 'reports.certificate'])
+    expect(await screen.findByText(/№ 2026-000031, выдан/)).toBeTruthy()
+    expect(screen.getByText('Недействителен: результат аннулирован')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Скачать сертификат № 2026-000031' }).getAttribute('href')).toBe('/api/v1/certificates/31/pdf')
   })
 })

@@ -1,6 +1,6 @@
 # Схема базы данных
 
-Версия 36 · соответствует требованиям v0.71 · 09.12.2026
+Версия 37 · соответствует требованиям v0.88 · 11.12.2026
 
 Схема описана миграциями в [`migrations/`](../migrations/): начальной [`000001_init`](../migrations/000001_init.up.sql) и инкрементными. Этот документ объясняет устройство схемы и решения; источник истины по колонкам — сами миграции.
 
@@ -187,7 +187,8 @@ attempts ──< attempt_events, attempt_annulments;   attempts ──○ certif
 ### 3.9. Сертификаты (FR-RE-6)
 
 - `certificates` — реестр: номер, попытка (одна попытка — не больше одного сертификата), `revoked_at` при аннулировании.
-- Номер: `INSERT INTO certificate_counters (year) VALUES ($1) ON CONFLICT DO NOTHING`, затем `UPDATE certificate_counters SET last_value = last_value + 1 WHERE year = $1 RETURNING last_value` — в той же транзакции, что и завершение попытки; формат — настройка `certificate_number_format`.
+- Кому положен (решение 130): первой сдавшей и не аннулированной попытке назначения в тестировании с `issue_certificate`, если у назначения нет действующего сертификата. Проверяется в той же транзакции при завершении попытки, при аннулировании и его отмене и при включении выдачи у тестирования.
+- Номер: сначала кандидаты без блокировки (обычно их нет, и завершения попыток не ждут друг друга); если есть — `INSERT INTO certificate_counters (year, last_value) VALUES ($1, 0) ON CONFLICT (year) DO UPDATE SET last_value = certificate_counters.last_value` блокирует строку года, кандидаты выбираются заново, затем `UPDATE certificate_counters SET last_value = last_value + n WHERE year = $1 RETURNING last_value` берёт n номеров сразу. Год — год выдачи в поясе `default_time_zone`; формат — настройка `certificate_number_format`.
 
 ## 4. Ошибки базы и ошибки API
 

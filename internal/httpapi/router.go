@@ -137,6 +137,7 @@ func NewRouter(d Deps) http.Handler {
 			own.Get("/me/assignments", nh.mine)
 			own.Get("/me/results", rh.mine)
 			own.Get("/me/results/export", rh.mineExport)
+			own.Get("/me/certificates/{certificateId}/pdf", rh.myCertificatePDF)
 			// Прохождение (разд. 4.9): своё проверяет сервис в каждом запросе.
 			own.Post("/me/assignments/{assignmentId}/attempts", pt.start)
 			// Частота — на пару «пользователь + попытка» (FR-AC-10).
@@ -178,6 +179,8 @@ func NewRouter(d Deps) http.Handler {
 			a.Put("/settings/organizer/logo", st.putLogo)
 			a.Delete("/settings/organizer/logo", st.deleteLogo)
 			a.Get("/settings/organizer/sample", st.sample)
+			a.Get("/settings/certificates", st.getCertificateSettings)
+			a.Put("/settings/certificates", st.updateCertificateSettings)
 
 			// Клиенты (FR-CL-1…3): права и область видимости проверяет сервис —
 			// читать может и методист, менеджер видит только своих клиентов.
@@ -235,6 +238,7 @@ func NewRouter(d Deps) http.Handler {
 			a.Post("/tests/{testId}/archive", xh.transition(xh.svc.Archive))
 			a.Post("/tests/{testId}/restore", xh.transition(xh.svc.Restore))
 			a.Post("/tests/{testId}/copy", xh.copyTest)
+			a.Put("/tests/{testId}/certificates", xh.setCertificates)
 			// Назначения (FR-AS-*).
 			a.Get("/tests/{testId}/assignment-form", nh.form)
 			a.Get("/assignments", nh.list)
@@ -270,6 +274,8 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/reports/tests/{testId}/questions", rh.questions)
 			a.Get("/reports/tests/{testId}/export", rh.testExport)
 			a.Get("/reports/tests/{testId}/protocol", rh.protocol)
+			a.Get("/certificates", rh.certificates)
+			a.Get("/certificates/{certificateId}/pdf", rh.certificatePDF)
 			a.Post("/imports", mh.upload)
 			a.Get("/imports", mh.list)
 			a.Get("/imports/{importId}", mh.get)

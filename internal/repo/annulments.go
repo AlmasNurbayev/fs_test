@@ -12,16 +12,17 @@ import (
 // AnnulTarget — попытка, которую аннулируют или возвращают, с клиентом для проверки области
 // видимости.
 type AnnulTarget struct {
-	ID       int64
-	ClientID int64
-	Status   string
-	Annulled bool
+	ID           int64
+	AssignmentID int64
+	ClientID     int64
+	Status       string
+	Annulled     bool
 }
 
 // LockAnnulTargets блокирует попытки по ID в порядке ID (без взаимных блокировок при
 // одновременных запросах); несуществующие просто не попадают в ответ.
 func LockAnnulTargets(ctx context.Context, tx pgx.Tx, ids []int64) ([]AnnulTarget, error) {
-	rows, err := tx.Query(ctx, `SELECT t.id, a.client_id, t.status, t.annulled_at IS NOT NULL
+	rows, err := tx.Query(ctx, `SELECT t.id, t.assignment_id, a.client_id, t.status, t.annulled_at IS NOT NULL
 FROM attempts t
 JOIN assignments a ON a.id = t.assignment_id
 WHERE t.id = ANY($1)
@@ -32,7 +33,7 @@ FOR NO KEY UPDATE OF t`, ids)
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (AnnulTarget, error) {
 		var x AnnulTarget
-		err := r.Scan(&x.ID, &x.ClientID, &x.Status, &x.Annulled)
+		err := r.Scan(&x.ID, &x.AssignmentID, &x.ClientID, &x.Status, &x.Annulled)
 		return x, err
 	})
 }

@@ -113,7 +113,7 @@ describe('свои результаты (FR-RP-4, FR-T-10, FR-AN-5)', () => {
   const result = (over: Record<string, unknown>) => ({
     attempt_id: 1, assignment_id: 1, name: 'Отпуска', name_kk: null, number: 1, status: 'finished',
     started_at: '2026-12-09T05:00:00Z', finished_at: '2026-12-09T05:10:00Z', visibility: 'summary', annulled: false,
-    score: 8, max_score: 10, percent: 80, passed: true, ...over,
+    score: 8, max_score: 10, percent: 80, passed: true, certificate: null, ...over,
   })
 
   it('показывает итог по настройке, аннулированную — без баллов', async () => {
@@ -125,7 +125,7 @@ describe('свои результаты (FR-RP-4, FR-T-10, FR-AN-5)', () => {
           items: [
             result({}),
             result({ attempt_id: 2, name: 'Кадры', annulled: true, score: null, max_score: null, percent: null, passed: null }),
-            result({ attempt_id: 3, name: 'Табель', visibility: 'review', number: 2 }),
+            result({ attempt_id: 3, name: 'Табель', visibility: 'review', number: 2, certificate: { id: 41, number: '2026-000041' } }),
           ],
         },
       },
@@ -138,6 +138,8 @@ describe('свои результаты (FR-RP-4, FR-T-10, FR-AN-5)', () => {
     expect(links[0]?.getAttribute('href')).toBe('/attempts/3/result')
     // FR-RP-4: свой отчёт в PDF.
     expect(screen.getByRole('link', { name: 'Скачать PDF' }).getAttribute('href')).toBe('/api/v1/me/results/export')
+    // FR-RE-6: свой действующий сертификат.
+    expect(screen.getByRole('link', { name: 'Скачать сертификат № 2026-000041' }).getAttribute('href')).toBe('/api/v1/me/certificates/41/pdf')
   })
 
   it('ссылка со списка тестирований', async () => {
@@ -181,5 +183,17 @@ describe('итог на карточке (решение 120)', () => {
     expect(screen.getByRole('link', { name: 'Разбор ошибок' }).getAttribute('href')).toBe('/attempts/7/result')
     expect(screen.getByText('Результат аннулирован')).toBeTruthy()
     expect(screen.getByText('Результат вам сообщит организатор.')).toBeTruthy()
+  })
+
+  it('без ошибок ссылки на разбор нет: он показывает только ошибки', async () => {
+    open('/', {
+      'GET /me': { status: 200, body: me },
+      'GET /me/assignments': {
+        status: 200,
+        body: { items: [finished({ annulled: false, review: true, score: 3, max_score: 3, percent: 100, passed: true })] },
+      },
+    })
+    expect(await screen.findByText('Результат: 3 из 3 баллов, 100 % — пройдено')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Разбор ошибок' })).toBeNull()
   })
 })

@@ -152,6 +152,8 @@ type resultDTO struct {
 	PassMode  string       `json:"pass_mode,omitempty"`
 	PassScore *float64     `json:"pass_score,omitempty"`
 	Mistakes  []mistakeDTO `json:"mistakes,omitempty"`
+	// Действующий сертификат (FR-RE-6, решение 130).
+	Certificate *certificateRefDTO `json:"certificate,omitempty"`
 }
 
 type mistakeDTO struct {
@@ -187,6 +189,9 @@ func toResult(v service.ResultView) resultDTO {
 	spent := int(v.FinishedAt.Sub(v.StartedAt) / time.Second)
 	d.Score, d.MaxScore, d.Percent = hundredths(*v.Score), hundredths(*v.MaxScore), hundredths(*v.Percent)
 	d.Passed, d.SpentSec, d.PassMode, d.PassScore = v.Passed, &spent, v.PassMode, hundredths(v.PassScore)
+	if v.Certificate != nil {
+		d.Certificate = &certificateRefDTO{ID: v.Certificate.ID, Number: v.Certificate.Number}
+	}
 	for _, x := range v.Mistakes {
 		m := mistakeDTO{
 			Position: x.Position, Type: x.Type, Text: x.Text, Explanation: x.Explanation, HasImages: x.HasImages,

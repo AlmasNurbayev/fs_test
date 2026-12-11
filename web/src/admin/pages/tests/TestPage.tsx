@@ -13,6 +13,7 @@ import { TestResults } from '../results/TestResults'
 import { Loading } from '../../ui/Button'
 import { Card, Result } from '../../ui/Card'
 import { toast } from '../../ui/toast'
+import { CertificateSwitch } from './CertificateSwitch'
 import { TestActions } from './TestActions'
 import { TestEditor } from './TestEditor'
 import { canAssign, testToForm, type TestTab } from './testForm'
@@ -57,6 +58,8 @@ export default function TestPage({ id }: { id: number }) {
         <TestStatus status={x.status} />
       </p>
       <TestActions key={x.id} test={x} dirty={dirty} />
+      {/* Форма назначенного тестирования заморожена, выдача сертификатов — меняется (решение 130). */}
+      {x.first_assigned_at !== null && <CertificateSwitch test={x} />}
       <TestEditor
         onDirtyChange={setDirty}
         tab={tab}
