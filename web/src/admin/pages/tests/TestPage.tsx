@@ -58,8 +58,6 @@ export default function TestPage({ id }: { id: number }) {
         <TestStatus status={x.status} />
       </p>
       <TestActions key={x.id} test={x} dirty={dirty} />
-      {/* Форма назначенного тестирования заморожена, выдача сертификатов — меняется (решение 130). */}
-      {x.first_assigned_at !== null && <CertificateSwitch test={x} />}
       <TestEditor
         onDirtyChange={setDirty}
         tab={tab}
@@ -70,6 +68,7 @@ export default function TestPage({ id }: { id: number }) {
         defaults={testToForm(x)}
         current={x}
         locked={x.first_assigned_at !== null}
+        certificateSwitch={<CertificateSwitch test={x} />}
         extraTabs={[
           ...(can(me, 'assignments.manage')
             ? [{ id: 'assignments' as const, title: t('test.tabAssignments'), content: <TestAssignments testId={x.id} canAssign={canAssign(x, me) && !dirty} /> }]

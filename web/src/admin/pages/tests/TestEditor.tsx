@@ -23,7 +23,7 @@ import { useRuleTopics, type RuleTopic } from './testRefs'
 const LANGS = ['ru', 'kk'] as const
 
 /** Форма тестирования: новое или ещё не назначавшееся (FR-T-1, FR-T-2, FR-T-14, FR-T-16). */
-export function TestEditor({ projectId, clientId, defaults, current, submitLabel, locked, send, onSaved, onDirtyChange, tab, onTabChange, extraTabs = [] }: {
+export function TestEditor({ projectId, clientId, defaults, current, submitLabel, locked, certificateSwitch, send, onSaved, onDirtyChange, tab, onTabChange, extraTabs = [] }: {
   projectId: number
   clientId: number
   defaults: TestForm
@@ -32,6 +32,11 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
   submitLabel: string
   /** Назначавшееся тестирование не меняется (FR-T-14). */
   locked?: boolean
+  /**
+   * Выдача сертификатов у назначавшегося тестирования меняется и после назначения (решение 130):
+   * рабочий переключатель встаёт на место заблокированного поля формы.
+   */
+  certificateSwitch?: ReactNode
   send: (body: TestBody) => Promise<Test>
   onSaved: (t: Test) => void
   /** Есть ли несохранённые правки. */
@@ -146,7 +151,7 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
       />
       <SwitchField control={control} name="shuffle_questions" label={t('test.shuffleQuestions')} />
       <SwitchField control={control} name="shuffle_options" label={t('test.shuffleOptions')} />
-      <SwitchField control={control} name="issue_certificate" label={t('test.certificate')} />
+      {!locked && <SwitchField control={control} name="issue_certificate" label={t('test.certificate')} />}
     </>
   )
   const questions = (
@@ -234,7 +239,16 @@ export function TestEditor({ projectId, clientId, defaults, current, submitLabel
         selectedId={tab}
         onSelect={(id) => onTabChange(id as TestTab)}
         items={[
-          { id: 'main', title: t('test.tabMain'), content: form(main) },
+          {
+            id: 'main',
+            title: t('test.tabMain'),
+            content: (
+              <>
+                {form(main)}
+                {locked && certificateSwitch}
+              </>
+            ),
+          },
           { id: 'questions', title: t('test.tabQuestions'), content: form(questions) },
           ...extraTabs,
         ]}

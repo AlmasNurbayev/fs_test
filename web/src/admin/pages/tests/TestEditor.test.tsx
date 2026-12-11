@@ -10,7 +10,7 @@ import { I18nProvider } from '../../i18n'
 import { TestEditor } from './TestEditor'
 import { emptyTest } from './testForm'
 
-function setup(locked: boolean, tab: 'main' | 'questions' = 'main') {
+function setup(locked: boolean, tab: 'main' | 'questions' = 'main', certificateSwitch?: React.ReactNode) {
   mockApi(() => ({ status: 200, body: { items: [], total: 0 } }))
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -21,6 +21,7 @@ function setup(locked: boolean, tab: 'main' | 'questions' = 'main') {
           defaults={{ ...emptyTest, name: 'Отпуска' }}
           submitLabel="Сохранить"
           locked={locked}
+          certificateSwitch={certificateSwitch}
           send={() => Promise.reject(new Error('не должно вызываться'))}
           onSaved={() => undefined}
           tab={tab}
@@ -50,6 +51,13 @@ describe('редактор тестирования', () => {
     expect(off(screen.getByRole('radio', { name: 'Список конкретных вопросов' }).closest('label') as HTMLElement)).toBe(true)
     expect(off(screen.getByRole('checkbox', { name: 'Казахский' }).closest('label') as HTMLElement)).toBe(true)
     expect(screen.getByRole('button', { name: 'Добавить тему' }).hasAttribute('data-disabled')).toBe(true)
+  })
+
+  it('у назначавшегося выдача сертификатов — один рабочий переключатель вместо поля формы (решение 130)', () => {
+    setup(true, 'main', <button type="button">рабочий переключатель</button>)
+    expect(screen.queryByRole('switch', { name: 'Выдавать сертификат сдавшим' })).toBeNull()
+    const working = screen.getByRole('button', { name: 'рабочий переключатель' })
+    expect(working.closest('fieldset')).toBeNull()
   })
 
   it('у ещё не назначавшегося поля доступны', () => {
