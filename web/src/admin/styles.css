@@ -34,11 +34,14 @@ body {
   border-right: 1px solid var(--fs-color-border);
 }
 
+/* Блок с логотипом и верхняя панель — одной высоты: их нижние границы идут одной линией. */
 .fs-brand {
   display: flex;
   align-items: center;
   gap: var(--fs-space-sm);
-  padding: var(--fs-space-md);
+  box-sizing: border-box;
+  height: var(--fs-topbar-height);
+  padding: 0 var(--fs-space-md);
   border-bottom: 1px solid var(--fs-color-border);
 }
 
@@ -55,9 +58,6 @@ body {
   font-size: var(--fs-font-size-lg);
 }
 
-.fs-brand__subtitle {
-  color: var(--fs-color-text-secondary);
-}
 
 .ui-nav {
   display: flex;
@@ -110,12 +110,18 @@ body {
 .fs-header {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--fs-space-md);
-  min-height: 56px;
+  box-sizing: border-box;
+  min-height: var(--fs-topbar-height);
   padding: 0 var(--fs-space-lg);
   background: var(--fs-color-surface);
   border-bottom: 1px solid var(--fs-color-border);
+}
+
+.fs-header__title {
+  margin-right: auto;
+  color: var(--fs-color-text-secondary);
+  font-size: var(--fs-font-size-lg);
 }
 
 .fs-content {

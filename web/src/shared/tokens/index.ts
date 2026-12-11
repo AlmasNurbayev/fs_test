@@ -23,6 +23,7 @@ export const tokenNames = [
   'space-md',
   'space-lg',
   'space-xl',
+  'topbar-height',
   'radius-sm',
   'radius',
   'radius-lg',

@@ -32,6 +32,7 @@
   --fs-space-md: 16px;
   --fs-space-lg: 24px;
   --fs-space-xl: 32px;
+  --fs-topbar-height: 72px; /* шапка админки: блок с логотипом и верхняя панель */
 
   /* Скругления и тени */
   --fs-radius-sm: 4px;

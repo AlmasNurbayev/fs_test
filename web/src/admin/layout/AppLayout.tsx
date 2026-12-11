@@ -72,10 +72,7 @@ export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
       <aside className="fs-sider">
         <div className="fs-brand">
           <BrandLogo />
-          <div>
-            <div className="fs-brand__title">{t('app.title')}</div>
-            <div className="fs-brand__subtitle">{t('app.subtitle')}</div>
-          </div>
+          <div className="fs-brand__title">{t('app.title')}</div>
         </div>
         <nav className="ui-nav" aria-label={t('nav.label')}>
           {link({ href: '/', label: t('nav.home') })}
@@ -92,7 +89,8 @@ export function AppLayout({ me, children }: { me: Me; children: ReactNode }) {
       </aside>
       <div className="fs-main">
         <header className="fs-header">
-          <span>{me.full_name}</span>
+          <span className="fs-header__title">{t('app.subtitle')}</span>
+          <span className="fs-header__user">{me.full_name}</span>
           <Button onPress={() => logout.mutate()} loading={logout.isPending}>
             {t('nav.logout')}
           </Button>
