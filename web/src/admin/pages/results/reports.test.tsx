@@ -119,7 +119,7 @@ describe('персональный отчёт (FR-RP-1, FR-AN-4)', () => {
 })
 
 describe('результаты тестирования (FR-RJ-7, FR-RJ-5)', () => {
-  function setup(permissions: string[]) {
+  function setup(permissions: string[], rows: unknown[] = []) {
     mockApi((req) => {
       const path = new URL(req.url).pathname
       if (path.endsWith('/me')) return { status: 200, body: { id: 1, permissions } }
@@ -139,7 +139,7 @@ describe('результаты тестирования (FR-RJ-7, FR-RJ-5)', () 
             ],
           },
         }
-      if (path.endsWith('/rows')) return { status: 200, body: { items: [], total: 0 } }
+      if (path.endsWith('/rows')) return { status: 200, body: { items: rows, total: rows.length } }
       return {
         status: 200,
         body: {
@@ -152,6 +152,27 @@ describe('результаты тестирования (FR-RJ-7, FR-RJ-5)', () 
     })
     wrap(<TestResults testId={9} projectId={5} />)
   }
+
+  const attempt = { attempt_id: 55, score: 3, max_score: 3, percent: 100, passed: true, finished_at: '2026-12-09T05:12:30Z' }
+  const row = {
+    id: 3, test_id: 9, test_name: 'Отпуска', test_name_kk: null, project_id: 5, project_name: 'ЗУП', examinee_id: 11,
+    full_name: 'Иванов Иван', login: 'ivanov', position: null, department: null, training_group: null, status: 'passed',
+    attempts_used: 1, attempts_total: 1, created_at: '2026-12-09T05:00:00Z', ends_at: '2026-12-20T05:00:00Z',
+    time_zone: 'Asia/Almaty', last: attempt, best: attempt, annulled_attempts: 0, certificate: null,
+  }
+
+  it('попытка открывается кнопкой «Открыть» в строке (этап 8)', async () => {
+    setup(['reports.project', 'reports.attempt_details'], [row])
+    const open = await screen.findAllByRole('link', { name: 'Открыть попытку: Иванов Иван' })
+    expect(open.map((a) => a.getAttribute('href'))).toEqual(['/results/55', '/results/55'])
+    expect(open[0]?.textContent).toBe('Открыть')
+  })
+
+  it('без права на детализацию кнопки «Открыть» нет', async () => {
+    setup(['reports.project'], [row])
+    expect(await screen.findAllByText(/100 %/)).toHaveLength(2)
+    expect(screen.queryByRole('link', { name: /Открыть попытку/ })).toBeNull()
+  })
 
   it('показывает сводку и аналитику вопросов с долей выбора вариантов', async () => {
     setup(['reports.project', 'reports.question_stats'])

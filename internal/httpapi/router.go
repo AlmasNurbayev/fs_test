@@ -172,7 +172,8 @@ func NewRouter(d Deps) http.Handler {
 				adm.Put("/users/{userId}/password", uh.resetPassword)
 			})
 
-			// Реквизиты и логотип организатора (FR-RE-7); права (settings.manage) проверяет сервис.
+			// Реквизиты и логотип организатора (FR-RE-7); права (settings.manage) проверяет сервис,
+			// логотип читает любой сотрудник — он в шапке админки.
 			a.Get("/settings/organizer", st.getOrganizer)
 			a.Put("/settings/organizer", st.updateOrganizer)
 			a.Get("/settings/organizer/logo", st.getLogo)

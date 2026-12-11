@@ -15,6 +15,7 @@ import { SearchInput, Select } from '../../ui/inputs'
 import { Pagination } from '../../ui/Pagination'
 import { ASSIGNMENT_STATUSES, statusTone } from '../assignments/assignmentUtils'
 import { ExportLinks } from './ExportLinks'
+import { OpenAttempt } from './OpenAttempt'
 import { idParam, periodQuery, readParams, rowsQuery, writeParams, type ReportParams } from './reportParams'
 import { certificateHref, formatScore } from './resultUtils'
 import { PeriodInputs, StatsTable } from './StatsTable'
@@ -117,19 +118,17 @@ export function Rows({ projectId, params, apply, tests, fixedTest }: {
   const items = list.data?.items ?? []
   const personal = can(me, 'reports.personal')
   const details = can(me, 'reports.attempt_details')
-  const brief = (b: Brief) => {
-    const text = `${formatScore(b.percent)} %`
+  const brief = (b: Brief, name: string) => {
     return (
       <>
-        {details ? (
-          <AriaLink href={`/results/${b.attempt_id}`} className="ui-link">
-            {text}
-          </AriaLink>
-        ) : (
-          text
-        )}{' '}
+        {formatScore(b.percent)} %{' '}
         <Tag tone={b.passed ? 'success' : 'error'}>{t(b.passed ? 'results.verdict.passed' : 'results.verdict.failed')}</Tag>
         <div className="ui-muted">{formatDateTime(b.finished_at)}</div>
+        {details && (
+          <div className="fs-open">
+            <OpenAttempt id={b.attempt_id} name={name} />
+          </div>
+        )}
       </>
     )
   }
@@ -205,9 +204,9 @@ export function Rows({ projectId, params, apply, tests, fixedTest }: {
                   {r.position && <div className="ui-muted">{r.position}</div>}
                 </Cell>
                 {fixedTest === undefined && <Cell>{r.test_name ?? r.test_name_kk}</Cell>}
-                <Cell>{r.last ? brief(r.last) : '—'}</Cell>
+                <Cell>{r.last ? brief(r.last, r.full_name) : '—'}</Cell>
                 <Cell>
-                  {r.best ? brief(r.best) : '—'}
+                  {r.best ? brief(r.best, r.full_name) : '—'}
                   {r.certificate && (
                     <div className="ui-muted">
                       {certificates ? (

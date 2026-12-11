@@ -4,7 +4,7 @@ import { Link as AriaLink, Cell, Column, Row, Table, TableBody, TableHeader } fr
 
 import { api, unwrap } from '@shared/api'
 import { FileIcon } from '@shared/FileIcon'
-import { formatDate } from '@shared/format'
+import { formatDay } from '@shared/format'
 import { errorText } from '@shared/i18n/errors'
 
 import { ClientPicker, type ClientChoice } from '../../components/ClientPicker'
@@ -84,7 +84,7 @@ export default function CertificatesPage() {
                   {c.number}
                   {c.revoked_at && (
                     <div>
-                      <Tag tone="error">{t('certificates.revokedAt', { at: formatDate(c.revoked_at) })}</Tag>
+                      <Tag tone="error">{t('certificates.revokedAt', { at: formatDay(c.revoked_at) })}</Tag>
                     </div>
                   )}
                 </Cell>
@@ -105,7 +105,7 @@ export default function CertificatesPage() {
                     percent: formatScore(c.attempt.percent),
                   })}
                 </Cell>
-                <Cell>{formatDate(c.issued_at)}</Cell>
+                <Cell>{formatDay(c.issued_at)}</Cell>
                 <Cell>
                   <a
                     className="ui-button ui-button--secondary fs-file-button"

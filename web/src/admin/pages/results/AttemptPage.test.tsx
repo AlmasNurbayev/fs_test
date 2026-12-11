@@ -140,7 +140,7 @@ describe('детализация попытки (FR-RP-3)', () => {
       certificate: { id: 31, number: '2026-000031', issued_at: '2026-12-10T05:00:00Z', revoked_at: '2026-12-11T05:00:00Z' },
     }
     setup(revoked, ['reports.attempt_details', 'reports.certificate'])
-    expect(await screen.findByText(/№ 2026-000031, выдан/)).toBeTruthy()
+    expect(await screen.findByText('№ 2026-000031, выдан 10.12.2026')).toBeTruthy()
     expect(screen.getByText('Недействителен: результат аннулирован')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Скачать сертификат № 2026-000031' }).getAttribute('href')).toBe('/api/v1/certificates/31/pdf')
   })

@@ -35,8 +35,19 @@ body {
 }
 
 .fs-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--fs-space-sm);
   padding: var(--fs-space-md);
   border-bottom: 1px solid var(--fs-color-border);
+}
+
+/* Логотип организатора: квадратный или вытянутый — вписывается в 48 px по высоте. */
+.fs-brand__logo {
+  flex: none;
+  max-width: 72px;
+  height: 48px;
+  object-fit: contain;
 }
 
 .fs-brand__title {
@@ -63,6 +74,24 @@ body {
 
 .ui-nav a:hover {
   background: var(--fs-color-bg);
+}
+
+.ui-nav__group {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--fs-space-sm);
+  padding-top: var(--fs-space-sm);
+  border-top: 1px solid var(--fs-color-border);
+}
+
+.ui-nav__title {
+  margin: 0;
+  padding: var(--fs-space-xs) var(--fs-space-md);
+  color: var(--fs-color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .ui-nav a[aria-current='page'] {
@@ -108,6 +137,15 @@ body {
   .ui-nav {
     flex-direction: row;
     flex-wrap: wrap;
+  }
+
+  /* На узком экране разделы идут строкой, без заголовков групп. */
+  .ui-nav__group {
+    display: contents;
+  }
+
+  .ui-nav__title {
+    display: none;
   }
 
   .fs-content {
@@ -822,3 +860,8 @@ form .fs-inline-fields > .ui-select {
   border-radius: var(--fs-radius);
 }
 .fs-export__caption { color: var(--fs-color-text-secondary); }
+
+/* Кнопка «Открыть» под итогом попытки в таблице тестируемых. */
+.fs-open {
+  margin-top: var(--fs-space-xs);
+}

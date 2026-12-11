@@ -4,7 +4,7 @@ import { Link } from 'wouter'
 
 import { api, can, unwrap } from '@shared/api'
 import { FileIcon } from '@shared/FileIcon'
-import { describeUserAgent, formatDate, formatDateTime } from '@shared/format'
+import { describeUserAgent, formatDateTime, formatDay } from '@shared/format'
 import { errorText } from '@shared/i18n/errors'
 import { Markdown } from '@shared/markdown/Markdown'
 import { useMe } from '@shared/session'
@@ -144,7 +144,7 @@ function Certificate({ certificate: c, download }: { certificate: NonNullable<At
     <div className="fs-section">
       <h3 className="fs-subtitle">{t('certificate.title')}</h3>
       <p className="fs-row-actions">
-        <span>{t('certificate.number', { number: c.number, at: formatDate(c.issued_at) })}</span>
+        <span>{t('certificate.number', { number: c.number, at: formatDay(c.issued_at) })}</span>
         {c.revoked_at && <Tag tone="error">{t('certificate.revoked')}</Tag>}
         {download && (
           <a className="ui-button ui-button--secondary fs-file-button" href={certificateHref(c.id)} download aria-label={label} title={label}>

@@ -221,16 +221,26 @@ func (s *Organizer) DeleteLogo(ctx context.Context, p *auth.Principal) (Organize
 }
 
 // Logo — содержимое логотипа для просмотра в настройках.
+//
+// Логотип — любому сотруднику, не только администратору: он стоит в шапке админки и в каждом
+// PDF, секрета в нём нет. Тестируемому — нет: его интерфейсу логотип не нужен.
 func (s *Organizer) Logo(ctx context.Context, p *auth.Principal) (repo.Image, []byte, error) {
-	info, err := s.Get(ctx, p)
+	if p == nil || len(p.Roles) == 0 || p.Has(auth.RoleExaminee) {
+		return repo.Image{}, nil, apierr.ErrForbidden
+	}
+	d, err := s.load(ctx, s.auth.pool, false)
 	if err != nil {
 		return repo.Image{}, nil, err
 	}
-	if info.Logo == nil {
+	if d.LogoImageID == nil {
 		return repo.Image{}, nil, apierr.ErrNotFound
 	}
-	data, err := s.blobs.Get(ctx, s.auth.pool, info.Logo.ID)
-	return *info.Logo, data, notFound(err)
+	img, err := repo.GetImage(ctx, s.auth.pool, *d.LogoImageID)
+	if err != nil {
+		return repo.Image{}, nil, notFound(err)
+	}
+	data, err := s.blobs.Get(ctx, s.auth.pool, img.ID)
+	return img, data, notFound(err)
 }
 
 // Sample — образец PDF с текущими логотипом и реквизитами: проверить, как выглядит шапка.

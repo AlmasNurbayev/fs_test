@@ -18,6 +18,14 @@ export function formatInZone(iso: string, timeZone: string, lang: 'ru' | 'kk' = 
   }
 }
 
+/** Дата момента времени (ISO 8601) без часов — в поясе браузера, например дата выдачи сертификата. */
+export function formatDay(iso: string | null | undefined, lang: 'ru' | 'kk' = 'ru'): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  return new Intl.DateTimeFormat(locales[lang], { dateStyle: 'short' }).format(d)
+}
+
 /** Дата без времени «ГГГГ-ММ-ДД» → «ДД.ММ.ГГГГ»; часовой пояс не влияет. */
 export function formatDate(date: string | null | undefined): string {
   const m = date ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null

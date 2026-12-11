@@ -84,6 +84,12 @@ func TestOrganizer(t *testing.T) {
 	if !bytes.Equal(r.raw, first) {
 		t.Fatal("логотип отдан не тот")
 	}
+	// Логотип в шапке админки — любому сотруднику, реквизиты — по-прежнему только администратору.
+	r = manager.do(http.MethodGet, "/settings/organizer/logo", nil)
+	expect(t, r, http.StatusOK, "")
+	if !bytes.Equal(r.raw, first) {
+		t.Fatal("менеджеру логотип отдан не тот")
+	}
 
 	// Образец PDF с логотипом.
 	r = adm.do(http.MethodGet, "/settings/organizer/sample", nil)

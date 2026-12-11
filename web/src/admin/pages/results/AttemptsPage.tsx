@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link as AriaLink, Cell, Column, Row, Table, TableBody, TableHeader, type Selection } from 'react-aria-components'
+import { Cell, Column, Row, Table, TableBody, TableHeader, type Selection } from 'react-aria-components'
 import { useLocation, useSearch } from 'wouter'
 
 import { api, can, unwrap } from '@shared/api'
@@ -17,6 +17,7 @@ import { Pagination } from '../../ui/Pagination'
 import { SelectionMark } from '../../ui/SelectionMark'
 import { AnnulDialog } from './AnnulDialog'
 import { AnnulledMark, VerdictTag } from './marks'
+import { OpenAttempt } from './OpenAttempt'
 import {
   attemptsQuery,
   formatDuration,
@@ -60,7 +61,9 @@ function AttemptsList({ filter, apply }: { filter: ResultsFilter; apply: (change
   })
   const items = list.data?.items ?? []
   const first = items[0]
-  const annuls = can(useMe().data, 'attempts.annul')
+  const me = useMe().data
+  const annuls = can(me, 'attempts.annul')
+  const details = can(me, 'reports.attempt_details')
   const [selected, setSelected] = useState<number[]>([])
   const [annulling, setAnnulling] = useState(false)
   // Отметить можно только завершённую и ещё не аннулированную попытку.
@@ -182,6 +185,11 @@ function AttemptsList({ filter, apply }: { filter: ResultsFilter; apply: (change
             <Column id="started">{t('results.col.started')}</Column>
             <Column id="spent">{t('results.col.spent')}</Column>
             <Column id="result">{t('results.col.result')}</Column>
+            {details && (
+              <Column id="open">
+                <span className="visually-hidden">{t('results.col.open')}</span>
+              </Column>
+            )}
           </TableHeader>
           <TableBody
             items={items}
@@ -195,9 +203,7 @@ function AttemptsList({ filter, apply }: { filter: ResultsFilter; apply: (change
                   </Cell>
                 )}
                 <Cell>
-                  <AriaLink href={`/results/${a.id}`} className="ui-link">
-                    {a.full_name}
-                  </AriaLink>
+                  {a.full_name}
                   <div className="ui-muted">{[a.login, a.department].filter(Boolean).join(' · ')}</div>
                 </Cell>
                 <Cell>
@@ -218,6 +224,11 @@ function AttemptsList({ filter, apply }: { filter: ResultsFilter; apply: (change
                   <VerdictTag attempt={a} />
                   {a.annulment && <AnnulledMark annulment={a.annulment} />}
                 </Cell>
+                {details && (
+                  <Cell>
+                    <OpenAttempt id={a.id} name={a.full_name} number={a.number} />
+                  </Cell>
+                )}
               </Row>
             )}
           </TableBody>
