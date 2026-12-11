@@ -619,7 +619,12 @@ func (h *reportHandlers) attemptExport(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, err)
 		return
 	}
-	file, err := h.svc.AttemptExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, r.URL.Query().Get("format"))
+	answers, err := queryAnswers(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	file, err := h.svc.AttemptExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, r.URL.Query().Get("format"), answers)
 	if err != nil {
 		WriteError(w, r, err)
 		return
@@ -694,10 +699,26 @@ func (h *reportHandlers) testExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.TestID = 0
-	file, err := h.svc.TestExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f, r.URL.Query().Get("format"))
+	answers, err := queryAnswers(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	file, err := h.svc.TestExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f, r.URL.Query().Get("format"), answers)
 	if err != nil {
 		WriteError(w, r, err)
 		return
 	}
 	writeReport(w, file)
+}
+
+// queryAnswers — answers=true: выгрузка с правильными ответами (решение 125).
+func queryAnswers(r *http.Request) (bool, error) {
+	switch r.URL.Query().Get("answers") {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	}
+	return false, apierr.ErrBadRequest.WithDetails(map[string]any{"param": "answers"})
 }

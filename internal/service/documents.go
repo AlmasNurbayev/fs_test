@@ -51,6 +51,7 @@ type DocPage struct {
 	Title     string
 	Meta      [][2]string
 	Landscape bool
+	Warning   string // красная метка на каждой странице, например о правильных ответах (решение 125)
 }
 
 // ExportStamp — кто и когда выгрузил (FR-RE-3); время — в поясе по умолчанию.
@@ -90,6 +91,9 @@ func (d *Documents) PDF(ctx context.Context, p *auth.Principal, template string,
 	info := map[string]any{
 		"title": page.Title, "meta": meta, "landscape": page.Landscape,
 		"login": stamp.Login, "exported_at": stamp.Text, "organizer": nil, "logo": nil,
+	}
+	if page.Warning != "" {
+		info["warning"] = page.Warning
 	}
 	if name := strings.TrimSpace(org.Name); name != "" {
 		info["organizer"] = name

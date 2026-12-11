@@ -88,7 +88,7 @@ func TestReportExports(t *testing.T) {
 		t.Errorf("строка аннулированной попытки: %q", row)
 	}
 
-	// Детализация: PDF и XLSX; пояснения и правильные варианты — у администратора.
+	// Детализация: по умолчанию без правильных ответов (решение 125) — файл можно пересылать.
 	attempt := "/attempts/" + itoa(passed) + "/export?format="
 	expectPDF(t, w.adm.do(http.MethodGet, attempt+"pdf", nil), "попытка PDF")
 	expectPDF(t, w.adm.do(http.MethodGet, "/attempts/"+itoa(failed)+"/export?format=pdf", nil), "аннулированная попытка PDF")
@@ -96,12 +96,38 @@ func TestReportExports(t *testing.T) {
 	expect(t, r, http.StatusOK, "")
 	f = openXLSX(t, r)
 	head := findRow(t, f, "Попытка", 0, "№")
-	if head[len(head)-1] != "Пояснение" {
-		t.Errorf("заголовки детализации: %q", head)
+	if slices.Contains(head, "Пояснение") {
+		t.Errorf("пояснения без answers: %q", head)
 	}
 	q := findRow(t, f, "Попытка", 0, "1")
-	if q[2] != "Жирный вопрос #set page(width: 1pt)" || !strings.Contains(q[3], "выбран, правильный") {
-		t.Errorf("вопрос в XLSX: %q", q)
+	if q[2] != "Жирный вопрос #set page(width: 1pt)" || !strings.Contains(q[3], "выбран") || strings.Contains(q[3], "правильный") {
+		t.Errorf("вопрос в XLSX без ответов: %q", q)
+	}
+	if rows := sheetRows(t, f, "Попытка"); strings.Contains(strings.Join(rows[1], ""), "правильные ответы") {
+		t.Errorf("метка без ответов: %q", rows[1])
+	}
+	// С answers=true — правильные варианты, пояснения и красная метка на листе и в колонтитуле.
+	r = w.adm.do(http.MethodGet, attempt+"xlsx&answers=true", nil)
+	expect(t, r, http.StatusOK, "")
+	f = openXLSX(t, r)
+	if head := findRow(t, f, "Попытка", 0, "№"); head[len(head)-1] != "Пояснение" {
+		t.Errorf("заголовки с ответами: %q", head)
+	}
+	if q := findRow(t, f, "Попытка", 0, "1"); !strings.Contains(q[3], "выбран, правильный") {
+		t.Errorf("вопрос в XLSX с ответами: %q", q)
+	}
+	findRow(t, f, "Попытка", 0, "Содержит правильные ответы — не пересылать")
+	if hf, _ := f.GetHeaderFooter("Попытка"); hf == nil || !strings.Contains(hf.OddHeader, "не пересылать") {
+		t.Errorf("метка в колонтитуле: %+v", hf)
+	}
+	withAnswers := w.adm.do(http.MethodGet, attempt+"pdf&answers=true", nil)
+	expectPDF(t, withAnswers, "попытка PDF с ответами")
+	if len(withAnswers.raw) <= len(w.adm.do(http.MethodGet, attempt+"pdf", nil).raw) {
+		t.Error("PDF с ответами не больше PDF без них")
+	}
+	if n := w.count(`SELECT count(*) FROM report_access_log WHERE user_id = $1 AND report_type = 'attempt'
+		AND params->>'answers' = 'true'`, adminID); n != 2 {
+		t.Errorf("журнал выгрузок с ответами: %d", n)
 	}
 
 	// Права: чужой менеджер — 404, тестируемому — 403; свой отчёт тестируемого — PDF.
@@ -226,9 +252,20 @@ func TestGroupExports(t *testing.T) {
 	if names := f.GetSheetList(); len(names) != 3 || names[2] != "Вопросы" {
 		t.Fatalf("листы тестирования: %v", names)
 	}
-	if q := sheetRows(t, f, "Вопросы"); !strings.Contains(strings.Join(q[len(q)-1], "|"), "правильный") {
-		t.Errorf("варианты в аналитике: %q", q)
+	if q := sheetRows(t, f, "Вопросы"); strings.Contains(strings.Join(q[len(q)-1], "|"), "правильный") {
+		t.Errorf("правильные варианты без answers (решение 125): %q", q)
 	}
+	r = w.adm.do(http.MethodGet, test+"xlsx&answers=true", nil)
+	expect(t, r, http.StatusOK, "")
+	f = openXLSX(t, r)
+	if q := sheetRows(t, f, "Вопросы"); !strings.Contains(strings.Join(q[len(q)-1], "|"), "правильный") {
+		t.Errorf("варианты с ответами: %q", q)
+	}
+	// Метка — на каждом листе.
+	for _, sheet := range f.GetSheetList() {
+		findRow(t, f, sheet, 0, "Содержит правильные ответы — не пересылать")
+	}
+	expectPDF(t, w.adm.do(http.MethodGet, test+"pdf&answers=true", nil), "тестирование PDF с ответами")
 
 	// Больше строк, чем собирается сразу, — отказ (решение 124).
 	limit := service.MaxExportRows

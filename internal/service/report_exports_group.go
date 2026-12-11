@@ -257,7 +257,7 @@ func (s *Reports) ProjectExport(ctx context.Context, p *auth.Principal, m Client
 		}
 		out = ReportFile{Name: fileName(base, "pdf"), ContentType: contentPDF, Data: data}
 	} else {
-		doc, err := newXLSX("Сводка", title, stamp, loc, meta)
+		doc, err := newXLSX("Сводка", title, stamp, loc, meta, "")
 		if err != nil {
 			return ReportFile{}, err
 		}
@@ -306,15 +306,27 @@ func chosenText(o repo.OptionStat, answered int) string {
 	return t
 }
 
-const questionsHint = "По действительным завершённым попыткам, в которых вопрос был выдан; сначала самые трудные. " +
-	"Для вариантов — сколько раз выбран и доля от ответивших; правильные отмечены."
+const (
+	questionsHint = "По действительным завершённым попыткам, в которых вопрос был выдан; сначала самые трудные. " +
+		"Для вариантов — сколько раз выбран и доля от ответивших; правильные отмечены."
+	questionsHintNoAnswers = "По действительным завершённым попыткам, в которых вопрос был выдан; сначала самые трудные. " +
+		"Для вариантов — сколько раз выбран и доля от ответивших; правильные варианты в файл не включены."
+)
 
 // TestExport — результаты тестирования в PDF или XLSX (FR-RJ-7, FR-RE-1): сводка, таблица
 // тестируемых и аналитика вопросов (FR-RJ-5) — только с правом «Аналитика вопросов».
-func (s *Reports) TestExport(ctx context.Context, p *auth.Principal, m ClientMeta, testID int64, f repo.ReportFilter, format string) (ReportFile, error) {
+func (s *Reports) TestExport(ctx context.Context, p *auth.Principal, m ClientMeta, testID int64, f repo.ReportFilter, format string, answers bool) (ReportFile, error) {
 	if err := exportFormat(p, format); err != nil {
 		return ReportFile{}, err
 	}
+	// Правильные варианты есть только в аналитике вопросов: без права на неё выбирать нечего.
+	if err := answersAllowed(p, answers); err != nil {
+		return ReportFile{}, err
+	}
+	if answers && !p.Can(auth.PermReportQuestionStats) {
+		return ReportFile{}, apierr.ErrForbidden
+	}
+	warning := answersWarning(answers)
 	if !p.Can(auth.PermReportProject) {
 		return ReportFile{}, apierr.ErrForbidden
 	}
@@ -342,6 +354,17 @@ func (s *Reports) TestExport(ctx context.Context, p *auth.Principal, m ClientMet
 			return ReportFile{}, err
 		}
 		sortQuestionStats(questions)
+		if !answers {
+			for i := range questions {
+				for j := range questions[i].Options {
+					questions[i].Options[j].Correct = false
+				}
+			}
+		}
+	}
+	hint := questionsHintNoAnswers
+	if answers {
+		hint = questionsHint
 	}
 	stamp := s.docs.Stamp(ctx, p)
 	loc := stamp.Loc
@@ -389,9 +412,9 @@ func (s *Reports) TestExport(ctx context.Context, p *auth.Principal, m ClientMet
 					strconv.Itoa(q.Issued - q.Answered), pctText(questionShare(q))}
 				items = append(items, item)
 			}
-			qs = map[string]any{"hint": questionsHint, "items": items}
+			qs = map[string]any{"hint": hint, "items": items}
 		}
-		data, err := s.docs.PDF(ctx, p, "group", DocPage{Title: title, Meta: meta, Landscape: true}, map[string]any{
+		data, err := s.docs.PDF(ctx, p, "group", DocPage{Title: title, Meta: meta, Landscape: true, Warning: warning}, map[string]any{
 			"summary": summary, "summary_head": statsHead, "hint": statsHint,
 			"rows_title": "Тестируемые (" + strconv.Itoa(len(list)) + ")", "rows_head": head, "rows_columns": columns, "rows": rows,
 			"questions": qs,
@@ -401,7 +424,7 @@ func (s *Reports) TestExport(ctx context.Context, p *auth.Principal, m ClientMet
 		}
 		out = ReportFile{Name: fileName(base, "pdf"), ContentType: contentPDF, Data: data}
 	} else {
-		doc, err := newXLSX("Сводка", title, stamp, loc, meta)
+		doc, err := newXLSX("Сводка", title, stamp, loc, meta, warning)
 		if err != nil {
 			return ReportFile{}, err
 		}
@@ -428,7 +451,11 @@ func (s *Reports) TestExport(ctx context.Context, p *auth.Principal, m ClientMet
 		}
 		out = ReportFile{Name: fileName(base, "xlsx"), ContentType: contentXLSX, Data: data}
 	}
-	return out, s.logAs(ctx, p, m, ReportTest, reportParams(f), format)
+	params := reportParams(f)
+	if answers {
+		params["answers"] = true
+	}
+	return out, s.logAs(ctx, p, m, ReportTest, params, format)
 }
 
 // questionsXLSX — аналитика вопросов на листе: строка на вопрос, варианты — в одной ячейке.

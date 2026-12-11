@@ -1,5 +1,5 @@
 // Детализация попытки (FR-RP-3, FR-RE-1): вопросы в порядке выдачи, выбор тестируемого,
-// баллы; правильные варианты и пояснения — только с правом на них.
+// баллы; правильные варианты и пояснения — только по выбору выгружающего (решение 125).
 #import "lib.typ": *
 #let d = json("data.json")
 #show: report.with(d.info)
@@ -8,7 +8,7 @@
   block(fill: luma(230), inset: 8pt, width: 100%, text(fill: rgb("#c62828"), weight: "bold", d.body.annulled))
 }
 #if not d.body.show_correct [
-  #text(fill: muted)[Правильные ответы и пояснения вам недоступны.]
+  #text(fill: muted)[Правильные ответы и пояснения в файл не включены.]
 ]
 
 #for q in d.body.questions {

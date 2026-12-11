@@ -39,7 +39,7 @@ export function TestResults({ testId, projectId }: { testId: number; projectId: 
         <PeriodInputs from={params.from ?? ''} to={params.to ?? ''} onChange={apply} />
         <SearchInput label={t('assign.group')} defaultValue="" onSubmit={(group) => apply({ group })} />
         <SearchInput label={t('report.department')} defaultValue="" onSubmit={(department) => apply({ department })} />
-        <ExportLinks path={`/reports/tests/${testId}`} query={{ ...query, ...rowsQuery(params), test_id: undefined }} />
+        <ExportLinks path={`/reports/tests/${testId}`} query={{ ...query, ...rowsQuery(params), test_id: undefined }} answers={can(me, 'reports.question_stats')} />
       </div>
       {summary.isError && <Alert tone="error" title={errorText(summary.error, tryT)} />}
       {summary.isPending && <p className="ui-muted">{t('common.loading')}</p>}

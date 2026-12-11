@@ -85,4 +85,19 @@ describe('детализация попытки (FR-RP-3)', () => {
     setup(base, ['reports.attempt_details', 'reports.attempt_events'])
     expect(await screen.findByRole('tab', { name: 'Журнал событий' })).toBeTruthy()
   })
+
+  it('выгрузка по умолчанию без правильных ответов, с ними — по отметке (решение 125)', async () => {
+    const user = setup(base, ['reports.attempt_details', 'reports.export', 'reports.correct_answers'])
+    const pdf = await screen.findByRole('link', { name: 'Скачать PDF' })
+    expect(pdf.getAttribute('href')).toBe('/api/v1/attempts/7/export?format=pdf')
+    await user.click(screen.getByRole('checkbox', { name: 'С правильными ответами' }))
+    const marked = screen.getByRole('link', { name: 'Скачать PDF с правильными ответами' })
+    expect(marked.getAttribute('href')).toBe('/api/v1/attempts/7/export?answers=true&format=pdf')
+  })
+
+  it('без права на правильные ответы отметки нет', async () => {
+    setup(base, ['reports.attempt_details', 'reports.export'])
+    expect(await screen.findByRole('link', { name: 'Скачать PDF' })).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: 'С правильными ответами' })).toBeNull()
+  })
 })

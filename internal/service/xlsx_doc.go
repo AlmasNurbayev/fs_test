@@ -21,9 +21,10 @@ type xlsxDoc struct {
 	tableTop int // строка заголовков таблицы; 0 — таблицы нет
 	cols     int
 	done     []xlsxTable // таблицы прежних листов — для фильтра
+	warning  string      // метка о правильных ответах (решение 125): под заголовком каждого листа и в колонтитуле
 	meta     [][2]string // параметры шапки текущего листа: пишутся, когда известны ширины колонок
 	metaTop  int
-	styles   struct{ title, label, value, head, cell, annulled, date, annulledDate, total int }
+	styles   struct{ title, warning, label, value, head, cell, annulled, date, annulledDate, total int }
 }
 
 // Шапка над таблицей: подпись занимает первые колонки таблицы общей шириной не меньше
@@ -43,9 +44,9 @@ type xlsxTable struct {
 type xlsxCell = any
 
 // newXLSX создаёт книгу с одним листом и шапкой.
-func newXLSX(sheet, title string, stamp ExportStamp, loc *time.Location, meta [][2]string) (*xlsxDoc, error) {
+func newXLSX(sheet, title string, stamp ExportStamp, loc *time.Location, meta [][2]string, warning string) (*xlsxDoc, error) {
 	f := excelize.NewFile()
-	d := &xlsxDoc{f: f, title: title, stamp: stamp, sheet: sheet, row: 1, loc: loc}
+	d := &xlsxDoc{f: f, title: title, stamp: stamp, sheet: sheet, row: 1, loc: loc, warning: warning}
 	if err := f.SetSheetName("Sheet1", sheet); err != nil {
 		return nil, err
 	}
@@ -71,6 +72,7 @@ func newXLSX(sheet, title string, stamp ExportStamp, loc *time.Location, meta []
 		style excelize.Style
 	}{
 		{&d.styles.title, excelize.Style{Font: &excelize.Font{Bold: true, Size: 14}}},
+		{&d.styles.warning, excelize.Style{Font: &excelize.Font{Bold: true, Color: "C62828"}, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FDECEA"}}}},
 		{&d.styles.label, excelize.Style{Font: &excelize.Font{Color: "595959"}, Alignment: &excelize.Alignment{Vertical: "top"}}},
 		{&d.styles.value, excelize.Style{Alignment: &excelize.Alignment{Vertical: "top", Horizontal: "left"}}},
 		{&d.styles.head, excelize.Style{Font: &excelize.Font{Bold: true}, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"EDEDED"}}, Border: border, Alignment: top}},
@@ -96,8 +98,12 @@ func newXLSX(sheet, title string, stamp ExportStamp, loc *time.Location, meta []
 func (d *xlsxDoc) headerFooter() error {
 	// В колонтитулах «&» — управляющий символ.
 	esc := func(s string) string { return strings.ReplaceAll(s, "&", "&&") }
+	header := "&L" + esc(d.title)
+	if d.warning != "" {
+		header += `&R&"-,Bold"&KC62828` + esc(d.warning)
+	}
 	return d.f.SetHeaderFooter(d.sheet, &excelize.HeaderFooterOptions{
-		OddHeader: "&L" + esc(d.title),
+		OddHeader: header,
 		OddFooter: "&LВыгрузил: " + esc(d.stamp.Login) + ", " + esc(d.stamp.Text) + "&RСтр. &P из &N",
 	})
 }
@@ -108,6 +114,12 @@ func (d *xlsxDoc) heading(title string, meta [][2]string) error {
 		return err
 	}
 	d.row++
+	if d.warning != "" {
+		if err := d.set(1, d.row, d.warning, d.styles.warning); err != nil {
+			return err
+		}
+		d.row++
+	}
 	d.meta, d.metaTop = meta, d.row
 	d.row += len(meta) + 1
 	return nil

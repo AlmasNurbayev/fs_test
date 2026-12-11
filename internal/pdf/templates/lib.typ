@@ -2,7 +2,7 @@
 // строки JSON выводятся как текст, разметкой они не становятся.
 //
 // info: title, meta (пары «подпись — значение»), landscape, login, exported_at,
-// organizer (строка или none), logo (имя файла задания или none).
+// organizer (строка или none), logo (имя файла задания или none), warning (строка или none).
 
 #let muted = luma(100)
 
@@ -76,9 +76,12 @@
     paper: "a4",
     flipped: info.at("landscape", default: false),
     margin: (top: 1.7cm, bottom: 1.6cm, x: 1.4cm),
-    header: context if counter(page).get().first() > 1 {
+    // warning — метка о правильных ответах в файле (решение 125): на каждой странице.
+    header: context {
       set text(7.5pt, fill: muted)
-      info.title
+      let w = info.at("warning", default: none)
+      if w != none { text(fill: rgb("#c62828"), weight: "bold", w); h(1fr) }
+      if counter(page).get().first() > 1 { info.title }
     },
     footer: context {
       set text(7.5pt, fill: muted)
@@ -100,6 +103,12 @@
       text(15pt, weight: "bold", info.title)
     },
   )
+  let w = info.at("warning", default: none)
+  if w != none {
+    v(6pt)
+    block(fill: rgb("#fdecea"), stroke: 0.8pt + rgb("#c62828"), inset: 6pt, width: 100%,
+      text(fill: rgb("#c62828"), weight: "bold", w))
+  }
   v(8pt)
   meta-grid(info.at("meta", default: ()))
   v(10pt)

@@ -123,7 +123,7 @@ func (s *Reports) PersonalExport(ctx context.Context, p *auth.Principal, m Clien
 		}
 		out = ReportFile{Name: fileName("Персональный отчёт — "+x.FullName, "pdf"), ContentType: contentPDF, Data: data}
 	} else {
-		doc, err := newXLSX("Персональный отчёт", title, stamp, loc, meta)
+		doc, err := newXLSX("Персональный отчёт", title, stamp, loc, meta, "")
 		if err != nil {
 			return ReportFile{}, err
 		}
@@ -217,16 +217,55 @@ func attemptMeta(a repo.AttemptRow, loc *time.Location, zone string) [][2]string
 	)
 }
 
+// Правильные ответы в выгрузке (решение 125): по умолчанию файл без них — его можно пересылать,
+// например для аналитики; с ними — только по явному выбору, с правом «Правильные ответы»,
+// с красной меткой на каждой странице и листе и пометкой в журнале выгрузок.
+const answersMark = "Содержит правильные ответы — не пересылать"
+
+func answersWarning(answers bool) string {
+	if answers {
+		return answersMark
+	}
+	return ""
+}
+
+// answersAllowed — выгрузка с правильными ответами только с правом на них (4.10.3).
+func answersAllowed(p *auth.Principal, answers bool) error {
+	if answers && !p.Can(auth.PermAttemptCorrect) {
+		return apierr.ErrForbidden
+	}
+	return nil
+}
+
+// stripAnswers убирает из детализации правильные варианты и пояснения.
+func stripAnswers(a *AttemptReview) {
+	a.ShowCorrect = false
+	for i := range a.Questions {
+		q := &a.Questions[i]
+		q.Explanation, q.ExplanationKK = nil, nil
+		for j := range q.Options {
+			q.Options[j].Correct = false
+		}
+	}
+}
+
 // AttemptExport — детализация попытки в PDF или XLSX (FR-RP-3, FR-RE-1): вопросы в порядке
-// выдачи на языке попытки; правильные варианты и пояснения — только с правом на них.
-func (s *Reports) AttemptExport(ctx context.Context, p *auth.Principal, m ClientMeta, id int64, format string) (ReportFile, error) {
+// выдачи на языке попытки; правильные варианты и пояснения — только с answers (решение 125).
+func (s *Reports) AttemptExport(ctx context.Context, p *auth.Principal, m ClientMeta, id int64, format string, answers bool) (ReportFile, error) {
 	if err := exportFormat(p, format); err != nil {
+		return ReportFile{}, err
+	}
+	if err := answersAllowed(p, answers); err != nil {
 		return ReportFile{}, err
 	}
 	a, err := s.attemptData(ctx, p, id)
 	if err != nil {
 		return ReportFile{}, err
 	}
+	if !answers {
+		stripAnswers(&a)
+	}
+	warning := answersWarning(answers)
 	stamp := s.docs.Stamp(ctx, p)
 	loc := stamp.Loc
 	title := "Попытка № " + strconv.Itoa(a.Number) + " — " + a.FullName
@@ -285,7 +324,7 @@ func (s *Reports) AttemptExport(ctx context.Context, p *auth.Principal, m Client
 		if annul != "" {
 			annulled = annul
 		}
-		data, err := s.docs.PDF(ctx, p, "attempt", DocPage{Title: title, Meta: meta},
+		data, err := s.docs.PDF(ctx, p, "attempt", DocPage{Title: title, Meta: meta, Warning: warning},
 			map[string]any{"annulled": annulled, "show_correct": a.ShowCorrect, "questions": qs})
 		if err != nil {
 			return ReportFile{}, err
@@ -295,7 +334,7 @@ func (s *Reports) AttemptExport(ctx context.Context, p *auth.Principal, m Client
 		if annul != "" {
 			meta = append(meta, [2]string{"Аннулирован", annul})
 		}
-		doc, err := newXLSX("Попытка", title, stamp, loc, meta)
+		doc, err := newXLSX("Попытка", title, stamp, loc, meta, warning)
 		if err != nil {
 			return ReportFile{}, err
 		}
@@ -343,7 +382,11 @@ func (s *Reports) AttemptExport(ctx context.Context, p *auth.Principal, m Client
 		}
 		out = ReportFile{Name: fileName(base, "xlsx"), ContentType: contentXLSX, Data: data}
 	}
-	return out, s.logAs(ctx, p, m, ReportAttempt, map[string]any{"attempt_id": id}, format)
+	params := map[string]any{"attempt_id": id}
+	if answers {
+		params["answers"] = true
+	}
+	return out, s.logAs(ctx, p, m, ReportAttempt, params, format)
 }
 
 // MyResultsExport — свои результаты тестируемого в PDF (FR-RP-4): в объёме настроек показа

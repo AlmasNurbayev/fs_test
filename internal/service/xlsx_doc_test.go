@@ -16,7 +16,7 @@ func TestXLSXHeading(t *testing.T) {
 	for i := range meta {
 		meta[i] = [2]string{"Должность и подразделение на момент попытки", "Значение"}
 	}
-	doc, err := newXLSX("Попытка", "Попытка № 1", stamp, time.UTC, meta)
+	doc, err := newXLSX("Попытка", "Попытка № 1", stamp, time.UTC, meta, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestXLSXHeading(t *testing.T) {
 	}
 
 	// Короткая шапка — заголовки таблицы закреплены.
-	doc, _ = newXLSX("Лист", "Отчёт", stamp, time.UTC, [][2]string{{"Клиент", "ТОО"}})
+	doc, _ = newXLSX("Лист", "Отчёт", stamp, time.UTC, [][2]string{{"Клиент", "ТОО"}}, "")
 	if err := doc.table([]string{"Тестирование", "Назначено"}, []float64{36, 11}); err != nil {
 		t.Fatal(err)
 	}

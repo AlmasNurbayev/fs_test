@@ -54,7 +54,7 @@ export default function AttemptPage({ id }: { id: number }) {
       title={t('results.attemptTitle', { n: a.number, name: a.full_name })}
       extra={
         <span className="fs-export">
-          <ExportLinks path={`/attempts/${a.id}`} />
+          <ExportLinks path={`/attempts/${a.id}`} answers />
           {back}
         </span>
       }
