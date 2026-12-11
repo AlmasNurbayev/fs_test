@@ -6,11 +6,14 @@ import (
 	"bytes"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/xuri/excelize/v2"
+
+	"github.com/AlmasNurbayev/fs_test/internal/service"
 )
 
 // openXLSX — книга из ответа выгрузки.
@@ -156,4 +159,100 @@ func TestPersonalPDFLatency(t *testing.T) {
 	if p95 > 300*time.Millisecond {
 		t.Errorf("p95 %v > 300 мс (NFR-P-6)", p95)
 	}
+}
+
+// sheetRows — строки листа книги.
+func sheetRows(t *testing.T, f *excelize.File, sheet string) [][]string {
+	t.Helper()
+	rows, err := f.GetRows(sheet)
+	if err != nil {
+		t.Fatalf("лист %q: %v", sheet, err)
+	}
+	return rows
+}
+
+// TestGroupExports — отчёт по проекту и результаты тестирования в файле (FR-RJ-1, FR-RJ-2,
+// FR-RJ-5, FR-RJ-7, FR-RE-1, часть 6.3в).
+func TestGroupExports(t *testing.T) {
+	w := newAttemptWorld(t, 3)
+	p0, p1, p2 := w.people[0], w.people[1], w.people[2]
+	testA := w.test("Сводка А "+w.tag, "summary")
+	testB := w.test("Сводка Б "+w.tag, "none")
+	a0, _ := w.assign(testA, "password", p0)
+	a1, _ := w.assign(testA, "password", p1)
+	w.assign(testA, "password", p2)
+	b0, _ := w.assign(testB, "password", p0)
+	c0, c1 := w.login(p0), w.login(p1)
+	failed := passAttempt(t, c0, a0, false, false)
+	passAttempt(t, c1, a1, true, false)
+	passAttempt(t, c0, b0, true, false)
+	me := w.adm.do(http.MethodGet, "/me", nil).body
+	adminID := int64(me["id"].(float64))
+	w.exec(`UPDATE attempts SET annulled_at = now(), annulled_by = $2, annul_reason = 'Проверка' WHERE id = $1`, failed, adminID)
+
+	// Отчёт по проекту: PDF и XLSX со сводкой (две строки и итог) и всеми тестируемыми.
+	project := "/reports/projects/" + itoa(w.project) + "/export?format="
+	expectPDF(t, w.adm.do(http.MethodGet, project+"pdf", nil), "проект PDF")
+	r := w.adm.do(http.MethodGet, project+"xlsx", nil)
+	expect(t, r, http.StatusOK, "")
+	f := openXLSX(t, r)
+	if names := f.GetSheetList(); len(names) != 2 || names[0] != "Сводка" || names[1] != "Тестируемые" {
+		t.Fatalf("листы: %v", names)
+	}
+	total := findRow(t, f, "Сводка", 0, "Итого")
+	if total[1] != "4" || total[4] != "2" || total[5] != "1" || total[6] != "2" {
+		t.Errorf("итог сводки: %q", total)
+	}
+	all := sheetRows(t, f, "Тестируемые")
+	if len(all) != indexOf(all, findRow(t, f, "Тестируемые", 0, "Тестируемый"))+1+4 {
+		t.Errorf("строк тестируемых не 4: %q", sheetRows(t, f, "Тестируемые"))
+	}
+	// Отбор таблицы — как на экране: только тестирование Б.
+	r = w.adm.do(http.MethodGet, project+"xlsx&test_id="+itoa(testB)+"&sort=-last", nil)
+	expect(t, r, http.StatusOK, "")
+	f = openXLSX(t, r)
+	rows := sheetRows(t, f, "Тестируемые")
+	// Колонки «Тестирование» при отборе по одному нет, как на экране.
+	if i := indexOf(rows, findRow(t, f, "Тестируемые", 0, "Тестируемый")); len(rows) != i+2 || rows[i+1][1] != p0.login || slices.Contains(rows[i], "Тестирование") {
+		t.Errorf("отбор по тестированию: %q", rows)
+	}
+
+	// Результаты тестирования: аналитика вопросов — у администратора.
+	test := "/reports/tests/" + itoa(testA) + "/export?format="
+	expectPDF(t, w.adm.do(http.MethodGet, test+"pdf", nil), "тестирование PDF")
+	r = w.adm.do(http.MethodGet, test+"xlsx", nil)
+	expect(t, r, http.StatusOK, "")
+	f = openXLSX(t, r)
+	if names := f.GetSheetList(); len(names) != 3 || names[2] != "Вопросы" {
+		t.Fatalf("листы тестирования: %v", names)
+	}
+	if q := sheetRows(t, f, "Вопросы"); !strings.Contains(strings.Join(q[len(q)-1], "|"), "правильный") {
+		t.Errorf("варианты в аналитике: %q", q)
+	}
+
+	// Больше строк, чем собирается сразу, — отказ (решение 124).
+	limit := service.MaxExportRows
+	service.MaxExportRows = 1
+	expect(t, w.adm.do(http.MethodGet, project+"pdf", nil), http.StatusConflict, "export_too_large")
+	service.MaxExportRows = limit
+
+	// Права: чужой менеджер — 404, тестируемому — 403.
+	other := w.e.staff(w.adm, []string{"manager"}, []int64{newClient(t, w.adm, "gx"+w.tag, "Другой "+w.tag)})
+	for _, path := range []string{project + "pdf", test + "xlsx"} {
+		expect(t, other.do(http.MethodGet, path, nil), http.StatusNotFound, "not_found")
+		expect(t, c0.do(http.MethodGet, path, nil), http.StatusForbidden, "forbidden")
+	}
+	if n := w.count(`SELECT count(DISTINCT (report_type, format)) FROM report_access_log WHERE user_id = $1
+		AND (report_type, format) IN (('project', 'pdf'), ('project', 'xlsx'), ('test', 'pdf'), ('test', 'xlsx'))`, adminID); n != 4 {
+		t.Errorf("журнал выгрузок: %d", n)
+	}
+}
+
+func indexOf(rows [][]string, row []string) int {
+	for i, r := range rows {
+		if strings.Join(r, "\x00") == strings.Join(row, "\x00") {
+			return i
+		}
+	}
+	return -1
 }

@@ -6,10 +6,20 @@
 
 #let muted = luma(100)
 
-// Ячейка таблицы: строка или словарь { t, tone }; tone: annulled (красная метка),
-// ok, bad, strong, muted.
+// Распределение результатов по 10 % (FR-RJ-1): столбики и под ними числа попыток.
+#let dist(counts) = {
+  let top = calc.max(1, ..counts)
+  box(grid(
+    columns: counts.map(_ => 9pt), rows: (10pt, auto), column-gutter: 1pt, row-gutter: 1pt,
+    ..counts.map(n => box(width: 9pt, height: 10pt, place(bottom, rect(width: 9pt, height: 10pt * n / top, fill: rgb("#5b7db1"), stroke: none)))),
+    ..counts.map(n => align(center, text(5.5pt, fill: muted, str(n)))),
+  ))
+}
+
+// Ячейка таблицы: строка или словарь { t, tone, sub, dist }; tone: annulled (красная метка),
+// ok, bad, strong, muted; sub — вторая строка мелким серым; dist — распределение.
 #let cell(c) = {
-  if type(c) == str { c } else {
+  if type(c) == str { c } else if type(c) == int or type(c) == float { str(c) } else {
     let t = c.at("t", default: "")
     let tone = c.at("tone", default: none)
     if tone == "annulled" { text(fill: rgb("#c62828"), weight: "bold", t) }
@@ -18,6 +28,10 @@
     else if tone == "strong" { strong(t) }
     else if tone == "muted" { text(fill: muted, t) }
     else { t }
+    let sub = c.at("sub", default: none)
+    if sub != none and sub != "" { linebreak(); text(7.5pt, fill: muted, sub) }
+    let d = c.at("dist", default: none)
+    if d != none { dist(d) }
   }
 }
 

@@ -795,3 +795,12 @@ form .fs-inline-fields > .ui-select {
   flex-wrap: wrap;
   gap: var(--fs-space-sm);
 }
+
+/* Кнопка-значок выгрузки PDF или Excel: подпись — в aria-label и title */
+.fs-file-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 6px;
+}
+.fs-file-icon { display: block; color: currentColor; }

@@ -14,7 +14,8 @@ import { Alert, Card, Result, Tag } from '../../ui/Card'
 import { SearchInput, Select } from '../../ui/inputs'
 import { Pagination } from '../../ui/Pagination'
 import { ASSIGNMENT_STATUSES, statusTone } from '../assignments/assignmentUtils'
-import { idParam, periodQuery, readParams, writeParams, type ReportParams } from './reportParams'
+import { ExportLinks } from './ExportLinks'
+import { idParam, periodQuery, readParams, rowsQuery, writeParams, type ReportParams } from './reportParams'
 import { formatScore } from './resultUtils'
 import { PeriodInputs, StatsTable } from './StatsTable'
 
@@ -48,9 +49,12 @@ export default function ProjectReportPage({ id }: { id: number }) {
       <Card
         title={t('report.projectTitle', { name: project.name })}
         extra={
-          <Link href={`/projects/${project.id}`} className="ui-link">
-            {t('report.toProject')}
-          </Link>
+          <span className="fs-export">
+            <ExportLinks path={`/reports/projects/${id}`} query={{ ...common, ...rowsQuery(params) }} />
+            <Link href={`/projects/${project.id}`} className="ui-link">
+              {t('report.toProject')}
+            </Link>
+          </span>
         }
       >
         <p className="ui-muted">

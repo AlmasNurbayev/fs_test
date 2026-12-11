@@ -9,8 +9,9 @@ import { useMe } from '@shared/session'
 import { useI18n } from '../../i18n'
 import { Alert } from '../../ui/Card'
 import { SearchInput } from '../../ui/inputs'
+import { ExportLinks } from './ExportLinks'
 import { Rows } from './ProjectReportPage'
-import { periodQuery, type ReportParams } from './reportParams'
+import { periodQuery, rowsQuery, type ReportParams } from './reportParams'
 import { formatScore } from './resultUtils'
 import { PeriodInputs, StatsTable } from './StatsTable'
 
@@ -38,6 +39,7 @@ export function TestResults({ testId, projectId }: { testId: number; projectId: 
         <PeriodInputs from={params.from ?? ''} to={params.to ?? ''} onChange={apply} />
         <SearchInput label={t('assign.group')} defaultValue="" onSubmit={(group) => apply({ group })} />
         <SearchInput label={t('report.department')} defaultValue="" onSubmit={(department) => apply({ department })} />
+        <ExportLinks path={`/reports/tests/${testId}`} query={{ ...query, ...rowsQuery(params), test_id: undefined }} />
       </div>
       {summary.isError && <Alert tone="error" title={errorText(summary.error, tryT)} />}
       {summary.isPending && <p className="ui-muted">{t('common.loading')}</p>}

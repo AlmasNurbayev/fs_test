@@ -27,3 +27,8 @@ const positive = (v: string | undefined) => {
 }
 
 export const idParam = positive
+
+/** Отбор и сортировка таблицы тестируемых — для выгрузки с теми же параметрами (FR-RE-1). */
+export function rowsQuery(params: ReportParams) {
+  return { test_id: idParam(params.test), status: params.status || undefined, q: params.q || undefined, sort: params.sort || undefined }
+}

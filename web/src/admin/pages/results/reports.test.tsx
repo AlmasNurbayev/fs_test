@@ -93,6 +93,9 @@ describe('персональный отчёт (FR-RP-1, FR-AN-4)', () => {
     // FR-RE-1: выгрузка с теми же параметрами, что на экране.
     expect(screen.getByRole('link', { name: 'Скачать PDF' }).getAttribute('href')).toBe('/api/v1/reports/examinees/11/export?format=pdf')
     expect(screen.getByRole('link', { name: 'Скачать Excel' }).getAttribute('href')).toBe('/api/v1/reports/examinees/11/export?format=xlsx')
+    // На кнопке — значок, подпись — только в доступном имени.
+    expect(screen.getByRole('link', { name: 'Скачать PDF' }).textContent).toBe('PDF')
+    expect(screen.getByRole('link', { name: 'Скачать PDF' }).querySelector('svg')).toBeTruthy()
   })
 
   it('без права «Выгрузка» кнопок нет', async () => {
@@ -161,5 +164,12 @@ describe('результаты тестирования (FR-RJ-7, FR-RJ-5)', () 
     setup(['reports.project'])
     expect(await screen.findByText('Тестируемые (0)')).toBeTruthy()
     expect(screen.queryByText('Аналитика вопросов')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Скачать PDF' })).toBeNull()
+  })
+
+  it('выгрузка — с отбором экрана (FR-RE-1)', async () => {
+    setup(['reports.project', 'reports.export'])
+    expect(await screen.findByText('Тестируемые (0)')).toBeTruthy()
+    expect((await screen.findByRole('link', { name: 'Скачать Excel' })).getAttribute('href')).toBe('/api/v1/reports/tests/9/export?format=xlsx')
   })
 })

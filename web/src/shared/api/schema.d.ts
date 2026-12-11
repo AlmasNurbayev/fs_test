@@ -1954,6 +1954,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/projects/{projectId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Отчёт по проекту в PDF или XLSX (FR-RJ-1, FR-RJ-2, FR-RE-1)
+         * @description Права — как у отчёта по проекту плюс «Выгрузка» (`reports.export`). Сводка по тестированиям
+         *     проекта (с периодом, группой и подразделением; отбор таблицы на неё не влияет) и таблица
+         *     тестируемых с отбором и сортировкой экрана целиком, без страниц. PDF — альбомная A4,
+         *     распределение результатов — столбиками с числами; XLSX — листы «Сводка» и «Тестируемые».
+         *     Больше 5000 строк таблицы — `409 export_too_large` (фоновая выгрузка — FR-RE-4, v1.1;
+         *     решение 124). Выгрузка пишется в журнал с форматом (FR-RA-3).
+         */
+        get: operations["exportProjectReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/tests/{testId}": {
         parameters: {
             query?: never;
@@ -1995,6 +2022,32 @@ export interface paths {
          *     сколько раз выбран каждый вариант. Сначала самые трудные; не больше 2000 вопросов.
          */
         get: operations["getTestQuestionStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/tests/{testId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Результаты тестирования в PDF или XLSX (FR-RJ-5, FR-RJ-7, FR-RE-1)
+         * @description То же, что вкладка «Результаты» карточки тестирования: сводка, таблица тестируемых с отбором
+         *     и сортировкой экрана и — только с правом «Аналитика вопросов» — аналитика вопросов с долей
+         *     выбора вариантов и правильными вариантами. Права — как у `getTestReport` плюс «Выгрузка».
+         *     PDF — альбомная A4; XLSX — листы «Сводка», «Тестируемые» и «Вопросы». Больше 5000 строк
+         *     таблицы — `409 export_too_large` (решение 124).
+         */
+        get: operations["exportTestResults"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7098,6 +7151,41 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    exportProjectReport: {
+        parameters: {
+            query: {
+                /** @description Формат выгрузки */
+                format: components["parameters"]["ExportFormat"];
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+                training_group?: string;
+                /** @description Подразделение на момент назначения */
+                department?: string;
+                test_id?: components["schemas"]["Id"];
+                status?: components["schemas"]["AssignmentStatus"];
+                /** @description ФИО или логин */
+                q?: string;
+                sort?: "full_name" | "-full_name" | "department" | "-department" | "best" | "-best" | "last" | "-last" | "status" | "-status";
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReportFile"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     getTestReport: {
         parameters: {
             query?: {
@@ -7182,6 +7270,40 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    exportTestResults: {
+        parameters: {
+            query: {
+                /** @description Формат выгрузки */
+                format: components["parameters"]["ExportFormat"];
+                /** @description Назначения, выданные начиная с этого момента (решение 116) */
+                from?: string;
+                /** @description Назначения, выданные до этого момента (не включительно) */
+                to?: string;
+                training_group?: string;
+                /** @description Подразделение на момент назначения */
+                department?: string;
+                status?: components["schemas"]["AssignmentStatus"];
+                /** @description ФИО или логин */
+                q?: string;
+                sort?: "full_name" | "-full_name" | "department" | "-department" | "best" | "-best" | "last" | "-last" | "status" | "-status";
+            };
+            header?: never;
+            path: {
+                testId: components["parameters"]["TestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReportFile"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getClientReport: {

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,12 +13,30 @@ import (
 // время выгрузки — в колонтитуле печати и в свойствах файла.
 type xlsxDoc struct {
 	f        *excelize.File
+	title    string
+	stamp    ExportStamp
 	sheet    string
-	row      int // следующая свободная строка
+	row      int // следующая свободная строка текущего листа
 	loc      *time.Location
 	tableTop int // строка заголовков таблицы; 0 — таблицы нет
 	cols     int
-	styles   struct{ title, label, head, cell, annulled, date, annulledDate int }
+	done     []xlsxTable // таблицы прежних листов — для фильтра
+	meta     [][2]string // параметры шапки текущего листа: пишутся, когда известны ширины колонок
+	metaTop  int
+	styles   struct{ title, label, value, head, cell, annulled, date, annulledDate, total int }
+}
+
+// Шапка над таблицей: подпись занимает первые колонки таблицы общей шириной не меньше
+// metaLabelWidth символов, значение — остальные. Закрепляется шапка таблицы, только если над ней
+// не больше maxFrozenRows строк: иначе закреплённая область займёт весь экран.
+const (
+	metaLabelWidth = 30
+	maxFrozenRows  = 8
+)
+
+type xlsxTable struct {
+	sheet          string
+	top, cols, end int
 }
 
 // xlsxCell — значение ячейки; time.Time пишется датой Excel в поясе выгрузки.
@@ -26,7 +45,7 @@ type xlsxCell = any
 // newXLSX создаёт книгу с одним листом и шапкой.
 func newXLSX(sheet, title string, stamp ExportStamp, loc *time.Location, meta [][2]string) (*xlsxDoc, error) {
 	f := excelize.NewFile()
-	d := &xlsxDoc{f: f, sheet: sheet, row: 1, loc: loc}
+	d := &xlsxDoc{f: f, title: title, stamp: stamp, sheet: sheet, row: 1, loc: loc}
 	if err := f.SetSheetName("Sheet1", sheet); err != nil {
 		return nil, err
 	}
@@ -37,12 +56,7 @@ func newXLSX(sheet, title string, stamp ExportStamp, loc *time.Location, meta []
 	}); err != nil {
 		return nil, err
 	}
-	// В колонтитулах «&» — управляющий символ.
-	esc := func(s string) string { return strings.ReplaceAll(s, "&", "&&") }
-	if err := f.SetHeaderFooter(sheet, &excelize.HeaderFooterOptions{
-		OddHeader: "&L" + esc(title),
-		OddFooter: "&LВыгрузил: " + esc(stamp.Login) + ", " + esc(stamp.Text) + "&RСтр. &P из &N",
-	}); err != nil {
+	if err := d.headerFooter(); err != nil {
 		return nil, err
 	}
 	dateFmt := "dd.mm.yyyy hh:mm"
@@ -57,12 +71,14 @@ func newXLSX(sheet, title string, stamp ExportStamp, loc *time.Location, meta []
 		style excelize.Style
 	}{
 		{&d.styles.title, excelize.Style{Font: &excelize.Font{Bold: true, Size: 14}}},
-		{&d.styles.label, excelize.Style{Font: &excelize.Font{Color: "595959"}, Alignment: top}},
+		{&d.styles.label, excelize.Style{Font: &excelize.Font{Color: "595959"}, Alignment: &excelize.Alignment{Vertical: "top"}}},
+		{&d.styles.value, excelize.Style{Alignment: &excelize.Alignment{Vertical: "top", Horizontal: "left"}}},
 		{&d.styles.head, excelize.Style{Font: &excelize.Font{Bold: true}, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"EDEDED"}}, Border: border, Alignment: top}},
 		{&d.styles.cell, excelize.Style{Border: border, Alignment: top}},
 		{&d.styles.annulled, excelize.Style{Font: &excelize.Font{Color: "595959"}, Fill: grey, Border: border, Alignment: top}},
 		{&d.styles.date, excelize.Style{Border: border, Alignment: top, CustomNumFmt: &dateFmt}},
 		{&d.styles.annulledDate, excelize.Style{Font: &excelize.Font{Color: "595959"}, Fill: grey, Border: border, Alignment: top, CustomNumFmt: &dateFmt}},
+		{&d.styles.total, excelize.Style{Font: &excelize.Font{Bold: true}, Border: border, Alignment: top}},
 	} {
 		id, err := f.NewStyle(&s.style)
 		if err != nil {
@@ -70,21 +86,99 @@ func newXLSX(sheet, title string, stamp ExportStamp, loc *time.Location, meta []
 		}
 		*s.dst = id
 	}
-	if err := d.set(1, d.row, title, d.styles.title); err != nil {
+	if err := d.heading(title, meta); err != nil {
 		return nil, err
 	}
-	d.row++
-	for _, m := range meta {
-		if err := d.set(1, d.row, m[0], d.styles.label); err != nil {
-			return nil, err
-		}
-		if err := d.set(2, d.row, m[1], 0); err != nil {
-			return nil, err
-		}
-		d.row++
+	return d, nil
+}
+
+// headerFooter — колонтитул печати текущего листа: название, логин и время, страницы (FR-RE-3).
+func (d *xlsxDoc) headerFooter() error {
+	// В колонтитулах «&» — управляющий символ.
+	esc := func(s string) string { return strings.ReplaceAll(s, "&", "&&") }
+	return d.f.SetHeaderFooter(d.sheet, &excelize.HeaderFooterOptions{
+		OddHeader: "&L" + esc(d.title),
+		OddFooter: "&LВыгрузил: " + esc(d.stamp.Login) + ", " + esc(d.stamp.Text) + "&RСтр. &P из &N",
+	})
+}
+
+// heading — заголовок и параметры в начале листа.
+func (d *xlsxDoc) heading(title string, meta [][2]string) error {
+	if err := d.set(1, d.row, title, d.styles.title); err != nil {
+		return err
 	}
 	d.row++
-	return d, nil
+	d.meta, d.metaTop = meta, d.row
+	d.row += len(meta) + 1
+	return nil
+}
+
+// writeMeta пишет параметры шапки по ширинам колонок таблицы (нет таблицы — две колонки).
+func (d *xlsxDoc) writeMeta(widths []float64, cols int) error {
+	meta := d.meta
+	d.meta = nil
+	if len(meta) == 0 {
+		return nil
+	}
+	span, sum := 1, 0.0
+	if len(widths) > 0 {
+		sum = widths[0]
+	}
+	for span < cols-1 && span < len(widths) && sum < metaLabelWidth {
+		sum += widths[span]
+		span++
+	}
+	if len(widths) == 0 {
+		if err := d.f.SetColWidth(d.sheet, "A", "A", metaLabelWidth); err != nil {
+			return err
+		}
+	}
+	last := max(cols, span+1)
+	merge := func(row, from, to, style int, v any) error {
+		if err := d.set(from, row, v, style); err != nil {
+			return err
+		}
+		if to <= from {
+			return nil
+		}
+		a, _ := excelize.CoordinatesToCellName(from, row)
+		b, _ := excelize.CoordinatesToCellName(to, row)
+		return d.f.MergeCell(d.sheet, a, b)
+	}
+	for i, m := range meta {
+		row := d.metaTop + i
+		if err := merge(row, 1, span, d.styles.label, m[0]); err != nil {
+			return err
+		}
+		if err := merge(row, span+1, last, d.styles.value, m[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sheetNext начинает новый лист с заголовком; таблица прежнего листа закрывается.
+func (d *xlsxDoc) sheetNext(name, title string) error {
+	d.closeTable()
+	if _, err := d.f.NewSheet(name); err != nil {
+		return err
+	}
+	d.sheet, d.row = name, 1
+	if err := d.headerFooter(); err != nil {
+		return err
+	}
+	return d.heading(title, nil)
+}
+
+// closeTable запоминает таблицу текущего листа для фильтра.
+func (d *xlsxDoc) closeTable() {
+	if d.meta != nil {
+		_ = d.writeMeta(nil, 2) // лист без таблицы: ошибки записи ячеек тут не бывает
+	}
+	if d.tableTop > 0 && d.row-1 > d.tableTop {
+		d.done = append(d.done, xlsxTable{sheet: d.sheet, top: d.tableTop, cols: d.cols, end: d.row - 1})
+	}
+	d.tableTop = 0
 }
 
 // set пишет значение ячейки (col и row — с 1).
@@ -126,15 +220,39 @@ func (d *xlsxDoc) table(head []string, widths []float64) error {
 			}
 		}
 	}
+	if err := d.writeMeta(widths, len(head)); err != nil {
+		return err
+	}
+	// При печати строка заголовков повторяется на каждой странице.
+	ref := "'" + d.sheet + "'!$" + strconv.Itoa(d.row) + ":$" + strconv.Itoa(d.row)
+	if err := d.f.SetDefinedName(&excelize.DefinedName{Name: "_xlnm.Print_Titles", RefersTo: ref, Scope: d.sheet}); err != nil {
+		return err
+	}
 	d.row++
+	if d.row-1 > maxFrozenRows {
+		return nil
+	}
 	top, _ := excelize.CoordinatesToCellName(1, d.row)
 	return d.f.SetPanes(d.sheet, &excelize.Panes{Freeze: true, YSplit: d.row - 1, TopLeftCell: top, ActivePane: "bottomLeft"})
 }
 
 // add — строка таблицы; annulled — серая заливка (FR-RE-1).
 func (d *xlsxDoc) add(cells []xlsxCell, annulled bool) error {
+	return d.addStyled(cells, annulled, false)
+}
+
+// addTotal — итоговая строка таблицы жирным; в фильтр не входит.
+func (d *xlsxDoc) addTotal(cells []xlsxCell) error {
+	d.closeTable()
+	return d.addStyled(cells, false, true)
+}
+
+func (d *xlsxDoc) addStyled(cells []xlsxCell, annulled, total bool) error {
 	for i, v := range cells {
 		style := d.styles.cell
+		if total {
+			style = d.styles.total
+		}
 		_, isTime := v.(time.Time)
 		switch {
 		case annulled && isTime:
@@ -152,15 +270,17 @@ func (d *xlsxDoc) add(cells []xlsxCell, annulled bool) error {
 	return nil
 }
 
-// bytes — готовый файл; у таблицы — фильтр по заголовкам.
+// bytes — готовый файл; у таблиц — фильтр по заголовкам.
 func (d *xlsxDoc) bytes() ([]byte, error) {
-	if d.tableTop > 0 && d.row-1 > d.tableTop {
-		from, _ := excelize.CoordinatesToCellName(1, d.tableTop)
-		to, _ := excelize.CoordinatesToCellName(d.cols, d.row-1)
-		if err := d.f.AutoFilter(d.sheet, from+":"+to, nil); err != nil {
+	d.closeTable()
+	for _, t := range d.done {
+		from, _ := excelize.CoordinatesToCellName(1, t.top)
+		to, _ := excelize.CoordinatesToCellName(t.cols, t.end)
+		if err := d.f.AutoFilter(t.sheet, from+":"+to, nil); err != nil {
 			return nil, err
 		}
 	}
+	d.f.SetActiveSheet(0)
 	buf, err := d.f.WriteToBuffer()
 	if err != nil {
 		return nil, err

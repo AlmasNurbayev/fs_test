@@ -433,16 +433,8 @@ func (h *reportHandlers) projectRows(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, err)
 		return
 	}
-	if f.Sort, err = querySort(r, repo.ReportRowSorts, "full_name"); err != nil {
+	if err := rowsFilter(r, &f); err != nil {
 		WriteError(w, r, err)
-		return
-	}
-	if f.Query, err = querySearch(r); err != nil {
-		WriteError(w, r, err)
-		return
-	}
-	if f.Status = r.URL.Query().Get("status"); f.Status != "" && !slices.Contains(repo.AssignmentStatuses, f.Status) {
-		WriteError(w, r, apierr.ErrBadRequest.WithDetails(map[string]any{"param": "status"}))
 		return
 	}
 	list, total, err := h.svc.ProjectRows(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f)
@@ -638,6 +630,71 @@ func (h *reportHandlers) attemptExport(w http.ResponseWriter, r *http.Request) {
 // mineExport — GET /me/results/export: свои результаты в PDF (FR-RP-4).
 func (h *reportHandlers) mineExport(w http.ResponseWriter, r *http.Request) {
 	file, err := h.svc.MyResultsExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r))
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	writeReport(w, file)
+}
+
+// rowsFilter — отбор и сортировка таблицы тестируемых (FR-RJ-2): статус, поиск, сортировка.
+func rowsFilter(r *http.Request, f *repo.ReportFilter) error {
+	var err error
+	if f.Sort, err = querySort(r, repo.ReportRowSorts, "full_name"); err != nil {
+		return err
+	}
+	if f.Query, err = querySearch(r); err != nil {
+		return err
+	}
+	if f.Status = r.URL.Query().Get("status"); f.Status != "" && !slices.Contains(repo.AssignmentStatuses, f.Status) {
+		return apierr.ErrBadRequest.WithDetails(map[string]any{"param": "status"})
+	}
+	return nil
+}
+
+// groupFilter — фильтр отчёта и таблицы тестируемых для выгрузки.
+func groupFilter(r *http.Request) (repo.ReportFilter, error) {
+	f, err := reportFilter(r)
+	if err != nil {
+		return f, err
+	}
+	return f, rowsFilter(r, &f)
+}
+
+// projectExport — GET /reports/projects/{projectId}/export?format=pdf|xlsx (FR-RJ-1, FR-RJ-2, FR-RE-1).
+func (h *reportHandlers) projectExport(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "projectId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := groupFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	file, err := h.svc.ProjectExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f, r.URL.Query().Get("format"))
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	writeReport(w, file)
+}
+
+// testExport — GET /reports/tests/{testId}/export?format=pdf|xlsx (FR-RJ-5, FR-RJ-7, FR-RE-1).
+func (h *reportHandlers) testExport(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "testId")
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f, err := groupFilter(r)
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	f.TestID = 0
+	file, err := h.svc.TestExport(r.Context(), PrincipalFrom(r.Context()), clientMeta(r), id, f, r.URL.Query().Get("format"))
 	if err != nil {
 		WriteError(w, r, err)
 		return

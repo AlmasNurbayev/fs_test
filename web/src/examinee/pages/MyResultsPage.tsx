@@ -3,6 +3,7 @@ import { Link } from 'wouter'
 
 import { api, unwrap, type Schemas } from '@shared/api'
 import { formatDateTime } from '@shared/format'
+import { FileIcon } from '@shared/FileIcon'
 import { errorText } from '@shared/i18n/errors'
 
 import { Shell } from '../components/Shell'
@@ -38,8 +39,14 @@ export function MyResultsPage() {
         </Link>
         {/* Свой отчёт в PDF (FR-RP-4): тексты отчётов — на русском (FR-LANG-9). */}
         {items.length > 0 && (
-          <a href="/api/v1/me/results/export" className="ui-button ui-button--secondary" download>
-            {t('myResults.pdf')}
+          <a
+            href="/api/v1/me/results/export"
+            className="ui-button ui-button--secondary fs-file-button"
+            download
+            aria-label={t('myResults.pdf')}
+            title={t('myResults.pdf')}
+          >
+            <FileIcon kind="pdf" />
           </a>
         )}
       </p>
