@@ -81,6 +81,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    # При остановке API до 30 секунд даёт закончиться идущим запросам (NFR-R-3); по умолчанию
+    # Docker ждёт 10 секунд и шлёт SIGKILL, поэтому ждём с запасом.
+    stop_grace_period: 35s
     restart: unless-stopped
 
   # nginx: админка (/admin/), интерфейс тестируемого (/), прокси /api и /healthz на API, CSP.
