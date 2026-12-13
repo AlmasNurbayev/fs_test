@@ -1,9 +1,10 @@
 # Рабочий запуск на сервере (разд. 7.4 требований): готовые образы из Docker Hub, которые
-# публикует CI при пуше в main. Ничего не собирается на месте.
+# публикует CI на пуш тега v* (решение 64). Ничего не собирается на месте.
+# Пошаговая инструкция — docs/DEPLOY.md.
 #   cd deploy
 #   cp .env.example .env    # и заменить пароли, PUBLIC_URL
 #   docker compose up -d
-# Обновление: docker compose pull && docker compose up -d
+# Обновление: APP_VERSION в .env, затем docker compose pull && docker compose up -d
 #
 # Снаружи доступен только web (nginx) на 127.0.0.1:WEB_PORT — перед ним ставится reverse proxy
 # с TLS (Caddy, nginx хоста), который и отдаёт PUBLIC_URL. API и PostgreSQL наружу не публикуются.
@@ -41,7 +42,7 @@ services:
 
   # Миграции перед стартом API (NFR-M-2): тот же образ бэкенда, бинарник migrate.
   migrate:
-    image: almasnurbayev/fs_test_backend:latest
+    image: almasnurbayev/fs_test_backend:${APP_VERSION:-latest}
     entrypoint: ["/usr/local/bin/migrate", "up"]
     environment:
       TZ: Asia/Almaty
@@ -54,7 +55,7 @@ services:
     restart: "no"
 
   api:
-    image: almasnurbayev/fs_test_backend:latest
+    image: almasnurbayev/fs_test_backend:${APP_VERSION:-latest}
     environment:
       TZ: Asia/Almaty
       DATABASE_URL: postgres://ts_app:${POSTGRES_APP_PASSWORD}@postgres:5432/fs_test?sslmode=disable
@@ -85,7 +86,7 @@ services:
   # nginx: админка (/admin/), интерфейс тестируемого (/), прокси /api и /healthz на API, CSP.
   # Конфигурация — deploy/web/nginx.conf (встроена в образ).
   web:
-    image: almasnurbayev/fs_test_web:latest
+    image: almasnurbayev/fs_test_web:${APP_VERSION:-latest}
     environment:
       TZ: Asia/Almaty
     depends_on:
