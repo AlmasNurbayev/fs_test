@@ -47,6 +47,12 @@ tasks:
     cmds:
       - scripts/e2e.sh {{.CLI_ARGS}}
 
+  load:
+    desc: "нагрузочный тест прохождения (k6 в Docker, NFR-P-1…3): task load — 100 тестируемых, task load -- 200 — другое число"
+    deps: [typst]
+    cmds:
+      - scripts/load.sh {{.CLI_ARGS}}
+
   check-migrations:
     desc: "миграции на PostgreSQL 19 в Docker: up, повтор, проверки ограничений, down, up"
     cmds:

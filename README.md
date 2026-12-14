@@ -107,6 +107,8 @@ cd web && npx playwright install --only-shell chromium && sudo env "PATH=$PATH" 
 
 С окном — `task e2e -- --headed`, пошагово — `task e2e -- --ui`: для них нужен полный Chromium (около 420 МБ) — `npx playwright install chromium` в `web/`. При падении скриншот, видео и трасса шагов — в `web/e2e-results/`, отчёт — `npx playwright show-report e2e-report` в `web/`. В CI E2E пока не входит.
 
+Нагрузочный тест прохождения — `task load` (k6 из образа Docker `grafana/k6`, ставить k6 не нужно; NFR-P-1…3). Скрипт [scripts/load.sh](scripts/load.sh) поднимает временную базу с настройками сервера, собирает и запускает API (база 55435, API 18090), готовит через API банк из 2000 вопросов и 10 вопросов с картинками, сотрудников, тестирование на 20 вопросов и назначения по ссылкам ([test/load/prepare](test/load/prepare/main.go)). Затем k6 ([test/load/attempt.js](test/load/attempt.js)) изображает тестируемых: вход по ссылке, старт, выдача вопросов с картинкой, ответы с паузами, завершение. Пороги: выдача и ответ — p95 < 200 мс, старт — p95 < 500 мс, ошибок меньше 1 %, ни одного 429; при нарушении и при ошибках в логе API команда завершается с ошибкой. По умолчанию 100 тестируемых, другое число — `task load -- 200`; пауза между действиями — `LOAD_THINK` (секунды, по умолчанию 3), разброс входа — `LOAD_RAMP` (30), размер банка — `LOAD_BANK` (2000). Прогон — около 3 минут.
+
 После каждой правки `api/openapi.yaml` — `task web-gen-api`: обновляет TS-типы фронтенда (`web/src/shared/api/schema.d.ts`). Если забыть, `task web-build` и CI упадут на проверке актуальности типов.
 
 Команды бинарника миграций — `task migrate -- version` (а также `up`, `down N`, `goto V`, `force V`).
