@@ -99,6 +99,14 @@ task create-admin -- -login admin2 -name "Иванов Иван"
 
 Проверки бэкенда: `task lint`, `task test`, `task test-integration` (API на PostgreSQL 19 в Docker, каждый запрос и ответ сверяется с `api/openapi.yaml`), `task check-migrations`. Фронтенда: `task web-lint` (Oxlint и TypeScript), `task web-test` (Vitest), `task web-build` (сборка, бюджет размера, актуальность TS-типов API).
 
+Сквозной сценарий в браузере — `task e2e` (Playwright, [web/e2e/](web/e2e/)): импорт ZIP с картинкой, тестирование на двух языках, назначение по ссылке и по паролю, прохождение на русском и казахском, отчёт по проекту и протокол. Скрипт [scripts/e2e.sh](scripts/e2e.sh) поднимает временную базу в Docker и собирает фронтенд, Playwright запускает API и `vite preview` на своих портах (база 55434, API 18080, фронтенд 4174), поэтому `task dev` и ваш браузер ему не мешают. Браузер — отдельный Chromium без окна; один раз его нужно поставить вместе с системными библиотеками:
+
+```bash
+cd web && npx playwright install --only-shell chromium && sudo env "PATH=$PATH" npx playwright install-deps chromium
+```
+
+С окном — `task e2e -- --headed`, пошагово — `task e2e -- --ui`: для них нужен полный Chromium (около 420 МБ) — `npx playwright install chromium` в `web/`. При падении скриншот, видео и трасса шагов — в `web/e2e-results/`, отчёт — `npx playwright show-report e2e-report` в `web/`. В CI E2E пока не входит.
+
 После каждой правки `api/openapi.yaml` — `task web-gen-api`: обновляет TS-типы фронтенда (`web/src/shared/api/schema.d.ts`). Если забыть, `task web-build` и CI упадут на проверке актуальности типов.
 
 Команды бинарника миграций — `task migrate -- version` (а также `up`, `down N`, `goto V`, `force V`).

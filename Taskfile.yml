@@ -41,6 +41,12 @@ tasks:
     cmds:
       - scripts/test-integration.sh {{.CLI_ARGS}}
 
+  e2e:
+    desc: "E2E в браузере (Playwright): временная база в Docker, API и собранный фронтенд на своих портах; task e2e -- --headed — с окном"
+    deps: [typst, web-install]
+    cmds:
+      - scripts/e2e.sh {{.CLI_ARGS}}
+
   check-migrations:
     desc: "миграции на PostgreSQL 19 в Docker: up, повтор, проверки ограничений, down, up"
     cmds:

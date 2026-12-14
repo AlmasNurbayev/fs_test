@@ -19,3 +19,7 @@ node_modules/
 .vscode/
 *.swp
 .task/
+
+# E2E (Playwright)
+web/e2e-results/
+web/e2e-report/
