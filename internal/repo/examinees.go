@@ -61,6 +61,12 @@ func GetExaminee(ctx context.Context, q db.DBTX, id int64) (Examinee, error) {
 		`SELECT `+examineeColumns+examineeFrom+` WHERE e.id = $1`, id))
 }
 
+// ExamineeByUser — сотрудник по своей учётной записи: профиль тестируемого на начальной странице.
+func ExamineeByUser(ctx context.Context, q db.DBTX, userID int64) (Examinee, error) {
+	return scanExaminee(q.QueryRow(ctx,
+		`SELECT `+examineeColumns+examineeFrom+` WHERE e.user_id = $1`, userID))
+}
+
 // ExamineeSorts — поля сортировки списка сотрудников (NFR-P-5).
 var ExamineeSorts = map[string]string{
 	"full_name":  "lower(e.full_name)",

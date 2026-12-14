@@ -367,6 +367,29 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
 
+  /me/profile:
+    get:
+      tags: [me]
+      operationId: getMyProfile
+      summary: Профиль тестируемого на начальной странице (FR-AT-1)
+      description: |
+        ФИО, клиент, текущие должность и подразделение своей записи сотрудника и название
+        организатора для приветствия. Доступно и
+        сессии по ссылке. У пользователя без записи сотрудника (сотрудник организатора) — 404.
+      responses:
+        '200':
+          description: Профиль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyProfile'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
   /me/assignments:
     get:
       tags: [me]
@@ -5581,6 +5604,26 @@ components:
                 type: boolean
                 description: Картинки после попытки не отдаются (FR-AC-8)
             additionalProperties: false
+      additionalProperties: false
+
+    MyProfile:
+      type: object
+      required: [full_name, client_name, position, department, organizer_name]
+      properties:
+        full_name:
+          type: string
+        client_name:
+          type: string
+        position:
+          type: string
+          nullable: true
+        department:
+          type: string
+          nullable: true
+        organizer_name:
+          type: string
+          nullable: true
+          description: Название организатора из реквизитов (для приветствия, решение 131); null, если не задано. Остальные реквизиты тестируемому не отдаются
       additionalProperties: false
 
     MyAssignment:

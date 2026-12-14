@@ -6,9 +6,10 @@ import { api, unwrap, type Me } from '@shared/api'
 import { meKey, useLogout } from '@shared/session'
 
 import { saveLang, useI18n, type Lang } from '../i18n'
+import { Logo } from './Logo'
 import { Button, LangSwitch } from './ui'
 
-/** Шапка и поле страницы после входа: язык (FR-LANG-8) и выход. */
+/** Шапка и поле страницы после входа: логотип организатора, язык (FR-LANG-8) и выход. */
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -22,8 +23,9 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="ui-page">
       <header className="ui-header">
-        <Link href="/" className="ui-header__title">
-          {t('app.title')}
+        <Link href="/" className="ui-header__brand">
+          <Logo />
+          <span className="ui-header__title">{t('app.title')}</span>
         </Link>
         <LangSwitch
           onChange={(l) => {

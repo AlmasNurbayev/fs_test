@@ -35,7 +35,8 @@ func TestExamineeAccess(t *testing.T) {
 		}
 	}
 	r := adm.do(http.MethodPost, "/clients/"+itoa(own)+"/examinees/generate", map[string]any{
-		"people": []map[string]any{{"full_name": "Абаев " + tag}, {"full_name": "Борисов " + tag}},
+		"people":   []map[string]any{{"full_name": "Абаев " + tag}, {"full_name": "Борисов " + tag}},
+		"position": "Бухгалтер",
 	})
 	expect(t, r, http.StatusCreated, "")
 	type person struct {
@@ -158,10 +159,26 @@ func TestExamineeAccess(t *testing.T) {
 	}
 	expect(t, link.do(http.MethodPut, "/me/preferences", map[string]string{"lang": "kk"}), http.StatusNoContent, "")
 
+	// Профиль на начальной странице — свой и по ссылке, и по паролю; у сотрудника организатора его нет (FR-AT-1).
+	// Из реквизитов организатора тестируемому — только название для приветствия (решение 131).
+	expect(t, adm.do(http.MethodPut, "/settings/organizer", map[string]string{"name": "ТОО «Организатор»", "requisites": "БИН 777"}),
+		http.StatusOK, "")
+	for _, c := range []*client{link, pass} {
+		r = c.do(http.MethodGet, "/me/profile", nil)
+		expect(t, r, http.StatusOK, "")
+		if r.body["full_name"] != "Абаев "+tag || r.body["client_name"] != "Вход тестируемых "+tag ||
+			r.body["position"] != "Бухгалтер" || r.body["department"] != nil ||
+			r.body["organizer_name"] != "ТОО «Организатор»" || strings.Contains(string(r.raw), "БИН 777") {
+			t.Fatalf("профиль: %v", r.body)
+		}
+	}
+	expect(t, adm.do(http.MethodGet, "/me/profile", nil), http.StatusNotFound, "not_found")
+
 	// Все остальные операции спецификации сессии по ссылке закрыты, в том числе будущие.
 	allowed := map[string]bool{
 		"POST /auth/login": true, "POST /auth/link": true, "POST /auth/logout": true,
 		"GET /me": true, "PUT /me/preferences": true, "GET /me/assignments": true,
+		"GET /me/profile": true,
 		// Свои результаты: сессии по ссылке — только попытка ссылки (FR-RP-4, решение 116).
 		"GET /me/results": true, "GET /me/results/export": true,
 		// Свой сертификат — только попытки ссылки, остальное сервис не находит (решение 130).

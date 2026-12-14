@@ -45,9 +45,105 @@ h1 {
   border-bottom: 1px solid var(--fs-color-border);
 }
 
-.ui-header__title {
+.ui-header__brand {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: var(--fs-space-sm);
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ui-header__title {
   font-weight: 600;
+}
+
+/* Логотип организатора (решение 131): квадратный, на белом фоне — без рамки. */
+.ui-logo {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
+.ui-logo--md {
+  width: 40px;
+  height: 40px;
+}
+
+.ui-logo--lg {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto var(--fs-space-md);
+}
+
+/* Профиль тестируемого на начальной странице (FR-AT-1). */
+.ui-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--fs-space-md);
+  margin-bottom: var(--fs-space-lg);
+  padding: var(--fs-space-lg);
+  background: var(--fs-color-surface);
+  border-left: 4px solid var(--fs-color-primary);
+  border-radius: var(--fs-radius-lg);
+  box-shadow: var(--fs-shadow);
+}
+
+.ui-profile__avatar {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 12px;
+  fill: var(--fs-color-surface);
+  background: var(--fs-color-primary);
+  border-radius: 50%;
+}
+
+.ui-profile__body {
+  min-width: 0;
+}
+
+.ui-profile__name {
+  margin: 0 0 var(--fs-space-xs);
+  font-size: var(--fs-font-size-xl);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ui-profile__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-xs) var(--fs-space-lg);
+  margin: 0;
+  font-size: var(--fs-font-size);
+}
+
+.ui-profile__facts div {
+  display: flex;
+  gap: var(--fs-space-xs);
+}
+
+.ui-profile__facts dt {
+  color: var(--fs-color-text-secondary);
+}
+
+.ui-profile__facts dt::after {
+  content: ':';
+}
+
+.ui-profile__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Заголовок раздела и ссылка справа от него. */
+.ui-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fs-space-sm) var(--fs-space-md);
 }
 
 .ui-main {
@@ -91,11 +187,6 @@ h3 {
 
 .ui-link {
   color: var(--fs-color-primary);
-}
-
-a.ui-header__title {
-  color: inherit;
-  text-decoration: none;
 }
 
 a.ui-button {
@@ -609,3 +700,43 @@ h4 {
   padding-inline: 6px;
 }
 .fs-file-icon { display: block; color: currentColor; }
+
+/* Приветствие и правила прохождения на начальной странице (решение 131). */
+.ui-welcome {
+  margin-bottom: var(--fs-space-lg);
+}
+
+.ui-welcome h2 {
+  margin-top: 0;
+}
+
+.ui-welcome p {
+  margin: 0;
+}
+
+.ui-rules {
+  margin-top: var(--fs-space-md);
+}
+
+.ui-rules summary {
+  width: fit-content;
+  font-weight: 500;
+  color: var(--fs-color-primary);
+  cursor: pointer;
+}
+
+.ui-rules summary:focus-visible {
+  outline: 2px solid var(--fs-color-primary);
+  outline-offset: 2px;
+}
+
+.ui-rules ul {
+  margin: var(--fs-space-sm) 0 0;
+  padding-left: var(--fs-space-lg);
+  font-size: var(--fs-font-size);
+  color: var(--fs-color-text-secondary);
+}
+
+.ui-rules li + li {
+  margin-top: var(--fs-space-xs);
+}

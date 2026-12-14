@@ -7,6 +7,7 @@ import { errorText, fieldText } from '@shared/i18n/errors'
 import { loginSchema, type LoginForm } from '@shared/schemas'
 import { meKey } from '@shared/session'
 
+import { Logo } from '../components/Logo'
 import { Button, Card, ErrorBox, Field, LangSwitch } from '../components/ui'
 import { saveLang, useI18n } from '../i18n'
 
@@ -37,6 +38,7 @@ export function LoginPage() {
   return (
     <main className="ui-page ui-page--center">
       <Card narrow>
+        <Logo size="lg" />
         <div className="ui-card__head">
           <h1>{t('login.title')}</h1>
           <LangSwitch onChange={saveLang} />

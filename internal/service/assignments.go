@@ -145,6 +145,30 @@ func myResult(a repo.MyAssignment) *MyResultBrief {
 	return r
 }
 
+// MyProfile — свой профиль тестируемого для начальной страницы: ФИО, клиент, должность и
+// подразделение (FR-AT-1) и название организатора для приветствия (решение 131). Права не
+// нужны: выбирается только своё по учётной записи; у пользователя без записи сотрудника
+// профиля нет — 404. Реквизиты организатора тестируемому не отдаются — только название.
+type MyProfile struct {
+	repo.Examinee
+	OrganizerName string // пусто, если реквизиты не заданы
+}
+
+func (s *Assignments) MyProfile(ctx context.Context, p *auth.Principal) (MyProfile, error) {
+	x, err := repo.ExamineeByUser(ctx, s.auth.pool, p.UserID)
+	if errors.Is(err, repo.ErrNotFound) {
+		return MyProfile{}, apierr.ErrNotFound
+	}
+	if err != nil {
+		return MyProfile{}, err
+	}
+	var org OrganizerData
+	if err := repo.GetSetting(ctx, s.auth.pool, repo.OrganizerKey, &org, false); err != nil && !errors.Is(err, repo.ErrNotFound) {
+		return MyProfile{}, err
+	}
+	return MyProfile{x, strings.TrimSpace(org.Name)}, nil
+}
+
 // Mine — свои назначения (FR-AT-1). Права не нужны: выбирается только своё по учётной
 // записи, а сессии по ссылке — только её назначение (FR-AS-4).
 func (s *Assignments) Mine(ctx context.Context, p *auth.Principal) ([]MyItem, error) {

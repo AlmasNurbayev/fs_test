@@ -202,6 +202,34 @@ func (h *assignmentHandlers) mine(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+// myProfile — GET /me/profile: ФИО, клиент, должность и подразделение тестируемого (FR-AT-1)
+// и название организатора для приветствия (решение 131).
+func (h *assignmentHandlers) myProfile(w http.ResponseWriter, r *http.Request) {
+	x, err := h.svc.MyProfile(r.Context(), PrincipalFrom(r.Context()))
+	if err != nil {
+		WriteError(w, r, err)
+		return
+	}
+	var org *string
+	if x.OrganizerName != "" {
+		org = &x.OrganizerName
+	}
+	WriteJSON(w, http.StatusOK, myProfileDTO{
+		FullName: x.FullName, ClientName: x.ClientName, Position: x.Position, Department: x.Department,
+		OrganizerName: org,
+	})
+}
+
+// myProfileDTO — схема MyProfile: только то, что тестируемый видит о себе.
+type myProfileDTO struct {
+	FullName   string  `json:"full_name"`
+	ClientName string  `json:"client_name"`
+	Position   *string `json:"position"`
+	Department *string `json:"department"`
+	// OrganizerName — название организатора из реквизитов; null, если не задано.
+	OrganizerName *string `json:"organizer_name"`
+}
+
 // form — GET /tests/{testId}/assignment-form.
 func (h *assignmentHandlers) form(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "testId")

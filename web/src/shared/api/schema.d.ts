@@ -249,6 +249,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Профиль тестируемого на начальной странице (FR-AT-1)
+         * @description ФИО, клиент, текущие должность и подразделение своей записи сотрудника и название
+         *     организатора для приветствия. Доступно и
+         *     сессии по ссылке. У пользователя без записи сотрудника (сотрудник организатора) — 404.
+         */
+        get: operations["getMyProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/assignments": {
         parameters: {
             query?: never;
@@ -2699,6 +2721,14 @@ export interface components {
                 has_images: boolean;
             }[];
         };
+        MyProfile: {
+            full_name: string;
+            client_name: string;
+            position: string | null;
+            department: string | null;
+            /** @description Название организатора из реквизитов (для приветствия, решение 131); null, если не задано. Остальные реквизиты тестируемому не отдаются */
+            organizer_name: string | null;
+        };
         MyAssignment: {
             id: components["schemas"]["Id"];
             name: string | null;
@@ -4383,6 +4413,29 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getMyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Профиль */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyProfile"];
                 };
             };
             401: components["responses"]["Error"];

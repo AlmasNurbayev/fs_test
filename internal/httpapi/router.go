@@ -134,6 +134,7 @@ func NewRouter(d Deps) http.Handler {
 			// ей закрыто — новые маршруты добавляйте ниже RequireFullSession.
 			own := a.With(RequirePasswordChanged)
 			own.Put("/me/preferences", ah.preferences)
+			own.Get("/me/profile", nh.myProfile)
 			own.Get("/me/assignments", nh.mine)
 			own.Get("/me/results", rh.mine)
 			own.Get("/me/results/export", rh.mineExport)

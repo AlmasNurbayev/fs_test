@@ -100,7 +100,10 @@ describe('интерфейс тестируемого', () => {
       },
     })
     await screen.findByRole('heading', { name: 'Новое' })
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['В процессе', 'Доступные', 'Завершённые'])
+    // Первый h2 — приветствие (решение 131), за ним группы.
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Добро пожаловать!', 'В процессе', 'Доступные', 'Завершённые',
+    ])
     // Завершённое и просроченное не открываются.
     expect(screen.getAllByRole('link', { name: /Открыть|Продолжить/ }).map((a) => a.getAttribute('href'))).toEqual([
       '/assignments/2',
@@ -145,6 +148,53 @@ describe('свои результаты (FR-RP-4, FR-T-10, FR-AN-5)', () => {
   it('ссылка со списка тестирований', async () => {
     open('/', { 'GET /me': { status: 200, body: me }, 'GET /me/assignments': { status: 200, body: { items: [] } } })
     expect((await screen.findByRole('link', { name: 'Мои результаты' })).getAttribute('href')).toBe('/results')
+  })
+
+  it('начальная страница: профиль тестируемого, пустые поля не выводятся (FR-AT-1)', async () => {
+    open('/', {
+      'GET /me': { status: 200, body: me },
+      'GET /me/profile': {
+        status: 200,
+        body: { full_name: 'Иванов Иван', client_name: 'ТОО «Ромашка»', position: 'Бухгалтер', department: null, organizer_name: 'ТОО «КИТ»' },
+      },
+      'GET /me/assignments': { status: 200, body: { items: [item({})] } },
+    })
+    const profile = await screen.findByRole('region', { name: 'Тестируемый' })
+    expect(await screen.findByText('ТОО «Ромашка»')).toBeTruthy()
+    expect(profile.textContent).toContain('Иванов Иван')
+    expect(profile.textContent).toContain('Бухгалтер')
+    expect(profile.textContent).not.toContain('Подразделение')
+    expect(screen.getByRole('heading', { level: 1, name: 'Мои тестирования' })).toBeTruthy()
+    // Приветствие с названием организатора и правила, пока есть что проходить (решение 131).
+    const welcome = screen.getByRole('region', { name: 'Добро пожаловать!' })
+    expect(welcome.textContent).toContain('Вы вошли в систему тестирования знаний ТОО «КИТ».')
+    expect(welcome.textContent).toContain('нажмите «Открыть», а затем «Начать»')
+    // Правила свёрнуты под спойлером, текст в разметке есть.
+    const rules = screen.getByText('Как проходит тестирование').closest('details')
+    expect(rules?.open).toBe(false)
+    expect(rules?.textContent).toContain('Таймер не останавливается')
+  })
+
+  it('по ссылке профиль — над инструкцией', async () => {
+    open('/', {
+      'GET /me': { status: 200, body: { ...me, via_link: true } },
+      'GET /me/profile': {
+        status: 200,
+        body: { full_name: 'Иванов Иван', client_name: 'ТОО «Ромашка»', position: null, department: 'Бухгалтерия', organizer_name: null },
+      },
+      'GET /me/assignments': { status: 200, body: { items: [item({})] } },
+    })
+    expect(await screen.findByText('Бухгалтерия')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Отпуска' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Мои тестирования' })).toBeNull()
+    const welcome = screen.getByRole('region', { name: 'Добро пожаловать!' })
+    expect(welcome.textContent).toContain('Вы вошли в систему тестирования знаний. Вам назначено тестирование')
+  })
+
+  it('без тестирований для прохождения — приветствие без правил', async () => {
+    open('/', { 'GET /me': { status: 200, body: me }, 'GET /me/assignments': { status: 200, body: { items: [] } } })
+    expect(await screen.findByRole('region', { name: 'Добро пожаловать!' })).toBeTruthy()
+    expect(screen.queryByText('Как проходит тестирование')).toBeNull()
   })
 })
 
