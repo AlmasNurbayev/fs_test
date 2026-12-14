@@ -425,7 +425,8 @@ func TestAttemptPassing(t *testing.T) {
 	}
 	expect(t, c.do(http.MethodPost, attemptURL(second2, "/finish"), nil), http.StatusOK, "")
 	r = c.do(http.MethodGet, attemptURL(second2, "/result"), nil)
-	if r.body["percent"] != float64(100) || r.body["passed"] != true || r.body["mistakes"] != nil {
+	// Разбор без ошибок — пустой список, а не его отсутствие: экран пишет «Ошибок нет».
+	if m, ok := r.body["mistakes"].([]any); r.body["percent"] != float64(100) || r.body["passed"] != true || !ok || len(m) != 0 {
 		t.Fatalf("всё верно: %s", r.raw)
 	}
 	expect(t, start(c, mine), http.StatusConflict, "no_attempts_left")

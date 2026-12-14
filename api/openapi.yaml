@@ -5587,7 +5587,7 @@ components:
           $ref: '#/components/schemas/CertificateRef'
         mistakes:
           type: array
-          description: Выданные вопросы, решённые не на полный балл
+          description: Выданные вопросы, решённые не на полный балл; только при разборе (`review`, `review_with_answers`), пустой список — ошибок нет
           items:
             type: object
             required: [position, type, text, options, explanation, has_images]

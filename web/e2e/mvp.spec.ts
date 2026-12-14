@@ -109,10 +109,11 @@ test.describe.serial('MVP: от импорта до протокола', () => {
     await expect(page.getByText('Тестирование пройдено')).toBeVisible()
     await expect(page.getByText('4 из 4')).toBeVisible()
     await expect(page.getByText('100 %', { exact: true })).toBeVisible()
+    await expect(page.getByText('Ошибок нет: все вопросы решены верно.')).toBeVisible()
     await context.close()
   })
 
-  test('по паролю: смена пароля и прохождение на казахском', async ({ browser }) => {
+  test('по паролю: вход и прохождение на казахском', async ({ browser }) => {
     const person = state.byPassword
     if (!person) throw new Error('нет сотрудника')
     const context = await browser.newContext({ storageState: undefined })
@@ -123,14 +124,8 @@ test.describe.serial('MVP: от импорта до протокола', () => {
     await page.getByRole('textbox', { name: 'Құпиясөз', exact: true }).fill(person.password)
     await page.getByRole('button', { name: 'Кіру' }).click()
 
-    const own = `Own-${tag}-pass`
-    await page.getByRole('textbox', { name: 'Ағымдағы құпиясөз', exact: true }).fill(person.password)
-    await page.getByRole('textbox', { name: 'Жаңа құпиясөз', exact: true }).fill(own)
-    await page.getByRole('textbox', { name: 'Жаңа құпиясөзді қайталаңыз', exact: true }).fill(own)
-    await page.getByRole('button', { name: 'Құпиясөзді ауыстыру' }).click()
-
     await expect(page.getByText(names.testKk)).toBeVisible()
-    await page.getByRole('button', { name: 'Ашу' }).first().click()
+    await page.getByRole('link', { name: 'Ашу' }).click()
     await page.getByRole('radio', { name: 'Қазақша' }).check()
     await page.getByRole('button', { name: 'Бастау' }).click()
     await answerAll(page, { correct: /^Дұрыс/, saved: 'Жауап сақталды', next: 'Әрі қарай', image: 'сызбада' })

@@ -2704,7 +2704,7 @@ export interface components {
             pass_mode?: "percent" | "points";
             pass_score?: number;
             certificate?: components["schemas"]["CertificateRef"];
-            /** @description Выданные вопросы, решённые не на полный балл */
+            /** @description Выданные вопросы, решённые не на полный балл; только при разборе (`review`, `review_with_answers`), пустой список — ошибок нет */
             mistakes?: {
                 position: number;
                 /** @enum {string} */

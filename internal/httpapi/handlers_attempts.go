@@ -144,14 +144,16 @@ type resultDTO struct {
 	Visibility   string    `json:"visibility"`
 	Annulled     bool      `json:"annulled"`
 	// Дальше — только то, что открывает настройка тестирования (FR-T-10).
-	Score     *float64     `json:"score,omitempty"`
-	MaxScore  *float64     `json:"max_score,omitempty"`
-	Percent   *float64     `json:"percent,omitempty"`
-	Passed    *bool        `json:"passed,omitempty"`
-	SpentSec  *int         `json:"spent_sec,omitempty"`
-	PassMode  string       `json:"pass_mode,omitempty"`
-	PassScore *float64     `json:"pass_score,omitempty"`
-	Mistakes  []mistakeDTO `json:"mistakes,omitempty"`
+	Score     *float64 `json:"score,omitempty"`
+	MaxScore  *float64 `json:"max_score,omitempty"`
+	Percent   *float64 `json:"percent,omitempty"`
+	Passed    *bool    `json:"passed,omitempty"`
+	SpentSec  *int     `json:"spent_sec,omitempty"`
+	PassMode  string   `json:"pass_mode,omitempty"`
+	PassScore *float64 `json:"pass_score,omitempty"`
+	// Mistakes — только при разборе (FR-T-10); пустой список — разбор без ошибок, поэтому указатель:
+	// omitempty у среза выбросил бы и его.
+	Mistakes *[]mistakeDTO `json:"mistakes,omitempty"`
 	// Действующий сертификат (FR-RE-6, решение 130).
 	Certificate *certificateRefDTO `json:"certificate,omitempty"`
 }
@@ -192,6 +194,10 @@ func toResult(v service.ResultView) resultDTO {
 	if v.Certificate != nil {
 		d.Certificate = &certificateRefDTO{ID: v.Certificate.ID, Number: v.Certificate.Number}
 	}
+	if v.Mistakes == nil {
+		return d
+	}
+	list := make([]mistakeDTO, 0, len(v.Mistakes))
 	for _, x := range v.Mistakes {
 		m := mistakeDTO{
 			Position: x.Position, Type: x.Type, Text: x.Text, Explanation: x.Explanation, HasImages: x.HasImages,
@@ -200,8 +206,9 @@ func toResult(v service.ResultView) resultDTO {
 		for i, o := range x.Options {
 			m.Options[i] = reviewOption(o)
 		}
-		d.Mistakes = append(d.Mistakes, m)
+		list = append(list, m)
 	}
+	d.Mistakes = &list
 	return d
 }
 
