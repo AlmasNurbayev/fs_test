@@ -17,7 +17,7 @@
 
 | Сервис | Образ | Что делает |
 |---|---|---|
-| `postgres` | `postgres:19` | База. Наружу не публикуется. Роль `ts_app` создаётся при первом запуске (`postgres/init-roles.sh`), настройки — `postgres/postgresql.conf` |
+| `postgres` | `postgres:19.0` | База. Наружу не публикуется. Роль `ts_app` создаётся при первом запуске (`postgres/init-roles.sh`), настройки — `postgres/postgresql.conf` |
 | `migrate` | `almasnurbayev/fs_test_backend` | `migrate up` под суперпользователем `postgres`, затем завершается |
 | `api` | `almasnurbayev/fs_test_backend` | API под ролью `ts_app`; не стартует, если схема базы не совпадает с версией образа (NFR-M-2). В образе есть Typst для PDF |
 | `web` | `almasnurbayev/fs_test_web` | nginx: админка `/admin/`, интерфейс тестируемого `/`, прокси `/api`. Слушает только `127.0.0.1:WEB_PORT` |
@@ -26,7 +26,7 @@
 
 ### Что внутри контейнеров
 
-**`postgres`** — официальный образ `postgres:19` (Debian), процесс PostgreSQL от пользователя `postgres`.
+**`postgres`** — официальный образ `postgres:19.0` (Debian), процесс PostgreSQL от пользователя `postgres`. Версия закреплена до минорной: `docker compose pull` не обновит PostgreSQL сам (обновление — в п. 7).
 
 | Путь в контейнере | Откуда | Что это |
 |---|---|---|
@@ -251,6 +251,10 @@ docker compose exec api /usr/local/bin/api create-admin -login admin2 -name "И�
 
    `migrate` накатит новые миграции, затем перезапустятся `api` и `web`. Во время перезапуска API (несколько секунд) система недоступна; идущие запросы API завершает (NFR-R-3). Обновляйте, когда нет активных тестирований: тестируемый увидит ошибку сети и повторит ответ, ответы не теряются (NFR-R-1), но таймер попытки идёт.
 4. Проверьте `docker compose ps -a` и `/readyz` (п. 5).
+
+### Обновление PostgreSQL
+
+Минорная версия (19.0 → 19.1) — исправления ошибок, формат данных не меняется, дамп не нужен. Новая версия закрепляется в репозитории (`docker-compose.yml`, `deploy/docker-compose.yml` и скрипты тестов в `scripts/`) и приходит вместе с обновлением системы. На сервере: бэкап (п. 8), новый тег в `deploy/docker-compose.yml`, затем `docker compose pull postgres` и `docker compose up -d postgres`. Переход на другую мажорную версию (20) — только через `pg_dump` и восстановление в новый кластер.
 
 ### Откат
 

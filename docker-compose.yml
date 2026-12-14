@@ -12,7 +12,7 @@ name: fs_test
 
 services:
   postgres:
-    image: postgres:19
+    image: postgres:19.0
     # Настройки сервера — deploy/postgres/postgresql.conf.
     command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
     shm_size: 256mb

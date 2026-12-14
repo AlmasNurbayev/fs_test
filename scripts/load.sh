@@ -34,7 +34,7 @@ docker run -d --rm --name "$NAME" \
     -v "$PWD/deploy/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro" \
     --tmpfs /var/lib/postgresql \
     --shm-size=256m -p "127.0.0.1:${PG_PORT}:5432" \
-    postgres:19 postgres -c config_file=/etc/postgresql/postgresql.conf >/dev/null
+    postgres:19.0 postgres -c config_file=/etc/postgresql/postgresql.conf >/dev/null
 
 for _ in $(seq 60); do
     docker exec "$NAME" pg_isready -h 127.0.0.1 -U postgres -d fs_test >/dev/null 2>&1 && break

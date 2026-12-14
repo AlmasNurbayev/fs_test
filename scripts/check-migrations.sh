@@ -21,7 +21,7 @@ docker run -d --rm --name "$NAME" \
     -v "$PWD/deploy/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro" \
     --tmpfs /var/lib/postgresql \
     --shm-size=256m -p "127.0.0.1:${PORT}:5432" \
-    postgres:19 postgres -c config_file=/etc/postgresql/postgresql.conf >/dev/null
+    postgres:19.0 postgres -c config_file=/etc/postgresql/postgresql.conf >/dev/null
 # Данные — в tmpfs, том не создаётся; -v на случай, если он всё же появится.
 trap 'docker rm -f -v "$NAME" >/dev/null 2>&1 || true' EXIT
 
