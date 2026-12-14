@@ -253,6 +253,23 @@ body {
   margin-bottom: 0;
 }
 
+/* Назначения: выбор тестирования — основной фильтр, шире остальных; ссылка на карточку — рядом с полем. */
+.fs-test-filter {
+  display: flex;
+  flex: 0 1 560px;
+  align-items: flex-end;
+  gap: var(--fs-space-md);
+}
+
+.fs-test-filter .ui-combobox {
+  flex: 1 1 auto;
+}
+
+.fs-test-filter .ui-link {
+  padding-bottom: var(--fs-space-sm);
+  white-space: nowrap;
+}
+
 /* Действие списка — у правого края строки фильтров. */
 .fs-filters__end {
   margin-left: auto;

@@ -8,6 +8,8 @@ import (
 	"context"
 	"maps"
 	"net/http"
+	"net/url"
+	"slices"
 	"testing"
 )
 
@@ -225,4 +227,47 @@ func TestTestings(t *testing.T) {
 	expect(t, mgr.do(http.MethodPut, "/projects/"+itoa(project), map[string]any{"name": "Проект", "is_active": false}),
 		http.StatusOK, "")
 	expect(t, mgr.do(http.MethodPost, "/tests", body(nil, rule(ownTopic, false, 1))), http.StatusConflict, "project_archived")
+}
+
+// Выбор тестирования в фильтре назначений: поиск по названию на обоих языках и отбор по
+// клиенту; менеджеру другого клиента отбор по чужому клиенту ничего не открывает (FR-ROLE-2).
+func TestTestListSearch(t *testing.T) {
+	w := newAttemptWorld(t, 1)
+	var clientA int64
+	if err := w.e.pool.QueryRow(context.Background(), `SELECT client_id FROM projects WHERE id = $1`, w.project).Scan(&clientA); err != nil {
+		t.Fatal(err)
+	}
+	first := w.test("Кадры "+w.tag, "summary")
+	second := w.test("Отпуска "+w.tag, "summary")
+	w.exec(`UPDATE tests SET name_kk = $2 WHERE id = $1`, second, "Демалыс "+w.tag)
+	clientB := newClient(t, w.adm, "tls"+w.tag, "Другой "+w.tag)
+
+	found := func(c *client, query url.Values) []int64 {
+		t.Helper()
+		r := c.do(http.MethodGet, "/tests?"+query.Encode(), nil)
+		expect(t, r, http.StatusOK, "")
+		var ids []int64
+		for _, x := range r.body["items"].([]any) {
+			ids = append(ids, int64(x.(map[string]any)["id"].(float64)))
+		}
+		return ids
+	}
+	for _, c := range []struct {
+		query url.Values
+		want  []int64
+	}{
+		{url.Values{"q": {"кадры " + w.tag}}, []int64{first}},
+		{url.Values{"q": {"демалыс " + w.tag}}, []int64{second}},
+		{url.Values{"q": {w.tag}, "client_id": {itoa(clientA)}}, []int64{first, second}},
+		{url.Values{"q": {w.tag}, "client_id": {itoa(clientB)}}, nil},
+		{url.Values{"q": {"%"}, "client_id": {itoa(clientA)}}, nil},
+	} {
+		if got := found(w.adm, c.query); !slices.Equal(got, c.want) {
+			t.Errorf("%v: %v, ждём %v", c.query, got, c.want)
+		}
+	}
+	other := w.e.staff(w.adm, []string{"manager"}, []int64{clientB})
+	if got := found(other, url.Values{"client_id": {itoa(clientA)}}); len(got) != 0 {
+		t.Errorf("менеджер другого клиента: %v", got)
+	}
 }

@@ -6361,6 +6361,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getImportTemplate: {
@@ -6670,6 +6671,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     deleteOrganizerLogo: {
@@ -6765,6 +6767,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getImage: {
@@ -6808,6 +6811,10 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: components["schemas"]["Id"];
+                /** @description Тестирования проектов клиента (выбор тестирования в фильтре назначений) */
+                client_id?: components["schemas"]["Id"];
+                /** @description Поиск по названию на русском и казахском (подстрока, без учёта регистра) */
+                q?: string;
                 /** @description `current` — всё, кроме архива */
                 status?: "draft" | "published" | "archived" | "current";
                 /** @description Поле сортировки, с минусом — по убыванию (NFR-P-5) */

@@ -62,7 +62,7 @@
 | `/usr/share/nginx/html/index.html` | Интерфейс тестируемого (`PUBLIC_URL/`) |
 | `/usr/share/nginx/html/admin/index.html` | Админка (`PUBLIC_URL/admin/`) |
 | `/usr/share/nginx/html/assets/` | Собранные JS и CSS обеих частей; имена с хешем, кешируются браузером на год |
-| `/etc/nginx/conf.d/default.conf` | Конфигурация сайта: статика, прокси `/api/` и `/healthz` на `api:8080`, тело запроса до 60 МБ, таймаут ответа API 120 секунд |
+| `/etc/nginx/conf.d/default.conf` | Конфигурация сайта: статика, прокси `/api/` и `/healthz` на `api:8080`, тело запроса до 210 МБ (ZIP импорта до 200 МБ), таймаут ответа API 120 секунд |
 | `/etc/nginx/fs-html.conf`, `/etc/nginx/fs-security-headers.conf` | Строгая CSP и заголовки безопасности статики; заголовки ответов API ставит сам API |
 
 Всё встроено в образ при сборке в CI (исходники — `deploy/web/`), на сервер ничего не монтируется. Пакеты Alpine в образе есть, в том числе `wget`: через него проверяется `/readyz` (п. 5).
@@ -131,7 +131,7 @@ openssl rand -hex 24
 Прокси принимает HTTPS на адресе `PUBLIC_URL` и передаёт всё на `http://127.0.0.1:WEB_PORT`. Требования:
 
 - передавать `Host` и `X-Forwarded-For`;
-- тело запроса — до 60 МБ (импорт XLSX/ZIP), таймаут ответа — от 120 секунд (импорт и большие выгрузки);
+- тело запроса — до 210 МБ (ZIP импорта до 200 МБ, FR-IMP-8), таймаут ответа — от 120 секунд (импорт и большие выгрузки);
 - не переписывать заголовки `Origin` и `Cookie`.
 
 **Caddy** (сертификат Let's Encrypt выпускается сам), `/etc/caddy/Caddyfile`:
@@ -160,7 +160,7 @@ server {
     ssl_certificate     /etc/letsencrypt/live/test.example.kz/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/test.example.kz/privkey.pem;
 
-    client_max_body_size 60m;
+    client_max_body_size 210m;
     add_header Strict-Transport-Security "max-age=31536000" always;
 
     location / {

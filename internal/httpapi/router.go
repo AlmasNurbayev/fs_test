@@ -70,6 +70,12 @@ const (
 	attemptRateLimit  = 10
 	imageRateLimit    = 30
 	attemptRateWindow = time.Second
+
+	// Загрузка файлов на пользователя в минуту (NFR-S-6, решение 132): картинки и логотип —
+	// с запасом на пачку картинок в редакторе вопроса, импорт — тяжёлый разбор до 200 МБ.
+	uploadRateLimit  = 60
+	importRateLimit  = 10
+	uploadRateWindow = time.Minute
 )
 
 // NewRouter собирает маршруты. Всё API — под префиксом /api/v1, описано в api/openapi.yaml.
@@ -101,6 +107,8 @@ func NewRouter(d Deps) http.Handler {
 	nh := &assignmentHandlers{svc: d.Assignments}
 	pt := &attemptHandlers{svc: d.Attempts}
 	st := &settingsHandlers{organizer: d.Organizer}
+	uploads := UserRateLimit(newRateLimiter[int64](uploadRateLimit, uploadRateWindow, d.Now))
+	imports := UserRateLimit(newRateLimiter[int64](importRateLimit, uploadRateWindow, d.Now))
 
 	r := chi.NewRouter()
 	r.Use(RequestID(d.Logger), RealIP(d.TrustedProxies), AccessLog, Recoverer, SecurityHeaders)
@@ -178,7 +186,7 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/settings/organizer", st.getOrganizer)
 			a.Put("/settings/organizer", st.updateOrganizer)
 			a.Get("/settings/organizer/logo", st.getLogo)
-			a.Put("/settings/organizer/logo", st.putLogo)
+			a.With(uploads).Put("/settings/organizer/logo", st.putLogo)
 			a.Delete("/settings/organizer/logo", st.deleteLogo)
 			a.Get("/settings/organizer/sample", st.sample)
 			a.Get("/settings/certificates", st.getCertificateSettings)
@@ -278,13 +286,13 @@ func NewRouter(d Deps) http.Handler {
 			a.Get("/reports/tests/{testId}/protocol", rh.protocol)
 			a.Get("/certificates", rh.certificates)
 			a.Get("/certificates/{certificateId}/pdf", rh.certificatePDF)
-			a.Post("/imports", mh.upload)
+			a.With(imports).Post("/imports", mh.upload)
 			a.Get("/imports", mh.list)
 			a.Get("/imports/{importId}", mh.get)
 			a.Delete("/imports/{importId}", mh.cancel)
 			a.Post("/imports/{importId}/commit", mh.commit)
 			// Картинки вопросов (FR-IMG-1…4).
-			a.Post("/images", ih.upload)
+			a.With(uploads).Post("/images", ih.upload)
 			a.Get("/images/{imageId}", ih.get)
 
 			a.With(RequirePerm(auth.PermAPISpec)).Get("/openapi.yaml", openapiSpec)

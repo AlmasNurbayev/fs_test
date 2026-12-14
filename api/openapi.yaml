@@ -2464,6 +2464,8 @@ paths:
           $ref: '#/components/responses/Error'
         '422':
           $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     get:
       tags: [imports]
       operationId: listImports
@@ -2813,6 +2815,8 @@ paths:
           $ref: '#/components/responses/Error'
         '422':
           $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     delete:
       tags: [settings]
       operationId: deleteOrganizerLogo
@@ -2913,6 +2917,8 @@ paths:
           $ref: '#/components/responses/Error'
         '422':
           $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /images/{imageId}:
     get:
@@ -2972,6 +2978,17 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/Id'
+        - name: client_id
+          in: query
+          description: Тестирования проектов клиента (выбор тестирования в фильтре назначений)
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: q
+          in: query
+          description: Поиск по названию на русском и казахском (подстрока, без учёта регистра)
+          schema:
+            type: string
+            maxLength: 200
         - name: status
           in: query
           description: '`current` — всё, кроме архива'

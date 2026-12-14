@@ -84,3 +84,34 @@ func TestAttemptRateLimit(t *testing.T) {
 		t.Fatalf("после окна: %d", c)
 	}
 }
+
+// NFR-S-6, решение 132: загрузка файлов ограничена на пользователя; тело сверх лимита
+// не читается, другой пользователь не задет.
+func TestUserRateLimit(t *testing.T) {
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	l := newRateLimiter[int64](2, time.Minute, func() time.Time { return now })
+	reads := 0
+	h := UserRateLimit(l)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reads++
+		w.WriteHeader(http.StatusCreated)
+	}))
+	post := func(user int64) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/images", nil)
+		req = req.WithContext(withPrincipal(req.Context(), &auth.Principal{UserID: user}))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	for i := 0; i < 2; i++ {
+		if c := post(1).Code; c != http.StatusCreated {
+			t.Fatalf("загрузка %d: %d", i+1, c)
+		}
+	}
+	rec := post(1)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "60" || reads != 2 {
+		t.Fatalf("сверх лимита: %d, Retry-After=%q, обработчик вызван %d раз", rec.Code, rec.Header().Get("Retry-After"), reads)
+	}
+	if c := post(2).Code; c != http.StatusCreated {
+		t.Fatalf("другой пользователь: %d", c)
+	}
+}

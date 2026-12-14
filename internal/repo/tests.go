@@ -122,7 +122,9 @@ var TestSorts = map[string]string{
 
 // TestFilter — фильтр списка тестирований.
 type TestFilter struct {
-	ProjectID int64 // 0 — все проекты в области видимости
+	ProjectID int64  // 0 — все проекты в области видимости
+	ClientID  int64  // 0 — все клиенты в области видимости
+	Query     string // подстрока названия на любом языке
 	Status    string
 	All       bool // без ограничения по клиентам; иначе только IDs (FR-ROLE-2)
 	IDs       []int64
@@ -145,6 +147,13 @@ func ListTests(ctx context.Context, q db.DBTX, f TestFilter) ([]Test, int, error
 	}
 	if f.ProjectID != 0 {
 		where = append(where, "x.project_id = "+arg(f.ProjectID))
+	}
+	if f.ClientID != 0 {
+		where = append(where, "x.client_id = "+arg(f.ClientID))
+	}
+	if f.Query != "" {
+		p := arg("%" + escapeLike(f.Query) + "%")
+		where = append(where, "(x.name ILIKE "+p+" OR x.name_kk ILIKE "+p+")")
 	}
 	switch f.Status {
 	case "":

@@ -68,3 +68,20 @@ func AttemptRateLimit(l *rateLimiter[attemptKey]) func(http.Handler) http.Handle
 		})
 	}
 }
+
+// UserRateLimit ограничивает частоту запросов одного пользователя (NFR-S-6): загрузка файлов
+// читает и разбирает до сотен мегабайт, и цикл на скриптах не должен занять ими сервер.
+// Стоит после входа и до чтения тела: сверх лимита — 429 с Retry-After, тело не читается.
+func UserRateLimit(l *rateLimiter[int64]) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if p := PrincipalFrom(r.Context()); p != nil {
+				if ok, retry := l.allow(p.UserID); !ok {
+					WriteError(w, r, apierr.ErrTooManyRequests.WithRetryAfter(retry))
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}

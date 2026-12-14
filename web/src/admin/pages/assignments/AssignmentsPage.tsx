@@ -8,6 +8,7 @@ import { errorText, fieldText } from '@shared/i18n/errors'
 import { useMe } from '@shared/session'
 
 import { ClientPicker } from '../../components/ClientPicker'
+import { TestPicker } from '../../components/TestPicker'
 import { downloadCsv } from '../../csv'
 import { useI18n } from '../../i18n'
 import { Button } from '../../ui/Button'
@@ -32,7 +33,8 @@ import { ExtendModal } from './ExtendModal'
 
 /**
  * Назначения доступных клиентов (FR-AS-5): статусы, ссылки, отзыв, дополнительная попытка и
- * продление. Фильтры — в адресе: со страницы тестирования открывается `?test=ID`.
+ * продление. Основной фильтр — тестирование, первым в строке фильтров. Фильтры — в адресе: со
+ * страницы тестирования открывается `?test=ID`.
  */
 export default function AssignmentsPage() {
   const [, navigate] = useLocation()
@@ -104,11 +106,6 @@ function AssignmentsList({ filter, apply, embedded, canAssign = true }: {
       unwrap(api.GET('/assignments', { params: { query: { ...filterQuery(filter), limit: pageSize, offset: (page - 1) * pageSize } } })),
     placeholderData: keepPreviousData,
   })
-  const test = useQuery({
-    queryKey: ['tests', filter.test],
-    queryFn: () => unwrap(api.GET('/tests/{testId}', { params: { path: { testId: filter.test ?? 0 } } })),
-    enabled: filter.test !== undefined && !embedded && can(me, 'tests.manage'),
-  })
 
   const items = list.data?.items ?? []
   const chosen = items.filter((a) => selected.includes(a.id))
@@ -177,20 +174,17 @@ function AssignmentsList({ filter, apply, embedded, canAssign = true }: {
         )
       }
     >
-      {filter.test !== undefined && !embedded && (
-        <p className="fs-row-actions">
-          <span>
-            {t('assignments.ofTest')}{' '}
-            <AriaLink href={`/tests/${filter.test}`} className="ui-link">
-              {test.data?.name ?? test.data?.name_kk ?? items[0]?.test_name ?? `№ ${filter.test}`}
-            </AriaLink>
-          </span>
-          <Button size="sm" variant="quiet" onPress={() => apply({ test: undefined })}>
-            {t('assignments.allTests')}
-          </Button>
-        </p>
-      )}
       <div className="fs-filters fs-project-filters">
+        {!embedded && can(me, 'tests.manage') && (
+          <div className="fs-test-filter">
+            <TestPicker value={filter.test} onChange={(test) => apply({ test })} clientId={filter.client === 'all' ? undefined : filter.client} />
+            {filter.test !== undefined && (
+              <AriaLink href={`/tests/${filter.test}`} className="ui-link">
+                {t('assignments.openTest')}
+              </AriaLink>
+            )}
+          </div>
+        )}
         {filter.test === undefined && <ClientPicker value={filter.client} onChange={(v) => apply({ client: v })} allowAll />}
         <Select<AssignmentStatus>
           label={t('assignments.col.status')}

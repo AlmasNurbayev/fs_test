@@ -195,7 +195,7 @@ func (r testReq) input() (service.TestInput, error) {
 	}, nil
 }
 
-// list — GET /tests?project_id=&status= (NFR-P-5); status=current — всё, кроме архива.
+// list — GET /tests?project_id=&client_id=&q=&status= (NFR-P-5); status=current — всё, кроме архива.
 func (h *testHandlers) list(w http.ResponseWriter, r *http.Request) {
 	page, err := queryPage(r)
 	if err != nil {
@@ -219,6 +219,16 @@ func (h *testHandlers) list(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, apierr.ErrBadRequest.WithDetails(map[string]any{"param": "project_id"}))
 			return
 		}
+	}
+	if s := r.URL.Query().Get("client_id"); s != "" {
+		if f.ClientID, err = strconv.ParseInt(s, 10, 64); err != nil || f.ClientID < 1 {
+			WriteError(w, r, apierr.ErrBadRequest.WithDetails(map[string]any{"param": "client_id"}))
+			return
+		}
+	}
+	if f.Query, err = querySearch(r); err != nil {
+		WriteError(w, r, err)
+		return
 	}
 	list, total, err := h.svc.List(r.Context(), PrincipalFrom(r.Context()), f)
 	if err != nil {
