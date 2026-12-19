@@ -58,6 +58,12 @@ tasks:
     cmds:
       - scripts/check-migrations.sh
 
+  check-backup:
+    desc: "бэкап и восстановление на PostgreSQL 19 в Docker: deploy/backup.sh, пустой сервер, сравнение данных (NFR-R-2)"
+    deps: [typst]
+    cmds:
+      - scripts/check-backup.sh
+
   typst:
     internal: true
     preconditions:

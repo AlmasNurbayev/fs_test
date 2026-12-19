@@ -53,6 +53,18 @@ jobs:
         run: sudo scripts/install-typst.sh /usr/local/bin
       - run: scripts/test-integration.sh
 
+  backup:
+    name: Бэкап и восстановление
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Typst (PDF, решение 62)
+        run: sudo scripts/install-typst.sh /usr/local/bin
+      - run: scripts/check-backup.sh
+
   web:
     name: Фронтенд — линтер, типы, тесты, сборка
     runs-on: ubuntu-latest
@@ -82,7 +94,7 @@ jobs:
   # двухфакторная аутентификация, вместо пароля — access token с правом Read & Write.
   image:
     name: Образ бэкенда
-    needs: [go, migrations, integration, web]
+    needs: [go, migrations, integration, backup, web]
     runs-on: ubuntu-latest
     env:
       DOCKERHUB_USER: almasnurbayev
@@ -115,7 +127,7 @@ jobs:
   # Образ almasnurbayev/fs_test_web: nginx со сборкой фронтенда.
   web-image:
     name: Образ фронтенда
-    needs: [go, migrations, integration, web]
+    needs: [go, migrations, integration, backup, web]
     runs-on: ubuntu-latest
     env:
       DOCKERHUB_USER: almasnurbayev
