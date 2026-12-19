@@ -80,7 +80,7 @@
 
 ## 2. Файлы
 
-Нужна папка `deploy/` из репозитория: `docker-compose.yml`, `.env.example` и `postgres/` (`init-roles.sh`, `postgresql.conf`). Папка `deploy/web/` на сервере не нужна: её конфигурация встроена в образ `web`.
+Нужна папка `deploy/` из репозитория: `docker-compose.yml`, `.env.example`, `backup.sh` и `postgres/` (`init-roles.sh`, `postgresql.conf`). Папка `deploy/web/` на сервере не нужна: её конфигурация встроена в образ `web`.
 
 Проще всего клонировать репозиторий:
 
@@ -237,7 +237,7 @@ docker compose exec api /usr/local/bin/api create-admin -login admin2 -name "И�
 
 ## 7. Обновление
 
-1. Сделайте бэкап (п. 8) — миграции новой версии могут менять схему.
+1. Сделайте бэкап (`./backup.sh`, п. 8) — миграции новой версии могут менять схему.
 2. Поменяйте `APP_VERSION` в `.env` на новую версию (без «v»).
 3. Скачайте образы и перезапустите:
 
@@ -281,23 +281,39 @@ docker compose run --rm --entrypoint /usr/local/bin/migrate migrate version
 
 ### Бэкап
 
-Дамп в сжатом формате PostgreSQL, без остановки системы:
+Скрипт [backup.sh](../deploy/backup.sh) делает дамп в сжатом формате PostgreSQL без остановки системы и сразу проверяет его восстановлением:
 
 ```bash
-docker compose exec -T postgres pg_dump -U postgres -d fs_test -Fc > backup/fs_test_$(date +%F_%H%M).dump
+./backup.sh
 ```
 
-Ежедневно по cron (папка `backup/` в `deploy/`, хранить 30 дней), `crontab -e`:
+1. `pg_dump` пишет дамп в `deploy/backup/`.
+2. Дамп целиком восстанавливается во временную базу `fs_test_verify` того же сервера, в ней проверяется версия схемы, затем база удаляется. Рабочая база не меняется.
+3. Только после успешной проверки файл получает имя `fs_test_ДАТА_ВРЕМЯ.dump` и удаляются бэкапы старше 30 дней.
+
+Если что-то не так, скрипт завершается с ошибкой, прежние бэкапы остаются, а непрошедший дамп сохраняется с суффиксом `.failed` (только последний). На время проверки нужно свободное место на диске размером с базу, не считая самого дампа. Дампы доступны только тому, кто запускал скрипт: в них персональные данные, хеши паролей и правильные ответы.
+
+Другая папка и срок хранения задаются переменными `BACKUP_DIR` и `BACKUP_KEEP_DAYS`.
+
+Ежедневно по cron, `crontab -e` (пользователь должен иметь право запускать `docker compose`):
 
 ```text
-30 2 * * * cd /opt/fs_test/deploy && mkdir -p backup && docker compose exec -T postgres pg_dump -U postgres -d fs_test -Fc > backup/fs_test_$(date +\%F).dump && find backup -name '*.dump' -mtime +30 -delete
+30 2 * * * cd /opt/fs_test/deploy && mkdir -p backup && ./backup.sh >> backup/backup.log 2>&1
 ```
 
-Копируйте дампы и на другую машину или в хранилище: бэкап на том же диске не спасёт от потери сервера.
+Уведомлений о сбое система не шлёт: периодически смотрите `backup/backup.log` и дату последнего дампа.
+
+Копируйте дампы и на другую машину или в хранилище: бэкап на том же диске не спасёт от потери сервера. Проверить копию:
+
+```bash
+./backup.sh verify /путь/к/fs_test_2026-12-19_023000.dump
+```
 
 ### Восстановление
 
 Восстановление — на пустую базу. Роль `ts_app` в дамп не входит, её создаёт `init-roles.sh` при первом запуске PostgreSQL на пустой папке; права на таблицы в дампе есть.
+
+Если система ещё работает, сначала проверьте выбранный дамп: `./backup.sh verify ФАЙЛ`.
 
 1. Остановите систему и уберите старые данные:
 
@@ -312,13 +328,13 @@ docker compose exec -T postgres pg_dump -U postgres -d fs_test -Fc > backup/fs_t
 2. Запустите только PostgreSQL — он создаст пустую базу `fs_test` и роль `ts_app` с паролями из `.env`:
 
    ```bash
-   docker compose up -d postgres
+   docker compose up -d --wait postgres
    ```
 
 3. Восстановите дамп:
 
    ```bash
-   docker compose exec -T postgres pg_restore -U postgres -d fs_test --exit-on-error < backup/fs_test_2026-12-13.dump
+   docker compose exec -T postgres pg_restore -U postgres -d fs_test --exit-on-error < backup/fs_test_2026-12-19_023000.dump
    ```
 
 4. Запустите остальное. `APP_VERSION` должен быть той версии, при которой сделан дамп, или новее — `migrate` докатит недостающие миграции:
@@ -340,7 +356,7 @@ docker compose run --rm --entrypoint /usr/local/bin/eventlog migrate --dry-run
 Потом по cron, первого числа каждого месяца:
 
 ```text
-0 3 1 * * cd /opt/fs_test/deploy && docker compose run --rm --entrypoint /usr/local/bin/eventlog migrate
+0 3 1 * * cd /opt/fs_test/deploy && docker compose run --rm -T --entrypoint /usr/local/bin/eventlog migrate
 ```
 
 Если утилиту не запускать, `/readyz` за 30 дней до конца года начнёт отвечать `degraded`, а API напишет предупреждение в лог при старте.

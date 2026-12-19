@@ -30,8 +30,10 @@ services:
       - ./deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    # По TCP, а не по сокету: во время первой инициализации временный сервер слушает только
+    # сокет и иначе считался бы готовым.
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "fs_test"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "fs_test"]
       interval: 2s
       timeout: 3s
       retries: 30

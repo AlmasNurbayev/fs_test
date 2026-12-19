@@ -6,6 +6,9 @@
 /_volume_pg/
 /deploy/_volume_pg/
 
+# Бэкапы на сервере (deploy/backup.sh): персональные данные
+/deploy/backup/
+
 # Сборка
 /bin/
 dist/
